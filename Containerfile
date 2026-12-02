@@ -50,11 +50,11 @@ COPY image_payload /payload
 # the digest is the actual pin. Moving this is a deliberate act: bump it in its
 # own commit and re-run the VM boot test.
 #
-# Resolved 2026-11-01:
-#   ghcr.io/ublue-os/bazzite-deck:stable == 44.20261026
+# Resolved 2026-12-02:
+#   ghcr.io/ublue-os/bazzite-deck:stable == 45.20261125
 #
 # Variant choice: `bazzite-deck`.
-FROM ghcr.io/ublue-os/bazzite-deck:44.20261026@sha256:278941ea67603e24e24ff18e8c418b91f2f326fffd3d24edcff9779f36fbdf4e
+FROM ghcr.io/ublue-os/bazzite-deck:45.20261125@sha256:21dd3c159f3ea0b0a146f968b7661f4b672ba9425218fddcb0d974e169d4afbd
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
