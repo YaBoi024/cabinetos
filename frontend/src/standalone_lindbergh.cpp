@@ -438,9 +438,10 @@ bool lindberghBoard(const std::string& platformSlug) {
 // front right on BUTTON_3 (Aliens Armageddon's grenade), the rear buttons on
 // Start and Coin, the D-pad on the menu's directions. In any game each
 // player's virtual controller too: its face buttons on BUTTON_1 to 4, Start,
-// Back as Coin, the D-pad; in a game played without guns, player 1's left
-// stick, right trigger and left trigger on ANALOGUE_1, 2 and 3 (the wheel,
-// gas and brake of Raw Thrills' driving games).
+// Back as Coin, the D-pad and the left stick both as the directions; in a
+// game played without guns, player 1's left stick, right trigger and left
+// trigger on ANALOGUE_1, 2 and 3 (the wheel, gas and brake of Raw Thrills'
+// driving games).
 //
 // THE CONSOLE'S QUIT, as on Lindbergh: EXIT_GAME on player 1's Guide alone,
 // which only the console presses (Run::stop).
@@ -477,6 +478,10 @@ std::string evdevControls(bool guns) {
         in[p + "BUTTON_DOWN"].push_back(pad(n, "ABS_HAT0Y_MAX"));
         in[p + "BUTTON_LEFT"].push_back(pad(n, "ABS_HAT0X_MIN"));
         in[p + "BUTTON_RIGHT"].push_back(pad(n, "ABS_HAT0X_MAX"));
+        in[p + "BUTTON_UP"].push_back(pad(n, "ABS_Y_MIN"));
+        in[p + "BUTTON_DOWN"].push_back(pad(n, "ABS_Y_MAX"));
+        in[p + "BUTTON_LEFT"].push_back(pad(n, "ABS_X_MIN"));
+        in[p + "BUTTON_RIGHT"].push_back(pad(n, "ABS_X_MAX"));
     }
     if (!guns) {
         in["ANALOGUE_1"].push_back(pad(1, "ABS_X"));

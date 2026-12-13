@@ -168,6 +168,10 @@ int settingsTest() {
                           (tp.find("\nANALOGUE_1 = CABINETOS_LIGHT_GUN_1_ABS_X\n") !=
                            std::string::npos) == guns,
                       "and they read its inputs by name, the guns' when there are guns" + who);
+                check(tp.find("\nPLAYER_1_BUTTON_UP = ") != std::string::npos &&
+                          tp.find("CABINETOS_PLAYER_1_ABS_HAT0Y_MIN,CABINETOS_PLAYER_1_ABS_Y_MIN") !=
+                              std::string::npos,
+                      "and a player steers with the D-pad or the left stick" + who);
 
                 // ---- Model 2 and Model 3: sm2-emu's and Supermodel's settings
                 const Emulator& m2 = *find("sm2emu");

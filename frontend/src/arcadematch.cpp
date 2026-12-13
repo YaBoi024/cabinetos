@@ -480,15 +480,20 @@ std::vector<std::string> foldersIn(const std::string& dir) {
 
 // The program Linux Loader would start in `folder` by `programs`, its order:
 // in the folder itself first, then in each folder one down by name, then two
-// down (a zip that holds the game's own folder), the first of its names there
-// that is a program.
+// down (a zip that holds the game's own folder), then three (the 64-bit Raw
+// Thrills and ICE games, pm/g7/<game>/game; #840), the first of its names
+// there that is a program.
 std::string programIn(const std::vector<std::string>& programs, const std::string& folder) {
     std::vector<std::string> dirs = {folder};
-    const std::vector<std::string> one = foldersIn(folder);
-    dirs.insert(dirs.end(), one.begin(), one.end());
-    for (const std::string& d : one) {
-        const std::vector<std::string> two = foldersIn(d);
-        dirs.insert(dirs.end(), two.begin(), two.end());
+    std::vector<std::string> level = foldersIn(folder);
+    for (int depth = 1; depth <= 3; ++depth) {
+        dirs.insert(dirs.end(), level.begin(), level.end());
+        std::vector<std::string> next;
+        for (const std::string& d : level) {
+            const std::vector<std::string> below = foldersIn(d);
+            next.insert(next.end(), below.begin(), below.end());
+        }
+        level = std::move(next);
     }
     for (const std::string& dir : dirs)
         for (const std::string& name : programs) {
@@ -1446,8 +1451,14 @@ int test() {
         check(deep && programIn(cats[6].programs, top) == top + "/Hummer/elf/hummer_Master.elf",
               "and one two folders down, in a zip that held the game's own folder");
         ::unlink((top + "/Hummer/elf/hummer_Master.elf").c_str());
+        // A 64-bit Raw Thrills game (#840): pm/g7/<game>/game, three down.
+        for (const char* d : {"/pm", "/pm/g7", "/pm/g7/halo"}) ::mkdir((top + d).c_str(), 0755);
+        const bool g7 = touch(top + "/pm/g7/halo/hummer_Master.elf", elf);
+        check(g7 && programIn(cats[6].programs, top) == top + "/pm/g7/halo/hummer_Master.elf",
+              "and one three folders down, as the 64-bit Raw Thrills games lay theirs");
+        ::unlink((top + "/pm/g7/halo/hummer_Master.elf").c_str());
         ::unlink((top + "/data/abc").c_str());
-        for (const char* d : {"/Hummer/elf", "/Hummer", "/elf", "/data", ""})
+        for (const char* d : {"/pm/g7/halo", "/pm/g7", "/pm", "/Hummer/elf", "/Hummer", "/elf", "/data", ""})
             ::rmdir((top + d).c_str());
     }
 
