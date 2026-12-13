@@ -166,7 +166,8 @@ is in the file named for its feature, and
   the console wants loaded into a gun changes (the gun coming, the Recoil
   switch) until its camera streams, since the gun keeps what a copy last
   loaded into it, its buttons and its recoil among them, and a gun that has
-  lost power has none of it: the console starts and stops each copy's unit
+  lost power has none of it: the console starts and stops each copy's unit,
+  never in the middle of its start, while it talks to the gun
   (`gunaim.cpp`,
   `docs/decisions/2026-11-28-sinden-runs-only-while-aimed.md`), and takes a
   gun as not aimed until its camera streams. The copy watches the
