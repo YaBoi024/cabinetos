@@ -1043,7 +1043,7 @@ Library offlineLibrary() {
             tile.id = *std::min_element(arcadeIds.begin(), arcadeIds.end());
             tile.namesFolder = true;
         } else if (auto k = known.find(pid); k != known.end()) {
-            // The same name the online tile has (loadLibrary).
+            // The same name the online tile has (buildPlatformTiles).
             tile.title = catalog::displayName(k->second);
             lib.platformNames[pid] = tile.title;
         }

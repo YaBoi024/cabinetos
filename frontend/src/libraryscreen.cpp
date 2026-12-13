@@ -1,6 +1,7 @@
 // The Library: every system and every collection on the server, as tiles
-// under the switcher (LibraryScreen, libraryscreen.h), with the pills the
-// switcher is drawn from. Moved out of screens.cpp in the restructure (#398).
+// under the switcher (LibraryScreen, libraryscreen.h); the switcher's pills
+// are drawn by screenparts.cpp (drawPill). Moved out of screens.cpp in the
+// restructure (#398).
 
 #include "libraryscreen.h"
 
@@ -12,14 +13,6 @@
 #include "sound.h"
 
 namespace screens {
-
-namespace {
-
-// A capsule pill, treatment 2 in the design system: tinted blur, text to full
-// white, scale 1.06. `selected` and `focused` are INDEPENDENT and both visible
-// at once — a controller UI where focus can move away from the current
-// selection has to show both or the person loses their place.
-}  // namespace
 
 // ---------------------------------------------------------------------------
 // The Library

@@ -1,7 +1,9 @@
 // The RomM client's transport: every request goes out from here (get,
-// postJson and sendJson, postMultipart, fetchToFile, fetchBytes, fetchRange),
-// each on its own CURL handle, with the console-wide flag that says whether
-// the server is away. One does not: setFavorite makes a person's first
+// postJson and sendJson, postMultipart, fetchToFile, fetchBytes, fetchRange,
+// and fetchSaveAs, a save in another emulator's form), each on its own CURL
+// handle, with the console-wide flag that says whether the server is away,
+// the time a client gives up by or the flag that stops it (giveUpBy,
+// stopWhen), and which tokens are still in use (tokenHeld). One does not: setFavorite makes a person's first
 // Favorites collection on a handle of its own (romm_playdata.cpp). The client's other files (romm_pairing.cpp,
 // romm_library.cpp, romm_playdata.cpp, romm_snapshots.cpp, romm_codes.cpp)
 // ask through these.

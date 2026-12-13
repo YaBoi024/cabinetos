@@ -68,15 +68,6 @@ static int gPs2Anisotropy = -1;
 void setPs2Upscale(float upscale) { gPs2Upscale = upscale; }
 void setPs2Anisotropy(int anisotropy) { gPs2Anisotropy = anisotropy; }
 
-// Starts one. Returns false if the game cannot be played here at all, which is
-// worth saying immediately rather than after a download.
-//
-// WHERE THE BYTES GO is decided here and nowhere else. A game somebody keeps is
-// written straight into `roms/` rather than downloaded into `cache/` and then
-// moved, because the move would be a second pass over gigabytes for no reason.
-// A game already on the disk is left exactly where it is — including when
-// somebody else keeps it, which is the case that makes "one kept game, two
-// people" true on disk rather than only in a comment.
 // THE CORE A LAUNCH PLAYS ON, LOADED: this person's save directory for the
 // game handed to it, and every option the console sets, both before load()
 // because retro_init is inside it and a core may read them there and never
@@ -188,6 +179,15 @@ int64_t keptBytes(const romm::Game& game, const cab::standalone::Emulator* emu,
     return cache::roomToUnpack(game.sizeBytes, unpacked);
 }
 
+// Starts one. Returns false if the game cannot be played here at all, which is
+// worth saying immediately rather than after a download.
+//
+// WHERE THE BYTES GO is decided here and nowhere else. A game somebody keeps is
+// written straight into `roms/` rather than downloaded into `cache/` and then
+// moved, because the move would be a second pass over gigabytes for no reason.
+// A game already on the disk is left exactly where it is — including when
+// somebody else keeps it, which is the case that makes "one kept game, two
+// people" true on disk rather than only in a comment.
 bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
                  const std::string& coreDir, std::string* err,
                  bool playWhenReady, bool keepWhenReady) {
@@ -905,8 +905,9 @@ void App::prepareSaveDirAndDiscs(LaunchContext& c) {
 }
 
 // Stage 5: what the core reads while the machine is built, put in place
-// before the load: the file saves, Dolphin's files, the Miis, the Wii's
-// port devices.
+// before the load: the file saves, Dolphin's files, the Miis, MAME's and
+// FinalBurn Neo's high-score files, what each player's port holds, and a
+// light-gun game's guns and the options that turn them on.
 void App::restoreBeforeLoad(LaunchContext& c) {
     std::vector<catalog::SaveFile> saveSpecs;
     {

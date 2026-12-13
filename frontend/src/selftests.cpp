@@ -477,9 +477,12 @@ int firstRunRules() {
 // promises in fileio.h, and the callers with rules of their own on top:
 // pending markers, prefs::set, the cover cache's sweeps and a game's archive
 // unpacked (romfile::prepareFile), and not unpacked again while what came out
-// of it is untouched (romfile::alreadyUnpacked, #530), and the list of what a
-// drive may not have yet (unsettled.h, #559), across boots played by their
-// ids. A full disk is a file size limit here (RLIMIT_FSIZE, with SIGXFSZ
+// of it is untouched (romfile::alreadyUnpacked, #530), a tile's cover shrunk
+// once and kept (covertiles.h), a drive's room (what it keeps for saves and
+// the system, what each kind of download asks of it before its first byte,
+// #766 to #769, and an unpacking that runs out of it), and the list of what a drive
+// may not have yet (unsettled.h, #559), across boots played by their ids. A
+// full disk is a file size limit here (RLIMIT_FSIZE, with SIGXFSZ
 // ignored so the write fails rather than the process). A power cut cannot be
 // made headless; the fsync is read, not run.
 int filesTest() {
@@ -1556,7 +1559,11 @@ static std::map<std::string, std::vector<uint8_t>> sigilsUnit(
 // copy a game; a save that is what the console already has changing nothing;
 // an empty one never replacing a real one, and a pick of the console's own
 // taking nothing; and the notes a start leaves, in the session and of the
-// snapshot held.
+// snapshot held. Then the saves a start brings in from elsewhere: another
+// emulator's save put in this console's form and checked per system
+// (saves.h, toOwnForm), another app's save in no channel, a battery's save
+// and its clock, Sigil's shape for Wii and 3DS zips (dirsave.h), and Switch
+// saves through Sigil (switchsave.h).
 int savePickTest() {
     std::printf("which save a start continues from\n\n");
     int failures = savepick::test();

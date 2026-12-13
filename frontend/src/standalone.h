@@ -3,14 +3,17 @@
 // WHAT THIS IS FOR. Switch (Eden), PS3 (RPCS3), Xbox (xemu), Xbox 360 (Xenia
 // Edge), Wii U (Cemu), PlayStation Vita (Vita3K), Sega Model 2 (sm2-emu), Sega
 // Model 3 (Supermodel), Sega Chihiro (xemu-chihiro), Sega Lindbergh (Linux
-// Loader) and the Windows arcade boards (windowsarcadeloader) are not
+// Loader), the Windows arcade boards (windowsarcadeloader) and pinball
+// tables (Visual Pinball X) are not
 // libretro cores and cannot be loaded into this process the
 // way the other systems are (PS2 included). Eden and xemu come from Flathub,
 // pinned in flatpaks.list; RPCS3 is the RPCS3 team's own build, in the image
 // (build_files/install-rpcs3.sh), because its Flatpak shows a warning box on
 // every start; Xenia Edge, Vita3K and Linux Loader are their developers' own
 // builds, in the image too (build_files/install-xenia.sh, install-vita3k.sh,
-// install-linuxloader.sh), because none is on Flathub; Cemu, sm2-emu,
+// install-linuxloader.sh), because none is on Flathub; Visual Pinball X is
+// its team's own Linux build that draws through Vulkan, in the image
+// (build_files/install-vpinball.sh); Cemu, sm2-emu,
 // Supermodel and xemu-chihiro are built here at a pin (cores/build-cemu.sh,
 // cores/build-sm2emu.sh, cores/build-supermodel.sh,
 // cores/build-xemu-chihiro.sh), and so is windowsarcadeloader, with the Wine
@@ -36,7 +39,8 @@
 // standalone_rpcs3.cpp, standalone_xemu.cpp, standalone_xenia.cpp,
 // standalone_cemu.cpp, standalone_vita3k.cpp, standalone_sm2emu.cpp,
 // standalone_supermodel.cpp, standalone_chihiro.cpp,
-// standalone_lindbergh.cpp and standalone_windows.cpp), and what they share
+// standalone_lindbergh.cpp, standalone_windows.cpp and standalone_vpx.cpp),
+// and what they share
 // is standalone_internal.h.
 // Since the restructure (#398).
 //

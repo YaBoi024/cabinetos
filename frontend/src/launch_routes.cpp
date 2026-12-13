@@ -1,11 +1,11 @@
 // The worker a launch runs, off the frame thread: the firmware step every
-// launch runs first, then one of six routes in a fixed order: a game on
+// launch runs first, then one of seven routes in a fixed order: a game on
 // several discs, a game installed before it runs (PS3, Vita, original Xbox), a
 // Lindbergh game's whole folder, a Windows arcade game's whole folder, a
-// folder of files, one file. The disc route falls through to the others below
-// two discs; the other five always end the worker, by fetching the game's
-// saves from RomM (finish) before the job is Ready. beginLaunch (launch.cpp)
-// starts it.
+// pinball table's whole folder, a folder of files, one file. The disc route
+// falls through to the others below two discs; the other six always end the
+// worker, by fetching the game's saves from RomM (finish) before the job is
+// Ready. beginLaunch (launch.cpp) starts it.
 // Moved out of main.cpp in the restructure (#398).
 
 #include "launch.h"
@@ -291,24 +291,6 @@ static void finish(LaunchJob& job, romm::Client& client, const storage::User& us
     job.stage = LaunchJob::Stage::Ready;
 }
 
-// A LINDBERGH GAME OR A WINDOWS ARCADE GAME, FETCHED WHOLE (#620, #762): its
-// folder, subfolders and all (a Lindbergh game's hard drive, a Windows game's
-// folder with its .windowsloader file), kept in RomM as that folder, or as a
-// zip or 7z of it. Either way one file comes down, the zip RomM makes of a
-// folder game or the archive it keeps, unpacked here in the folders it gives
-// (romfile::prepareFile) and then deleted. Not file by file,
-// as other folder games come: RomM lists every file of the folder, and Hummer
-// Extreme's TeknoParrot copy holds 124,777, which made its entry from RomM
-// 104 MB and 25 s on the write-test server (2026-11-26), against one zip of
-// 3.04 GB in 116 s. Once it is all on the drive, a note in the folder says so
-// with the size RomM gave the game, and a start with that note asks RomM
-// nothing about the folder; one RomM gives a new size comes down again.
-//
-// What the emulator and the games write into the folder later (converted
-// shaders, the games' own files) stays in it and goes when the cache evicts
-// it (cache.h).
-static constexpr const char* kWholeNote = ".cabinetos-whole";
-
 // What a Windows game's setup answered, said on the page: true when it is
 // ready, else the job failed with the words for what is missing.
 static bool windowsSetupSays(LaunchJob& job, const cab::standalone::WindowsSetup setup,
@@ -331,6 +313,25 @@ static bool windowsSetupSays(LaunchJob& job, const cab::standalone::WindowsSetup
     job.stage = LaunchJob::Stage::Failed;
     return false;
 }
+
+// A LINDBERGH GAME, A WINDOWS ARCADE GAME OR A PINBALL TABLE, FETCHED WHOLE
+// (#620, #762, #812): its folder, subfolders and all (a Lindbergh game's hard
+// drive, a Windows game's folder with its .windowsloader file, a table's
+// folder), kept in RomM as that folder, or as a
+// zip or 7z of it. Either way one file comes down, the zip RomM makes of a
+// folder game or the archive it keeps, unpacked here in the folders it gives
+// (romfile::prepareFile) and then deleted. Not file by file,
+// as other folder games come: RomM lists every file of the folder, and Hummer
+// Extreme's TeknoParrot copy holds 124,777, which made its entry from RomM
+// 104 MB and 25 s on the write-test server (2026-11-26), against one zip of
+// 3.04 GB in 116 s. Once it is all on the drive, a note in the folder says so
+// with the size RomM gave the game, and a start with that note asks RomM
+// nothing about the folder; one RomM gives a new size comes down again.
+//
+// What the emulator and the games write into the folder later (converted
+// shaders, the games' own files) stays in it and goes when the cache evicts
+// it (cache.h).
+static constexpr const char* kWholeNote = ".cabinetos-whole";
 
 // The whole folder on the drive, for an arcade kind or a pinball table (no
 // kind). A GUN GAME OR A PANEL'S IS SAID FIRST, before any download, by the
