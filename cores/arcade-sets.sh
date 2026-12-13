@@ -856,6 +856,17 @@ elif core == "linuxloader":
     NOT_A_GAME = ("SEGABOOT_", "STAR_TREK_VOYAGER_SERVICE_")
     NOT_A_GAME_GROUPS = {"GROUP_ID_SERVERBOX"}
     KINDS = {"DRIVING": "-", "FLYING": "-", "DIGITAL": "-", "SHOOTING": "g", "MAHJONG": "x"}
+    # SHOOTING IS THE LOADER'S CONTROL LAYOUT, NOT A GUN: it files some games
+    # you shoot in, with no gun on the cabinet, under it. These are played
+    # with what each one's own inputs in the loader read (rtGames.c): Galaga
+    # Assault a stick and a fire button, Wheel of Fortune a wheel, Angry Birds
+    # a slingshot, Space Invaders Frenzy a cannon that slides. A name here no
+    # longer filed under Shooting stops the build.
+    NO_GUN = {"GALAGA_ASSAULT_RT", "WHEEL_OF_FORTUNE_RT", "ANGRY_BIRDS_RT",
+              "SPACE_INVADERS_FRENZY_RT"}
+
+    def mark(name, kind):
+        return "-" if name in NO_GUN else KINDS[kind]
     text_of = {os.path.basename(p): open(p, encoding="utf-8").read() for p in paths}
     main, data, header, hook, exe, gpu = (
         text_of[n] for n in ("mainShared.c", "gameData.c", "config.h", "mainL.c", "linuxExe.c",
@@ -899,6 +910,10 @@ elif core == "linuxloader":
     if len(rows) < 80:
         sys.exit("linuxloader: only %d rows in gameData.c" % len(rows))
     print("!programs " + " ".join(programs))
+    shooting = {r[0] for r in rows if r[5] == "SHOOTING"}
+    if not NO_GUN <= shooting:
+        sys.exit("linuxloader: %s no longer filed under Shooting: take them out of NO_GUN"
+                 % sorted(NO_GUN - shooting))
     owner, kind_of, fingerprints = {}, {}, set()
     for name, _title, _short, dvp, status, kind, width, height, group in rows:
         if name not in crcs:
@@ -914,11 +929,11 @@ elif core == "linuxloader":
             sys.exit("linuxloader: %s is no program's game in the table here" % name)
         for p in mine:
             owner.setdefault(p, set()).add(dvp)
-            kind_of.setdefault(p, set()).add(KINDS[kind])
+            kind_of.setdefault(p, set()).add(mark(name, kind))
         if int(width) <= 0 or int(height) <= 0:
             sys.exit("linuxloader: %s has no size of its own in gameData.c" % name)
         fingerprints.add("%08x" % crcs[name])
-        line("%08x" % crcs[name], status == "WORKING", KINDS[kind], [], [],
+        line("%08x" % crcs[name], status == "WORKING", mark(name, kind), [], [],
              size=(int(width), int(height)))
     # The loader's own list of original programs names each one's version:
     # every one of those its table of games also names must be that
@@ -957,7 +972,7 @@ elif core == "linuxloader":
                     continue
                 if key in fingerprints:
                     sys.exit("linuxloader: %s's file fingerprint %s is also a code one" % (name, key))
-                line(key, status == "WORKING", KINDS[kind], [], [], size=(int(width), int(height)))
+                line(key, status == "WORKING", mark(name, kind), [], [], size=(int(width), int(height)))
                 by_file += 1
     if by_file < 40:
         sys.exit("linuxloader: only %d programs known by their file" % by_file)
