@@ -259,6 +259,7 @@ One line per file, under the area it belongs to, in the form `- [name](file.md):
 
 - [comments-and-docs-held-by-a-check](2026-11-03-comments-and-docs-held-by-a-check.md): comments and docs are kept true by a CI check on what each pull request touches and a read-only skill, not by a new rule.
 - [declined-patch-gets-no-issue](2026-11-01-declined-patch-gets-no-issue.md): a patch upstream declined, or one for no upstream fault, has no open issue; its row in docs/reference/other-projects.md, its decision file and its recipe are its record.
+- [unanswered-patch-report-closes-its-issue](2026-12-13-unanswered-patch-report-closes-its-issue.md): a patch's issue also closes when its upstream report has gone a month with no answer; the report stays on the upstream checks' list through its row.
 - [wiki-side-list-groups](2026-10-29-wiki-side-list-groups.md): the wiki's side list has five groups, Set it up, Playing, Systems, Settings and Help, each with one rule for what goes in it.
 - [a-system-gets-its-own-wiki-page](2026-12-09-a-system-gets-its-own-wiki-page.md): a system gets a wiki page of its own only when it needs more than its row on the systems page; today Arcade and Pinball, never a page for each system.
 - [an-alpha-may-break-a-setup](2026-10-24-an-alpha-may-break-a-setup.md): while CabinetOS is an alpha, a cleaner design may break existing setups, named once in the pull request and the changelog.
