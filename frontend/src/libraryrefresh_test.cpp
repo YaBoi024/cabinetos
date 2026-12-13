@@ -28,6 +28,8 @@
 #include "timewords.h"
 #include "wiiremote.h"
 
+using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
+
 namespace libraryrefresh {
 namespace {
 
