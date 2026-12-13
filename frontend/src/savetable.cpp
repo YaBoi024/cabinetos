@@ -229,7 +229,8 @@ const char* saveTag(const char* core) {
 
     // SINCE 2026-09-23 EVERY LIBRETRO CORE WITH STATES HAS A STATE TAG, so
     // every one of them is answered by the line above, and this table is only
-    // for the two cores with no states at all. Until that day it also held
+    // for the cores with no state tag: PS2 and GameCube, which have no states
+    // at all, and the emulators of their own below. Until that day it also held
     // Flycast, 3DO, FBNeo, MAME 2003-Plus, Beetle NGP and Beetle Saturn as
     // saves-only, when their states stayed local; their history is in git and
     // in docs/PROJECT.md, *The save audit*.

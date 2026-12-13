@@ -42,7 +42,6 @@
 #include "guncamera.h"
 #include "lightgun.h"
 #include "lightgun_games.h"
-#include "mamehome.h"
 #include "offline_sync.h"
 #include "overlaywin.h"
 #include "prefs.h"
@@ -734,10 +733,11 @@ std::optional<int> App::startDeveloperLaunch() {
             return 1;
         }
         core.setPlayers(players::count());
-        // THE GUNS AS FROM THE LIBRARY (#575): an arcade light-gun game by its
-        // zip's name, or a home one by the console's own list, on a core the
-        // console puts the gun in for, with that core's gun options and MAME
-        // 0.289's crosshair off; any game on a core that puts its own gun in.
+        // THE GUNS AS FROM THE LIBRARY (#575), by the library's own setup
+        // (setUpGuns, launch.h): an arcade light-gun game by its zip's name, or
+        // a home one by the console's own list, on a core the console puts the
+        // gun in for, with that core's gun options and MAME 0.289's crosshair
+        // off; any game on a core that puts its own gun in.
         // The core by the catalogue's name for the file --core names, as the
         // library has it (for MAME 2003-Plus not the file's stem), and the
         // platform by the core, or for Genesis Plus GX by the game file's
@@ -767,18 +767,13 @@ std::optional<int> App::startDeveloperLaunch() {
             const lightgun::HomeGame home = lightgun::homeGame(slug, romPath, 0);
             lightgun::GunGame game = home.gunGame();
             if (!home.listed() && arcadematch::byName(zip, false).gun) game.kind = lightgun::Kind::Gun;
-            const lightgun::Takes guns = lightgun::takes(name, slug, /*startedByGun=*/false, game.kind);
-            const bool gunGame = guns.device[0] && game.kind != lightgun::Kind::None;
-            core.setGuns(guns, gunGame, lightgun::plugged(), lightgun::startAndCoinOnPad(name),
-                         /*startedByGun=*/false, /*homeGame=*/home.listed());
-            session.gunDevice = gunGame ? guns.device[0] : 0;
-            session.gunsByCore = guns.corePorts != 0;
-            if (gunGame) {
-                core.addOptionOverrides(lightgun::coreOptions(name, game));
-                if (name == "mame_libretro")
-                    mamehome::crosshairsOff(saveDir, zip.substr(0, zip.find_last_of('.')));
-                std::fprintf(stderr, "[frontend] %s is a light-gun game\n", zip.c_str());
-            }
+            const GunStart guns = setUpGuns(core, name, slug, game,
+                                            game.kind != lightgun::Kind::None,
+                                            /*startedByGun=*/false, /*homeGame=*/home.listed(),
+                                            saveDir, romPath);
+            session.gunDevice = guns.device;
+            session.gunsByCore = guns.byCore;
+            if (guns.device) std::fprintf(stderr, "[frontend] %s is a light-gun game\n", zip.c_str());
         }
         if (!core.loadGame(romPath, storage::biosDir(), saveDir)) {
             std::fprintf(stderr, "[frontend] %s\n", core.error().c_str());

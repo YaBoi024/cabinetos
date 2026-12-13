@@ -254,6 +254,7 @@ One line per file, under the area it belongs to, in the form `- [name](file.md):
 - [romm-api-checked-against-a-copy](2026-11-22-romm-api-checked-against-a-copy.md): what the client sends and reads is a list, held on every pull request to a cut copy of RomM's own API description at the tested release, and each month to RomM's newest.
 - [memory-check-on-testing-pushes](2026-11-22-memory-check-on-testing-pushes.md): the self-tests run under AddressSanitizer on each push to testing, beside the image build, never on pull requests, with its library added in the job and not to the builder's recipe.
 - [a-files-length-is-not-the-test](2026-11-15-a-files-length-is-not-the-test.md): a file is judged by whether it does one job, not by its length; no new line-count threshold.
+- [a-test-moves-when-it-crowds-its-file](2026-12-12-a-test-moves-when-it-crowds-its-file.md): a self-test stays in its feature's file until it gets in the way of reading it, or sits away from what it checks, then moves to `<feature>_test.cpp`.
 
 ### How we work
 

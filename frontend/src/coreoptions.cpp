@@ -1,6 +1,7 @@
 // optionOverrides (coreoptions.h): every core option this console sets on
-// purpose, each with its reason. Moved out of catalog.cpp in the restructure
-// (#398).
+// purpose, each with its reason; and regionOptions, the options a game's
+// regions on RomM set (a CD-i game's television mode, #821). Moved out of
+// catalog.cpp in the restructure (#398).
 //
 // TWO ANSWERS HERE ARE HALF OF A PAIR, AND CHANGE WITH THE OTHER HALF IN
 // savetable.cpp (saveFiles and firmwareAliases):
@@ -327,14 +328,6 @@ std::map<std::string, std::string> optionOverrides(const std::string& core, bool
             {"dolphin_wiimote_continuous_scanning", "enabled"},
         };
     }
-    // FLICKER BLENDED, NO ROW (#73, MMagTech 2026-10-02). Games on both drew
-    // more than the hardware allowed by flickering sprites every other frame
-    // and let the screen smear them together; on a modern display that is
-    // just flicker. GBA on mGBA's Smart blending, which blends only the
-    // pixels that flicker. The 2600 on Stella's Medium ghosting (75%):
-    // judged on the TV with Ms. Pac-Man (MMagTech, 2026-10-02), whose ghosts
-    // cycle over more frames than a plain two-frame average smooths; Heavy
-    // (85%) left trails behind everything. Looks, not saves or states.
     // MAME 2003-PLUS STARTS EVERY GAME WITHOUT ITS COPYRIGHT NOTICE. The
     // declared default draws MAME's disclaimer over the first eight seconds
     // of each game (ui_copyright_and_warnings in src/usrintrf.c at our pin);
@@ -387,6 +380,14 @@ std::map<std::string, std::string> optionOverrides(const std::string& core, bool
             {"snes9x_justifier2_crosshair", "0"},
             {"snes9x_rifle_crosshair", "0"},
         };
+    // FLICKER BLENDED, NO ROW (#73, MMagTech 2026-10-02). Games on both drew
+    // more than the hardware allowed by flickering sprites every other frame
+    // and let the screen smear them together; on a modern display that is
+    // just flicker. GBA on mGBA's Smart blending, which blends only the
+    // pixels that flicker. The 2600 on Stella's Medium ghosting (75%):
+    // judged on the TV with Ms. Pac-Man (MMagTech, 2026-10-02), whose ghosts
+    // cycle over more frames than a plain two-frame average smooths; Heavy
+    // (85%) left trails behind everything. Looks, not saves or states.
     if (coreName == "mgba") return {{"mgba_interframe_blending", "mix_smart"}};
     if (coreName == "stella2014") return {{"stella2014_mix_frames", "ghost_75"}};
     // NO CROSSHAIR ON THE NES EITHER (#575): FCEUmm's declared default draws

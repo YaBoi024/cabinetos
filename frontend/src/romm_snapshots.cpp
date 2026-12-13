@@ -5,9 +5,9 @@
 // snapshot gives each save and state (contentHash), and a game's channels
 // written in RomM's own form for the copy the console keeps of them
 // (channelsJson, read back by readChannels; savemirror.h). The words are in
-// romm_types.h. Its own file because it is a job of its own: the old save
-// and state requests stay in romm_playdata.cpp until the console stops
-// making them.
+// romm_types.h. Its own file because it is a job of its own: saves and
+// states go up only inside a snapshot, and romm_playdata.cpp keeps only the
+// requests that list and fetch them.
 //
 // FOLLOWS RomM'S CODE AT 5.5.0-alpha.2, NOT A DOCUMENT. RomM's documentation
 // (rommapp/docs) still describes 5.4's sync by slot, so every field and

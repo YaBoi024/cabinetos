@@ -107,11 +107,6 @@ Utf8Names::~Utf8Names() {
 
 namespace {
 
-// One zip being written into memory. archive_write_open_memory is a single
-// fixed buffer, so `room` is sized before anything is written: the stored
-// bytes plus generous room for each entry's header and the central directory
-// at the end. Zip only ever shrinks these files, so that cannot be too small.
-//
 // Whether `s` is UTF-8 as Python's strict decoder takes it, which is how RomM
 // reads a name a zip marks as UTF-8: no overlong form, no surrogate, nothing
 // past U+10FFFF. ui::nextCodepoint (text.h) passes all of those, as drawing a
@@ -141,6 +136,11 @@ bool isUtf8(const std::string& s) {
     return true;
 }
 
+// One zip being written into memory. archive_write_open_memory is a single
+// fixed buffer, so `room` is sized before anything is written: the stored
+// bytes plus generous room for each entry's header and the central directory
+// at the end. Zip only ever shrinks these files, so that cannot be too small.
+//
 // EACH NAME GOES IN AS ITS BYTES, MARKED UTF-8 ONLY WHEN IT IS (#346). RomM
 // names a zip's files when it hashes one (romm::contentHash) and when it
 // restores one: a name the zip marks it reads as UTF-8, any other as CP437.

@@ -188,9 +188,6 @@ void drawTick(Ctx& c, float x, float cy, float size, bool on, float a) {
     stroke(bx, by, ex, ey);
 }
 
-// A cover drawn into a box: the coloured panel that shows while the art decodes
-// or if there is none, the art over it, and the rim on top — the rim is the
-// focus indicator and nothing may sit above it.
 // The kept mark, a tab in the top-right corner of a cover. See
 // design::kKeptMark*. `f` is the cover's focus, 0 to 1.
 //
@@ -321,6 +318,9 @@ void wantCover(Ctx& c, const Card& card) {
     if (!key.empty()) c.images.get(key, ui::Want::Ahead);
 }
 
+// A cover drawn into a box: the coloured panel that shows while the art decodes
+// or if there is none, the art over it, and the rim on top — the rim is the
+// focus indicator and nothing may sit above it.
 void drawCover(Ctx& c, const Card& card, float x, float y, float w, float h,
                float radius, float f, bool rim, bool large) {
     // `large` asks for the 810x1080 original, and only the launch screen

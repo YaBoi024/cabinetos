@@ -68,15 +68,6 @@ static int gPs2Anisotropy = -1;
 void setPs2Upscale(float upscale) { gPs2Upscale = upscale; }
 void setPs2Anisotropy(int anisotropy) { gPs2Anisotropy = anisotropy; }
 
-// Starts one. Returns false if the game cannot be played here at all, which is
-// worth saying immediately rather than after a download.
-//
-// WHERE THE BYTES GO is decided here and nowhere else. A game somebody keeps is
-// written straight into `roms/` rather than downloaded into `cache/` and then
-// moved, because the move would be a second pass over gigabytes for no reason.
-// A game already on the disk is left exactly where it is — including when
-// somebody else keeps it, which is the case that makes "one kept game, two
-// people" true on disk rather than only in a comment.
 // THE CORE A LAUNCH PLAYS ON, LOADED: this person's save directory for the
 // game handed to it, and every option the console sets, both before load()
 // because retro_init is inside it and a core may read them there and never
@@ -188,6 +179,15 @@ int64_t keptBytes(const romm::Game& game, const cab::standalone::Emulator* emu,
     return cache::roomToUnpack(game.sizeBytes, unpacked);
 }
 
+// Starts one. Returns false if the game cannot be played here at all, which is
+// worth saying immediately rather than after a download.
+//
+// WHERE THE BYTES GO is decided here and nowhere else. A game somebody keeps is
+// written straight into `roms/` rather than downloaded into `cache/` and then
+// moved, because the move would be a second pass over gigabytes for no reason.
+// A game already on the disk is left exactly where it is — including when
+// somebody else keeps it, which is the case that makes "one kept game, two
+// people" true on disk rather than only in a comment.
 bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
                  const std::string& coreDir, std::string* err,
                  bool playWhenReady, bool keepWhenReady) {
@@ -904,9 +904,30 @@ void App::prepareSaveDirAndDiscs(LaunchContext& c) {
     }
 }
 
+GunStart setUpGuns(cab::Core& core, const std::string& coreName, const std::string& platformSlug,
+                   const lightgun::GunGame& game, bool gunGame, bool startedByGun, bool homeGame,
+                   const std::string& saveDir, const std::string& romPath) {
+    const lightgun::Takes guns = lightgun::takes(coreName, platformSlug, startedByGun, game.kind);
+    core.setGuns(guns, gunGame, lightgun::plugged(), lightgun::startAndCoinOnPad(coreName),
+                 startedByGun, homeGame);
+    GunStart start;
+    start.device = gunGame ? guns.device[0] : 0;
+    start.byCore = guns.corePorts != 0;
+    if (start.device) core.addOptionOverrides(lightgun::coreOptions(coreName, game));
+    // And MAME 0.289's own crosshair off, in the settings file of the set the
+    // core is handed, which it reads as the machine is built (mamehome.h).
+    if (start.device && coreName == "mame_libretro") {
+        std::string set = romPath.substr(romPath.find_last_of('/') + 1);
+        set = set.substr(0, set.find_last_of('.'));
+        mamehome::crosshairsOff(saveDir, set);
+    }
+    return start;
+}
+
 // Stage 5: what the core reads while the machine is built, put in place
-// before the load: the file saves, Dolphin's files, the Miis, the Wii's
-// port devices.
+// before the load: the file saves, Dolphin's files, the Miis, MAME's and
+// FinalBurn Neo's high-score files, what each player's port holds, and a
+// light-gun game's guns and the options that turn them on.
 void App::restoreBeforeLoad(LaunchContext& c) {
     std::vector<catalog::SaveFile> saveSpecs;
     {
@@ -984,22 +1005,12 @@ void App::restoreBeforeLoad(LaunchContext& c) {
                      launchJob.titleId.c_str());
     lightgun::GunGame game{gunGame ? lightgun::Kind::Gun : lightgun::Kind::None, false};
     if (launchJob.homeGun.listed()) game = launchJob.homeGun.gunGame();
-    const unsigned plugged = lightgun::plugged();
-    const lightgun::Takes guns = lightgun::takes(launchJob.coreName, launchJob.platformSlug,
-                                                 launchJob.startedByGun, game.kind);
-    c.core.setGuns(guns, gunGame, plugged, lightgun::startAndCoinOnPad(launchJob.coreName),
-                   launchJob.startedByGun, !launchJob.arcade);
+    const GunStart guns = setUpGuns(c.core, launchJob.coreName, launchJob.platformSlug, game,
+                                    gunGame, launchJob.startedByGun, !launchJob.arcade,
+                                    c.saveDir, launchJob.romPath);
     c.gunGame = gunGame;
-    c.gunDevice = gunGame ? guns.device[0] : 0;
-    c.gunsByCore = guns.corePorts != 0;
-    if (c.gunDevice) c.core.addOptionOverrides(lightgun::coreOptions(launchJob.coreName, game));
-    // And MAME 0.289's own crosshair off, in the settings file of the set the
-    // core is handed, which it reads as the machine is built (mamehome.h).
-    if (c.gunDevice && launchJob.coreName == "mame_libretro") {
-        std::string set = launchJob.romPath.substr(launchJob.romPath.find_last_of('/') + 1);
-        set = set.substr(0, set.find_last_of('.'));
-        mamehome::crosshairsOff(c.saveDir, set);
-    }
+    c.gunDevice = guns.device;
+    c.gunsByCore = guns.byCore;
     // And Sinden's software starts for each gun now, so the seconds its camera
     // takes pass partly while the game loads (gunaim.h); the frame after, the
     // game playing, keeps it wanted. Not while the guns wait for a trigger.

@@ -260,13 +260,8 @@ void loadFrom(const std::string& dir, Catalogue* cats) {
         file.replace(file.size() - 3, 3, ".catalogue");
         if (cab::standalone::find(kOrder[i])) file = std::string(kOrder[i]) + ".catalogue";
         const std::string path = dir + "/" + file;
-        std::string text;
-        if (FILE* f = std::fopen(path.c_str(), "rb")) {
-            char buf[65536];
-            size_t n;
-            while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, n);
-            std::fclose(f);
-        }
+        const std::vector<uint8_t> bytes = cab::readBytes(path);
+        const std::string text(bytes.begin(), bytes.end());
         if (text.empty()) {
             std::fprintf(stderr, "[arcade] no catalogue at %s: %s plays nothing\n",
                          path.c_str(), kOrder[i]);

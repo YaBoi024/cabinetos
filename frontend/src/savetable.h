@@ -387,8 +387,10 @@ const char* emulatorTag(const char* manifestCoreName);
 // SINCE 2026-09-23 every libretro core with states has a state tag, by
 // MMagTech's decision that states upload under Cabinet's tag whether or not
 // the other device can load them (savetable.cpp, emulatorTag). So this answers
-// from emulatorTag for all of them, and holds its own tags only for PS2 and
-// GameCube, which have no states at all.
+// from emulatorTag for all of them, and holds its own tags only for the
+// cores with no state tag: PS2 and GameCube, which have no states at all, and
+// the emulators of their own (Switch, PlayStation 3, Xbox and the rest; the
+// table in savetable.cpp).
 //
 // Returns nullptr when even a save should stay local.
 const char* saveTag(const char* manifestCoreName);

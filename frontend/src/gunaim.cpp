@@ -43,12 +43,6 @@ constexpr auto kLookEvery = std::chrono::milliseconds(250);
 // lets that second start stream too, with time to spare.
 constexpr int64_t kSettingsWithinMs = 30000;
 
-int64_t nowMs() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
-
 std::string firstLine(const std::string& path) {
     std::ifstream in(path);
     std::string s;
@@ -340,7 +334,7 @@ void run() {
                                 : "no gun's aim is wanted: Sinden's software stops, each copy "
                                   "once its gun has its settings");
         was = wanted;
-        rule.look(m, wanted, settings, nowMs());
+        rule.look(m, wanted, settings, lightgun::clockMs());
     }
 }
 

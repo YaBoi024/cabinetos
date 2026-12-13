@@ -166,6 +166,11 @@ bool mayLoad(const std::string& emulator, const std::string& core, const std::st
 // itself (savepush.cpp).
 savemirror::Held heldAfter(const savemirror::Held& before, const std::string& channelId,
                            const romm::Snapshot& taken, int64_t now);
+// How many of the hashes this console has had are kept. RomM keeps ten
+// snapshots a channel behind the current, and the pinned ones for good, so a
+// save of this console's that its website can still put back on top is among
+// the last few; this is far past them.
+constexpr size_t kHashesKept = 256;
 
 // When a save a start would continue from was stored, as RomM wrote it; empty
 // for a start from the console's own. `oldRowAt` is Facts'.
@@ -278,10 +283,10 @@ struct OldSaveCopy {
 bool oldSaveToCopy(const Pick& pick, const std::vector<romm::Asset>& rows,
                    const std::vector<OldRowTaken>& taken, OldSaveCopy* out);
 
-// The table of `--save-pick-test` (selftests.cpp runs it, then the restores in
-// a scratch folder): the rule on every case, the pill, the note a start
-// leaves and the old rows' helpers. Asks nothing, reads no disk. How many
-// cases failed.
+// The table of `--save-pick-test` (savepick_test.cpp; saves_test.cpp runs
+// it, then the restores in a scratch folder): the rule on every case, the
+// pill, the note a start leaves and the old rows' helpers. Asks nothing,
+// reads no disk. How many cases failed.
 int test();
 
 }  // namespace savepick

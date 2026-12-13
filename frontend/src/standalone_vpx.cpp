@@ -7,6 +7,7 @@
 
 #include "standalone_internal.h"
 
+#include "fileio.h"
 #include "quality.h"
 #include "rumble.h"
 #include "storage.h"
@@ -360,7 +361,7 @@ bool prepareVpx(const Emulator& e, const std::string& romPath, int romId, int pl
     const double aa = std::clamp(static_cast<double>(quality::vpinballLines(level)) / h, 0.5, 1.0);
 
     // THE SCORE CORNER (#812, choice 4): VPX's score view, top-left, by the
-    // player's Score row, else by the rule (vpxScoreRule). The TV-shaped box
+    // player's Score row, else by the rule (scoreRule). The TV-shaped box
     // for a video pack whose score screen is TV-shaped. Its place is
     // measured at 4K and scaled to the screen.
     const std::string own = tightened(readFile(ownIni(romPath)));
@@ -512,10 +513,8 @@ bool vpxScoreOn(int romId, const std::string& entryPath) {
 void setVpxScoreOn(int romId, bool on) {
     json_object* o = detail::loadScore();
     json_object_object_add(o, std::to_string(romId).c_str(), json_object_new_string(on ? "on" : "off"));
-    storage::makeDirs(storage::configDir());
-    const std::string tmp = detail::scorePath() + ".part";
-    if (json_object_to_file_ext(tmp.c_str(), o, JSON_C_TO_STRING_PRETTY) != 0 ||
-        std::rename(tmp.c_str(), detail::scorePath().c_str()) != 0)
+    if (!cab::writeBytes(detail::scorePath(),
+                         std::string(json_object_to_json_string_ext(o, JSON_C_TO_STRING_PRETTY))))
         std::fprintf(stderr, "[pinball] could not write %s\n", detail::scorePath().c_str());
     json_object_put(o);
 }

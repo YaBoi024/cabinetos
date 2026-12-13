@@ -1,8 +1,12 @@
 // A game whose emulator is its own application (#169): started with the
 // console's virtual pads, its presses passed on, watched while it has the
 // television, paused under the same menu, and its saves sent when it
-// ends (#398, restructure batch f). And the pointer over a game that is
-// touched through the console, the Vita's (#198, pointerButton).
+// ends (#398, restructure batch f). And what the console adds over such a
+// game: the pointer over a game that is touched through the console, the
+// Vita's (#198, pointerButton); the light guns as pads for a program handed
+// them (#575, gunsOnPads); the window drawn over the game (drawOverGame);
+// and the curtain over a pinball table while it loads (#812,
+// followPinballCurtain).
 
 #include "app.h"
 

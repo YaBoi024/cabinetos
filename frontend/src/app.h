@@ -2455,16 +2455,19 @@ struct App {
     void stopListening();
     bool interceptControls(const SDL_Event& e);
     void followControls();
+    // pausemenu.cpp
     // The pause menu's panel height for its rows now, which a level opened
     // from it is drawn at (choice.h, setOverPauseMenu).
     float pauseMenuHeight();
     void overlayActivate();
     // `opener` is the pad whose press opened it, when one did (menuOpener).
     void toggleOverlay(SDL_JoystickID opener = 0);
+    // standalone_play.cpp
     bool pauseStandalone();
     void openStandaloneMenu();
     // `gun` held its D-pad left (lightgun::takeCalibrateHold).
     void openStandaloneCalibration(int gun);
+    // power_menu.cpp
     void openPowerMenu();
     // Set while logind is waiting on us to leave a game before it proceeds.
     bool releasePending = false;
@@ -2685,6 +2688,7 @@ struct App {
     void followGunCalibration(float dt);
     bool gunCalibrationTakes(const SDL_Event& e);
     void drawGunCalibration(float sc);
+    // play.cpp
     void leaveGameAtExit();
     void reportAndUnloadCore();
     // pace.cpp
@@ -2811,6 +2815,7 @@ struct App {
     void linkupJoin(const linkup::Friend& f);
     void linkupAskLeave();
     void linkupPausePanel(const std::string& title);
+    void tickLinkUp(float dt);
     // linkupflow.cpp
     std::vector<screens::SettingsRow> linkupRows();
     bool pressLinkUpRow(int id);
@@ -2823,7 +2828,6 @@ struct App {
     void pressLinkUpServer();
     void linkupEnterCode();
     void pressLinkUpLeave();
-    void tickLinkUp(float dt);
     // linkupgallery.cpp
     void linkupGalleryLibrary();
     bool linkupGalleryOpenTile(const screens::Result& res);
@@ -2835,6 +2839,7 @@ struct App {
     int linkupGalleryLast() const;
     void linkupGalleryShow(int index);
     void drawLinkUpGalleryCaption(float sc);
+    // testhooks.cpp
     void captureFrame(int dw, int dh);
     void refuseCaptureOverAnotherWindow(const char* whose);
     // discrig.cpp
