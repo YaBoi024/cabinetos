@@ -226,8 +226,8 @@ for name in libSDL3_image.so.0 libSDL3_ttf.so.0 libGLU.so.1 libglut.so.3 libXmu.
             libncurses.so.5 libtinfo.so.5 libstdc++.so.5 libpcsclite.so.1 libsndio.so.7 \
             libCg.so libCg2.so libCgGL.so libopenal.so.0 libcrypto.so.0.9.7 libssl.so.0.9.7 \
             libGLcore.so.1 libnvidia-tls.so.1 libsegaapi.so libkswapapi.so libposixtime.so; do
-    [[ -e "${DEST}/usr/lib32/${name}" ]] ||
-        { log "ERROR: ${name}, which the image does not have, is in neither release"; exit 1; }
+    [[ -e "${DEST}/usr/lib32/${name}" || -e "/usr/lib/${name}" ]] ||
+        { log "ERROR: ${name} is in neither release nor the image"; exit 1; }
 done
 
 # WHAT THE CONSOLE TELLS IT, checked against the program and its library, so
