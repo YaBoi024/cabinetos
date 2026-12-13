@@ -992,9 +992,6 @@ void Run::freeze() {
     if (!active() || frozen_ || stopping()) return;
     if (program_ <= 0) program_ = findProgram();
     if (program_ <= 0) return;
-    // A GAME THE EMULATOR STARTS AS A CHILD (`gameIsChild`) stops with it:
-    // the whole process group, which the sandbox, the emulator and the game
-    // share (proc::spawn).
     if (emu_->ownPidSpace) {
         // EVERY PROCESS OF ITS SANDBOX (`ownPidSpace`): the game, Wine's
         // server and services, the launcher. The same ones are carried on
@@ -1002,6 +999,9 @@ void Run::freeze() {
         frozenPids_ = proc::descendants(root_);
         for (const int pid : frozenPids_) ::kill(pid, SIGSTOP);
     } else if (emu_->gameIsChild) {
+        // A GAME THE EMULATOR STARTS AS A CHILD (`gameIsChild`) stops with it:
+        // the whole process group, which the sandbox, the emulator and the
+        // game share (proc::spawn).
         ::kill(-root_, SIGSTOP);
     } else {
         ::kill(program_, SIGSTOP);

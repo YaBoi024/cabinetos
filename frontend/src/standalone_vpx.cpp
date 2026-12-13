@@ -361,7 +361,7 @@ bool prepareVpx(const Emulator& e, const std::string& romPath, int romId, int pl
     const double aa = std::clamp(static_cast<double>(quality::vpinballLines(level)) / h, 0.5, 1.0);
 
     // THE SCORE CORNER (#812, choice 4): VPX's score view, top-left, by the
-    // player's Score row, else by the rule (vpxScoreRule). The TV-shaped box
+    // player's Score row, else by the rule (scoreRule). The TV-shaped box
     // for a video pack whose score screen is TV-shaped. Its place is
     // measured at 4K and scaled to the screen.
     const std::string own = tightened(readFile(ownIni(romPath)));

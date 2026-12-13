@@ -1,7 +1,9 @@
 // Sinden light guns (#575): finding them, reading them, and what each gun's
 // buttons do in the menus and in a game. The console reads the guns itself,
-// as wiiremote.cpp reads Wii Remotes; what a core is told of them is
-// core_input.cpp's (Core::setGun), from the state here.
+// as wiiremote.cpp reads Wii Remotes. How each emulator takes a gun is
+// decided here too: the port and device, the order of the ports and the
+// options that turn a gun on (takes, portsFor, coreOptions). core_input.cpp
+// only hands each frame's gun to the core (Core::setGun).
 //
 // WHAT A GUN IS HERE: a USB device whose product string is "SindenLightgun",
 // read on the reference console on 2026-11-27. Never its id: our two report

@@ -1,8 +1,9 @@
-// The test hooks: --screen and --focus-bar, --nav, and the flags the frame
-// loop answers at fixed points (--evict-test, --download, --switch-account,
-// --unkeep, --then, --launch, --overlay, --overlay-test, --overlay-exit,
-// --state-check, --load-state, --sync-test, --notice-gallery), and the
-// --screenshot and SIGUSR1 captures. Each runs where it ran in main() (#398,
+// The test hooks: --screen (gun-calibration among its screens) and
+// --focus-bar, --nav, and the flags the frame loop answers at fixed points
+// (--evict-test, --cover-meter and --hold-test, --download,
+// --switch-account, --unkeep, --then, --launch, --overlay, --overlay-test,
+// --overlay-exit, --state-check, --load-state, --sync-test, --save-write-at,
+// --notice-gallery), and the --screenshot and SIGUSR1 captures. Each runs where it ran in main() (#398,
 // restructure batch g).
 
 #include "app.h"
