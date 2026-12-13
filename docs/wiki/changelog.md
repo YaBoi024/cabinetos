@@ -15,6 +15,9 @@ one you install, so you only ever install the newest.
   to its folder first. See [Arcade](arcade.md#raw-thrills-and-other-linux-arcade-games) (#840).
 - **Changed:** Lindbergh games run on a newer Linux Loader, the one these
   games need. They should play as before (#840).
+- **Fixed:** Raw Thrills games such as Galaga Assault closed a second after
+  they started. They ask for more of the computer's attention than a
+  console gives a game, and now start at the normal level instead (#840).
 - **Fixed:** a light-gun game that closed within a second of starting could
   leave Sinden light guns doing nothing, in the menus and in every game,
   until each gun was unplugged, even after a restart. The console now lets

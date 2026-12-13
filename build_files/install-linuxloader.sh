@@ -16,6 +16,11 @@
 #                                                        what the image lacks
 #   /usr/lib/cabinetos/cores/linuxloader.catalogue       which games it plays
 #                                                        (frontend/src/arcadematch.h)
+#   /usr/lib/cabinetos/linuxloader/normalpriority/{lib,lib64}/
+#                                                        the console's own
+#                                                        library, its games'
+#                                                        real-time threads at
+#                                                        normal priority
 #
 # WHY THIS BUILD: docs/decisions/2026-12-13-linux-loader-from-aderumiers-fork.md
 # (the fork, and the way back to the official release) and
@@ -89,6 +94,7 @@ readonly GLU64_SHA256=02d666b7d9d877a4297597033d37a67a5d9354e24324492d0f2cfa09f7
 readonly DEST=/usr/lib/cabinetos/linuxloader
 readonly CORES=/usr/lib/cabinetos/cores
 readonly CATALOGUE=/ctx/payload/linuxloader/linuxloader.catalogue
+readonly NORMALPRIORITY=/ctx/payload/normalpriority
 
 # THE PACKAGES WHOSE LIBRARIES IT USES FROM THE IMAGE. The last two lines
 # are what aderumier's boards and their games load from the system (#840,
@@ -300,6 +306,26 @@ grep -q "^# linuxloader @ ${LINUXLOADER_COMMIT}," "${CATALOGUE}" ||
     { log "ERROR: the catalogue was not made at ${LINUXLOADER_COMMIT}"; exit 1; }
 mkdir -p "${CORES}"
 install -m 0644 "${CATALOGUE}" "${CORES}/"
+
+# THE NORMAL-PRIORITY LIBRARY, the console's own (normalpriority/, built
+# beside the frontend), 32- and 64-bit, each in the folder named as ld.so
+# names "$LIB" for it: the console preloads it into Linux Loader by that name
+# (standalone_lindbergh.cpp), so every program loads its own half. It keeps
+# itself in the preload list Linux Loader sets for each game by catching
+# Linux Loader's own setenv, so both of Linux Loader's programs must call the
+# C library's (normalpriority/normalpriority.c; docs/reference/other-projects.md).
+for d in lib lib64; do
+    [[ -f "${NORMALPRIORITY}/${d}/libcabinetos-normal-priority.so" ]] ||
+        { log "ERROR: no ${d} normal-priority library in the payload"; exit 1; }
+    install -D -m 0755 "${NORMALPRIORITY}/${d}/libcabinetos-normal-priority.so" \
+        "${DEST}/normalpriority/${d}/libcabinetos-normal-priority.so"
+done
+command -v readelf >/dev/null || { log "ERROR: no readelf to read Linux Loader's programs"; exit 1; }
+for f in "${program}" "${program64}"; do
+    syms="$(readelf -W --dyn-syms "${f}")"
+    grep -q ' UND setenv' <<<"${syms}" ||
+        { log "ERROR: $(basename "${f}") no longer sets the games' LD_PRELOAD by the C library's setenv; the normal-priority library would not reach its games"; exit 1; }
+done
 
 # READABLE BY EVERYONE: the console runs as `cabinet` (install-rpcs3.sh).
 chmod -R u+rwX,go+rX,go-w "${DEST}"

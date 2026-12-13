@@ -559,6 +559,13 @@ void lindberghArgs(std::vector<std::string>& full, const Emulator& e,
     // VIRTUAL CONTROLLERS, as for every program: its SDL sees no real pad.
     full.insert(full.end() - 1, "APP_IMG_ROOT=" + root);
     full.insert(full.end() - 1, "LD_LIBRARY_PATH=" + root + "/usr/lib32");
+    // ITS GAMES' REAL-TIME THREADS AT NORMAL PRIORITY: the console's own
+    // library, preloaded into the loader, which keeps it in every game's
+    // preload list (normalpriority/normalpriority.c). "$LIB" is ld.so's, left
+    // as it is: each program, 32- or 64-bit, loads its own half
+    // (build_files/install-linuxloader.sh puts them in lib/ and lib64/).
+    full.insert(full.end() - 1,
+                "LD_PRELOAD=" + root + "/normalpriority/$LIB/libcabinetos-normal-priority.so");
     full.insert(full.end() - 1, "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=" + cab::vpad::sdlIds());
     // AND ITS SDL HEARS THEM WITHOUT ITS WINDOW HAVING THE FOCUS, as the
     // console's own does (startup.cpp): the console's window has it under the
