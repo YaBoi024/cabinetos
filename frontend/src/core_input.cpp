@@ -47,6 +47,25 @@ uint32_t swapAAndY(uint32_t buttons) {
     constexpr uint32_t a = 1u << RETRO_DEVICE_ID_JOYPAD_A, y = 1u << RETRO_DEVICE_ID_JOYPAD_Y;
     return (buttons & ~(a | y)) | ((buttons & a) ? y : 0) | ((buttons & y) ? a : 0);
 }
+
+// The left stick as the lever (core_state.h): for Flycast, and per port,
+// from what the core last declared there (keepDescriptors), a d-pad
+// direction and no axis of the left stick.
+bool gLeverOnStick = false;
+static bool gStickIsLever[kMaxPorts] = {};
+
+static uint32_t leverFromStick(float x, float y) {
+    // Half travel, as play.cpp's reader takes a trigger as pressed. A
+    // diagonal pushed all the way is past it on both axes (0.7 of travel).
+    constexpr float kHalf = 0.5f;
+    uint32_t dirs = 0;
+    if (x < -kHalf) dirs |= 1u << RETRO_DEVICE_ID_JOYPAD_LEFT;
+    if (x > kHalf) dirs |= 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT;
+    if (y < -kHalf) dirs |= 1u << RETRO_DEVICE_ID_JOYPAD_UP;
+    if (y > kHalf) dirs |= 1u << RETRO_DEVICE_ID_JOYPAD_DOWN;
+    return dirs;
+}
+
 // HOW THIS CORE TAKES ITS LIGHT GUNS (Core::setGuns, lightgun::Takes): in a
 // light-gun game the lists name, for gun 1 and gun 2, the device the console
 // puts in its port and that port, and the guns plugged in as the game loads,
@@ -293,6 +312,16 @@ void setDescriptors(std::vector<InputDescriptor> (&now)[kMaxPorts]) {
 
 void keepDescriptors(const retro_input_descriptor* d) {
     std::vector<InputDescriptor> now[kMaxPorts];
+    bool lever[kMaxPorts] = {}, leftAxis[kMaxPorts] = {};
+    for (const auto* e = d; e && e->description; ++e) {
+        if (e->port >= kMaxPorts) continue;
+        if (e->device == RETRO_DEVICE_JOYPAD && e->id >= RETRO_DEVICE_ID_JOYPAD_UP &&
+            e->id <= RETRO_DEVICE_ID_JOYPAD_RIGHT)
+            lever[e->port] = true;
+        if (e->device == RETRO_DEVICE_ANALOG && e->index == RETRO_DEVICE_INDEX_ANALOG_LEFT)
+            leftAxis[e->port] = true;
+    }
+    for (int p = 0; p < kMaxPorts; ++p) gStickIsLever[p] = lever[p] && !leftAxis[p];
     for (; d && d->description; ++d) {
         if (d->port >= kMaxPorts || d->device != RETRO_DEVICE_JOYPAD || d->index != 0 ||
             d->id > RETRO_DEVICE_ID_JOYPAD_R3)
@@ -343,8 +372,12 @@ int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) 
         // on its player's pad, the rear left and rear right buttons, for a
         // core that takes them from nowhere else (Core::setGuns, MAME 0.289).
         // A pad's own A and Y the other way round where the core reads them
-        // so (gSwapAAndY: OpenCDi).
-        const uint32_t own = gSwapAAndY ? swapAAndY(pad.buttons) : pad.buttons;
+        // so (gSwapAAndY: OpenCDi). And the left stick as the lever, where
+        // the core leaves it idle (gLeverOnStick: Flycast's arcade boards),
+        // never in a light-gun game, where Flycast aims with it.
+        uint32_t own = gSwapAAndY ? swapAAndY(pad.buttons) : pad.buttons;
+        if (gLeverOnStick && gStickIsLever[port] && !consoleGuns())
+            own |= leverFromStick(pad.leftX, pad.leftY);
         uint32_t buttons = own | gunPresses(port);
         if (gGunStartOnPad) {
             if (const int n = gunAt(port); n >= 0) {

@@ -71,6 +71,11 @@ std::optional<bool> environmentOptions(unsigned cmd, void* data);
 
 // Defined in core_input.cpp.
 extern int gPlayers;
+// Each player's pad as inputState answers it, and the buttons and axes a core
+// declares (RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS); core_input_test.cpp
+// sets both.
+extern PadState gPads[4];
+void keepDescriptors(const retro_input_descriptor* d);
 extern unsigned gPortDevice[4];
 extern unsigned gPadDevice;
 // A PAD'S A AND Y THE OTHER WAY ROUND, for a core that reads them so: OpenCDi
@@ -81,6 +86,16 @@ extern unsigned gPadDevice;
 // loads, by its own name (Core::load).
 extern bool gSwapAAndY;
 uint32_t swapAAndY(uint32_t buttons);
+// THE LEFT STICK AS THE LEVER, for a core that leaves it idle in a game with
+// no analog control: Flycast's Naomi and Atomiswave boards read the stick
+// only as a board's analog axis (shell/libretro/libretro.cpp at our pin), so
+// a joystick game moved on the d-pad alone (#675). In a port where the game
+// declares a d-pad direction and no left-stick axis, the stick past half
+// travel presses the d-pad too, outside a light-gun game, where Flycast aims
+// with it. FinalBurn Neo and MAME 2003-Plus do the same themselves. Set as
+// the core loads, by its own name (Core::load); a Dreamcast pad declares the
+// stick, so it is untouched.
+extern bool gLeverOnStick;
 // What goes into player port `port`: the adapter's device there when one is in
 // (multitap.h), else gPadDevice.
 unsigned padDeviceAt(unsigned port);

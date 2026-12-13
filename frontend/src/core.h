@@ -482,6 +482,9 @@ public:
     // for a light gun, or the pad beside one, is answered, for each core's
     // guns as lightgun::takes gives them.
     static int gunAnswersTest();
+    // Run by --stick-lever-test, with no core loaded: the left stick as a
+    // board's lever in Flycast (#675), from the buttons a game declares.
+    static int stickLeverTest();
 
     // WHAT EACH PORT'S BUTTONS DO IN THIS GAME, as the core last declared
     // them and in its order: the joypad's ids, index 0, for the four ports

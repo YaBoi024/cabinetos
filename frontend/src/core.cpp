@@ -412,6 +412,7 @@ bool Core::load(const std::string& soPath) {
     coreName_ = info.library_name ? info.library_name : "?";
     gRefusalMark = coreName_ == "AnyBOR" ? "[OpenBOR] " : nullptr;
     gSwapAAndY = coreName_ == "OpenCDI";
+    gLeverOnStick = coreName_ == "Flycast";
     validExtensions_ = info.valid_extensions ? info.valid_extensions : "";
     blockExtract_ = info.block_extract;
     needFullpath_ = info.need_fullpath;
@@ -468,6 +469,7 @@ void Core::unload() {
     coreName_.clear();
     gRefusalMark = nullptr;
     gSwapAAndY = false;
+    gLeverOnStick = false;
     coreVersion_.clear();
     gDisk = {};
     gDiskSet = false;

@@ -70,6 +70,7 @@ TESTS=(
     --ps2-multitap-test
     --arcade-pad-test
     --arcade-settings-test
+    --stick-lever-test
     --arcade-match-test
     --arcade-tile-test
     --library-refresh-test
