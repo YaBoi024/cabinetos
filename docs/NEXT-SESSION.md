@@ -114,8 +114,8 @@ RomM: keep test launches under a minute, or have his go.
 - **Needs the TV or a device:** #575, "Sinden light guns: plug in and
   play gun games (waiting on the guns)".
 - **Waiting on others:** #297 (Sunshine), #362, "Discuss later: sharing a save
-  with another person on the server", #534 (the Azahar patch,
-  azahar-emu/azahar#2694),
+  with another person on the server", the Azahar patch
+  (azahar-emu/azahar#2694, unanswered; #534 closed),
   eden-emulator/Issue-Reports#739 (a Switch controller connected mid-game),
   Eden's close crash and hang, fixed in its development code on 2026-09-11
   (`c95ad020fb`, Eden's pull request 4395) and in no release yet: move the Flathub pin
