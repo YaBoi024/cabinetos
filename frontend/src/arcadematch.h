@@ -192,6 +192,11 @@ std::string lindberghProgramNamed(const std::vector<std::string>& fileNames);
 // 0x4000 bytes from 10 into its third program header's segment, when that is
 // executable, its code. False for a file that is no such program.
 bool lindberghFingerprint(const std::string& path, uint32_t* crc);
+// How the fork knows a 64-bit Raw Thrills g7 program (g7Games.c, by its
+// `.dynamic`): the address of its dynamic section, its PT_DYNAMIC header's,
+// in a program that loads where it was linked to. False for a file that is
+// no such program.
+bool g7Fingerprint(const std::string& path, uint32_t* dynamic);
 // That version's own picture size in the loader's table (gameData.c), which
 // it draws the game in the shape of; false for a version it does not know.
 bool lindberghSize(uint32_t crc, int* width, int* height);
@@ -201,8 +206,9 @@ bool lindberghSize(uint32_t crc, int* width, int* height);
 bool fileFingerprint(const std::string& path, uint32_t* crc);
 // The version of a program Linux Loader would run, as the loader knows it:
 // its code's fingerprint (lindberghFingerprint) when the loader's table has
-// it, else its whole file's (fileFingerprint), which `byFile` says. False
-// when the table has neither; `crc` is then the code's, 0 when it has none.
+// it, else a 64-bit g7 program's (g7Fingerprint), else its whole file's
+// (fileFingerprint), which `byFile` says. False when the table has none of
+// them; `crc` is then the code's, 0 when it has none.
 bool linuxLoaderVersion(const std::string& program, uint32_t* crc, bool* byFile);
 // The game Linux Loader would start in a TeknoParrot game's folder on the
 // disk, as it looks (linuxExe.c, game64.c): a Unity game first, its

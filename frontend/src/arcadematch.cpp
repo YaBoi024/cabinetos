@@ -735,6 +735,10 @@ bool linuxLoaderVersion(const std::string& program, uint32_t* crc, bool* byFile)
     *byFile = false;
     *crc = 0;
     if (lindberghFingerprint(program, crc) && knows(*crc)) return true;
+    if (uint32_t dynamic = 0; g7Fingerprint(program, &dynamic) && knows(dynamic)) {
+        *crc = dynamic;
+        return true;
+    }
     uint32_t whole = 0;
     if (!fileFingerprint(program, &whole) || !knows(whole)) return false;
     *crc = whole;
@@ -891,6 +895,33 @@ bool lindberghFingerprint(const std::string& path, uint32_t* crc) {
     std::fclose(f);
     if (!ok) return false;
     *crc = static_cast<uint32_t>(::crc32(0L, code.data(), static_cast<uInt>(code.size())));
+    return true;
+}
+
+bool g7Fingerprint(const std::string& path, uint32_t* dynamic) {
+    // As the fork knows one once it is loaded (g7_rt.c, executableDynamic;
+    // g7Games.c, g7Find): where its dynamic section is, the link map's l_ld,
+    // which for a program loaded where it was linked to load (ET_EXEC) is
+    // its PT_DYNAMIC header's address.
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<unsigned char> h;
+    bool ok = readAt(f, 0, 64, &h) && std::memcmp(h.data(), "\x7f" "ELF", 4) == 0 && h[4] == 2 &&
+              h[5] == 1 && le16(&h[0x10]) == 2;
+    uint64_t at = 0;
+    if (ok) {
+        const uint64_t phoff = le64(&h[0x20]);
+        const uint16_t phentsize = le16(&h[0x36]), phnum = le16(&h[0x38]);
+        std::vector<unsigned char> ph;
+        ok = phentsize >= 56;
+        for (uint16_t i = 0; ok && at == 0 && i < phnum; ++i) {
+            ok = readAt(f, static_cast<int64_t>(phoff + uint64_t{i} * phentsize), 56, &ph);
+            if (ok && le32(&ph[0]) == 2) at = le64(&ph[16]);
+        }
+    }
+    std::fclose(f);
+    if (!ok || at == 0 || at > 0xffffffffu) return false;
+    *dynamic = static_cast<uint32_t>(at);
     return true;
 }
 
@@ -1119,6 +1150,7 @@ int test() {
               "7129c32b w - s640x480\n"
               "e213414d w g s1280x768\n"
               "057813a7 w x\n"
+              "01570b08 w -\n"
               "00000abc n -\n"),
         parse("# windowsarcadeloader\n!runner GE-Proton11-14-x86_64\n"
               "contra-evolution w - ~full:vcrun2008,d3dx9,dxvk "
@@ -1627,6 +1659,39 @@ int test() {
         const bool other = put("/game", "\x7f" "ELF another game\n");
         check(other && !linuxLoaderVersion(top + "/game", &crc, &byFile),
               "a program the loader knows by neither is no version it plays");
+        // A 64-bit g7 program (#840): its second header is its dynamic
+        // section, at 0x1570b08.
+        std::vector<unsigned char> g7(0x200, 0);
+        std::memcpy(g7.data(), "\x7f" "ELF", 4);
+        g7[4] = 2;
+        g7[5] = 1;
+        g7[0x10] = 2;                      // ET_EXEC
+        g7[0x20] = 64;                     // e_phoff
+        g7[0x36] = 56;                     // e_phentsize
+        g7[0x38] = 2;                      // e_phnum
+        g7[64] = 1;                        // PT_LOAD
+        g7[64 + 56] = 2;                   // PT_DYNAMIC
+        g7[64 + 56 + 16] = 0x08;           // p_vaddr 0x1570b08
+        g7[64 + 56 + 17] = 0x0b;
+        g7[64 + 56 + 18] = 0x57;
+        g7[64 + 56 + 19] = 0x01;
+        auto putBytes = [&](const std::vector<unsigned char>& b) {
+            FILE* f = std::fopen((top + "/game").c_str(), "wb");
+            if (!f) return false;
+            const bool w = std::fwrite(b.data(), 1, b.size(), f) == b.size();
+            std::fclose(f);
+            return w;
+        };
+        uint32_t dynamic = 0;
+        check(putBytes(g7) && g7Fingerprint(top + "/game", &dynamic) && dynamic == 0x1570b08 &&
+                  linuxLoaderVersion(top + "/game", &crc, &byFile) && !byFile &&
+                  crc == 0x1570b08,
+              "a 64-bit g7 program is known by its dynamic section's address, as the fork "
+              "knows it, whatever the rest of its file");
+        g7[0x10] = 3;                      // ET_DYN: loaded anywhere
+        check(putBytes(g7) && !g7Fingerprint(top + "/game", &dynamic) &&
+                  !linuxLoaderVersion(top + "/game", &crc, &byFile),
+              "and one that loads anywhere has no such address");
         ::unlink((top + "/game").c_str());
         ::rmdir(top.c_str());
     }

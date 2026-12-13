@@ -67,6 +67,9 @@
 #                   checked against the loader's programs, its games and its
 #                   own list of original programs (cleanElfCRC32's "| name"),
 #                   since the loader names a game's version, not its program.
+#                   Its 64-bit g7 games are its g7 table's (g7Games.c), each
+#                   by its dynamic section's address, with the kind each is
+#                   played with from the table below (G7_KINDS).
 #                   A test menu, a server box and Segaboot are no game and
 #                   have no line
 #   windowsarcadeloader  windowsarcadeloader's own tree, at the commit
@@ -210,7 +213,8 @@ linuxloader)
            "src/loader/gaelco/gaelcoGames.c" "src/loader/rawthrills/unity/unityGames.c"
            "src/loader/rawthrills/nerf/nerf.c" "src/loader/rawthrills/sb3/sb3.c"
            "src/loader/rawthrills/tmnt/tmnt.c" "src/loader/rawthrills/mcoc/mcocGame.c"
-           "src/loader/loader64/game64.c" "docs/nerf-arcade.md")
+           "src/loader/loader64/game64.c" "src/loader/rawthrills/g7/g7Games.c"
+           "src/loader/rawthrills/g7/g7_rt.c" "docs/nerf-arcade.md")
     LEAST=200
     ;;
 windowsarcadeloader)
@@ -871,6 +875,8 @@ elif core == "linuxloader":
             ("mainShared.c", main, "calculateCRC32inChunks(elfName, &elfCrc)"),
             ("linuxExe.c", exe, "game64Find"),
             ("game64.c", text_of["game64.c"], "globalgamemanagers"),
+            ("g7_rt.c", text_of["g7_rt.c"], "return exe ? (uintptr_t)exe->l_ld : 0;"),
+            ("g7Games.c", text_of["g7Games.c"], "if (games[i].dynamic == dynamic)"),
             ("nerf-arcade.md", text_of["nerf-arcade.md"], NERF_DATA + "/"),
             ("linuxExe.c", exe, "int sysCmd = system(command);"),
             ("gpuVendor.c", gpu, "glad_glGetString(GL_VENDOR)"),
@@ -955,6 +961,22 @@ elif core == "linuxloader":
                 by_file += 1
     if by_file < 40:
         sys.exit("linuxloader: only %d programs known by their file" % by_file)
+    # THE 64-BIT g7 GAMES (linuxloader64), each by where its dynamic section
+    # is (g7Games.c, `.dynamic`), which the fork reads once the program is
+    # loaded (g7_rt.c) and the console from its file (arcadematch.cpp,
+    # g7Fingerprint). The fork's table gives no kind, so each game's is here,
+    # and a game added at a new pin stops the build until it is placed.
+    G7_KINDS = {"Halo: Fireteam Raven": "g", "Centipede Chaos": "-",
+                "Minecraft Dungeons Arcade": "-"}
+    g7 = re.findall(r'\.name = "([^"]+)",\s*\.dynamic = (0x[0-9a-fA-F]+),', text_of["g7Games.c"])
+    if sorted(n for n, _ in g7) != sorted(G7_KINDS):
+        sys.exit("linuxloader: its g7 games are %s, the table here %s"
+                 % (sorted(n for n, _ in g7), sorted(G7_KINDS)))
+    for name, dynamic in g7:
+        key = "%08x" % int(dynamic, 16)
+        if key in printed:
+            sys.exit("linuxloader: %s's address %s is also another fingerprint" % (name, key))
+        line(key, True, G7_KINDS[name], [], [])
     # THE UNITY GAMES, each by its data folder in lower case: the list
     # (unityGames.c) against each game's own entry.
     listed = re.findall(r"&(\w+),", re.search(r"unityGames\[\] = \{(.*?)\};", text_of["unityGames.c"], re.S).group(1))
