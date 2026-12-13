@@ -62,7 +62,7 @@ constexpr Credit kCredits[] = {
     {"Supermodel", "Model 3 \xC2\xB7 GPL v3+"},
     {"SDL2_net", "Inside Supermodel \xC2\xB7 zlib"},
     {"xemu-chihiro", "Chihiro, Tovarichtch's xemu \xC2\xB7 GPL v2"},
-    {"Linux Loader", "Lindbergh \xC2\xB7 CC BY-NC-SA 4.0"},
+    {"Linux Loader", "Arcade boards, aderumier's fork \xC2\xB7 CC BY-NC-SA 4.0"},
     {"windowsarcadeloader", "Windows Arcade \xC2\xB7 GPL v3+"},
     {"GE-Proton", "Windows Arcade's Wine \xC2\xB7 BSD 3-clause"},
     {"Wine", "Inside GE-Proton \xC2\xB7 LGPL v2.1+"},

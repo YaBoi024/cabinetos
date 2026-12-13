@@ -1,6 +1,8 @@
-// Sega Lindbergh, through Linux Loader in the image: its settings and its
-// controls written whole in this person's folder for the game before every
-// start (prepareLindbergh), and its command line and sandbox (lindberghArgs).
+// Sega Lindbergh, and the TeknoParrot games of other boards, through Linux
+// Loader in the image: its settings and its controls written whole in this
+// person's folder for the game before every start (prepareLindbergh), a
+// TeknoParrot game's folder under this person's layer (lindberghBeforeStart),
+// and its command line and sandbox (lindberghArgs).
 
 #include "standalone_internal.h"
 
@@ -10,6 +12,7 @@
 #include "vpad.h"
 
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -84,7 +87,7 @@ std::string quoted(const std::string& v) { return "\"" + v + "\""; }
 // The settings file, whole: the loader's own defaults (its `--create
 // config`) but for the values chosen for a console at home, the same for
 // every game; no game gets a branch of its own.
-std::vector<Line> settings(const std::string& saves, quality::Level level) {
+std::vector<Line> settings(const std::string& saves, quality::Level level, bool lindbergh) {
     const int lines = quality::lindberghLines(level);
     return {
         // THE GAME'S OWN SHAPE at every level: the height by the level and
@@ -107,8 +110,10 @@ std::vector<Line> settings(const std::string& saves, quality::Level level) {
         {"Display", "FPS_TARGET", "60.0"},
         {"Display", "FPS_OVERLAY_ENABLED", "false"},
         {"Display", "FPS_OVERLAY_POSITION", "0"},
-        // SDL's controllers, the virtual ones (lindberghArgs), not evdev.
-        {"Input", "INPUT_MODE", "1"},
+        // SDL's controllers, the virtual ones (lindberghArgs), on Sega's
+        // Lindbergh; on any other board evdev, the virtual guns and
+        // controllers by name (evdevControls), which its code reads alone.
+        {"Input", "INPUT_MODE", lindbergh ? "1" : "2"},
         // THE CABINET as every arcade game here: Export, coins, the board's
         // own free-play setting left as it is; its boards played by the
         // loader where a game has one.
@@ -390,15 +395,16 @@ GunPicture lindberghGunPictureOf(int nw, int nh, int lines, int sw, int sh) {
     return g;
 }
 
-// The same for the game in `entryPath`, by its program's fingerprint and the
-// size the loader's table gives that version (arcadematch.h), on this screen.
-// A version with no size, which the catalogue never has, is taken as filling
-// the screen.
+// The same for the game in `entryPath`, by its program's version and the
+// size the loader's table gives it (arcadematch.h, linuxLoaderVersion), on
+// this screen. A version with no size, which the catalogue never has, is
+// taken as filling the screen.
 GunPicture lindberghGunPicture(const std::string& entryPath, quality::Level level) {
     int nw = 0, nh = 0;
     uint32_t crc = 0;
+    bool byFile = false;
     const std::string program = arcadematch::lindberghProgram(entryPath);
-    if (program.empty() || !arcadematch::lindberghFingerprint(program, &crc) ||
+    if (program.empty() || !arcadematch::linuxLoaderVersion(program, &crc, &byFile) ||
         !arcadematch::lindberghSize(crc, &nw, &nh))
         std::fprintf(stderr, "[lindbergh] no size for %s; the gun aims at the whole screen\n",
                      program.c_str());
@@ -415,8 +421,80 @@ GunPicture lindberghGunPicture(const std::string& entryPath, quality::Level leve
     return lindberghGunPictureOf(nw, nh, quality::lindberghLines(level), sw, sh);
 }
 
+bool lindberghBoard(const std::string& platformSlug) {
+    return !arcadematch::isWindowsSlug(platformSlug);
+}
+
+// THE OTHER BOARDS' CONTROLS (#840): the loader's [EVDEV] names (evdevInput.c,
+// arcadeInputs), each given its sources by the names the loader gives a
+// device's inputs: the device's name in capitals, spaces as `_`, then the
+// code's (`CABINETOS_LIGHT_GUN_1_BTN_LEFT`; evdevInput.c, normaliseName). A
+// switch takes several, any of which holds it.
+//
+// IN A LIGHT-GUN GAME each player's virtual gun (vgun.h, Batocera's layout),
+// as the loader's Raw Thrills and Unity code reads a gun
+// (docs/rawthrills-input.md in its source): the aim on ANALOGUE_1 and 2
+// (gun 2 on 3 and 4), the trigger on BUTTON_1, the pump on BUTTON_2, the
+// front right on BUTTON_3 (Aliens Armageddon's grenade), the rear buttons on
+// Start and Coin, the D-pad on the menu's directions. In any game each
+// player's virtual controller too: its face buttons on BUTTON_1 to 4, Start,
+// Back as Coin, the D-pad; in a game played without guns, player 1's left
+// stick, right trigger and left trigger on ANALOGUE_1, 2 and 3 (the wheel,
+// gas and brake of Raw Thrills' driving games).
+//
+// THE CONSOLE'S QUIT, as on Lindbergh: EXIT_GAME on player 1's Guide alone,
+// which only the console presses (Run::stop).
+std::string evdevControls(bool guns) {
+    std::map<std::string, std::vector<std::string>> in;
+    const auto gun = [](int n, const char* code) {
+        return "CABINETOS_LIGHT_GUN_" + std::to_string(n) + "_" + code;
+    };
+    const auto pad = [](int n, const char* code) {
+        return "CABINETOS_PLAYER_" + std::to_string(n) + "_" + code;
+    };
+    for (int n = 1; n <= 2; ++n) {
+        const std::string p = "PLAYER_" + std::to_string(n) + "_";
+        if (guns) {
+            in["ANALOGUE_" + std::to_string(2 * n - 1)].push_back(gun(n, "ABS_X"));
+            in["ANALOGUE_" + std::to_string(2 * n)].push_back(gun(n, "ABS_Y"));
+            in[p + "BUTTON_1"].push_back(gun(n, "BTN_LEFT"));
+            in[p + "BUTTON_2"].push_back(gun(n, "BTN_RIGHT"));
+            in[p + "BUTTON_3"].push_back(gun(n, "BTN_2"));
+            in[p + "BUTTON_START"].push_back(gun(n, "BTN_MIDDLE"));
+            in[p + "COIN"].push_back(gun(n, "BTN_1"));
+            in[p + "BUTTON_UP"].push_back(gun(n, "BTN_5"));
+            in[p + "BUTTON_DOWN"].push_back(gun(n, "BTN_6"));
+            in[p + "BUTTON_LEFT"].push_back(gun(n, "BTN_7"));
+            in[p + "BUTTON_RIGHT"].push_back(gun(n, "BTN_8"));
+        }
+        in[p + "BUTTON_1"].push_back(pad(n, "BTN_SOUTH"));
+        in[p + "BUTTON_2"].push_back(pad(n, "BTN_EAST"));
+        in[p + "BUTTON_3"].push_back(pad(n, "BTN_WEST"));
+        in[p + "BUTTON_4"].push_back(pad(n, "BTN_NORTH"));
+        in[p + "BUTTON_START"].push_back(pad(n, "BTN_START"));
+        in[p + "COIN"].push_back(pad(n, "BTN_SELECT"));
+        in[p + "BUTTON_UP"].push_back(pad(n, "ABS_HAT0Y_MIN"));
+        in[p + "BUTTON_DOWN"].push_back(pad(n, "ABS_HAT0Y_MAX"));
+        in[p + "BUTTON_LEFT"].push_back(pad(n, "ABS_HAT0X_MIN"));
+        in[p + "BUTTON_RIGHT"].push_back(pad(n, "ABS_HAT0X_MAX"));
+    }
+    if (!guns) {
+        in["ANALOGUE_1"].push_back(pad(1, "ABS_X"));
+        in["ANALOGUE_2"].push_back(pad(1, "ABS_RZ"));
+        in["ANALOGUE_3"].push_back(pad(1, "ABS_Z"));
+    }
+    in["EXIT_GAME"].push_back(pad(1, "BTN_MODE"));
+    std::string t = "\n[EVDEV]\n";
+    for (const auto& [key, sources] : in) {
+        t += key + " = ";
+        for (size_t i = 0; i < sources.size(); ++i) t += (i ? "," : "") + sources[i];
+        t += "\n";
+    }
+    return t;
+}
+
 bool prepareLindbergh(const Emulator& e, const std::string& saveDir, int players,
-                      quality::Level level, bool guns, std::string* err) {
+                      quality::Level level, bool guns, bool lindbergh, std::string* err) {
     storage::makeDirs(lindberghSaves(saveDir));
     const std::string run = runDir(e);
     storage::makeDirs(run);
@@ -429,26 +507,37 @@ bool prepareLindbergh(const Emulator& e, const std::string& saveDir, int players
     for (int p = 0; p < cab::vpad::kMaxPlayers; ++p) db += cab::vpad::sdlMapping(p) + "\n";
     std::string ini = "# Written by CabinetOS before every start (standalone_lindbergh.cpp).\n";
     const char* section = "";
-    for (const Line& l : settings(lindberghSaves(saveDir), level)) {
+    for (const Line& l : settings(lindberghSaves(saveDir), level, lindbergh)) {
         if (std::string(section) != l.section) {
             ini += std::string("\n[") + l.section + "]\n";
             section = l.section;
         }
         ini += std::string(l.key) + " = " + l.value + "\n";
     }
+    if (!lindbergh) ini += evdevControls(guns);
     if (!writeFile(run + "/gamecontrollerdb.txt", db) || !writeFile(run + "/linuxloader.ini", ini) ||
         !writeFile(run + "/controls.ini", lindberghControls(guns))) {
         *err = "could not write Linux Loader's settings in " + run;
         return false;
     }
     const int lines = quality::lindberghLines(level);
-    std::fprintf(stderr, "[lindbergh] settings for %d player(s) at %s\n", players,
-                 lines > 0 ? (std::to_string(lines) + " lines").c_str() : "the game's own size");
+    std::fprintf(stderr, "[lindbergh] settings for %d player(s) at %s, %s\n", players,
+                 lines > 0 ? (std::to_string(lines) + " lines").c_str() : "the game's own size",
+                 lindbergh ? "Sega's Lindbergh board" : "another board, controls by evdev");
     return true;
 }
 
+bool lindberghBeforeStart(const Emulator& e, const std::string& entryPath,
+                          const std::string& saveDir, const std::string& platformSlug,
+                          std::string* err) {
+    unmountGame(e);
+    if (lindberghBoard(platformSlug)) return true;
+    return layGameFolder(e, entryPath, lindberghSaves(saveDir) + "/game",
+                         saveDir + "/layers/game", err);
+}
+
 void lindberghArgs(std::vector<std::string>& full, const Emulator& e,
-                   const std::string& romPath) {
+                   const std::string& romPath, const std::string& entryPath) {
     // THE SANDBOX'S OWN /var/tmp, before bwrap's "--".
     for (size_t i = 0; i < full.size(); ++i) {
         if (full[i] != "--") continue;
@@ -473,8 +562,11 @@ void lindberghArgs(std::vector<std::string>& full, const Emulator& e,
     // unheard (on the A9, 2026-11-26).
     full.insert(full.end() - 1, "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1");
     // THE FOLDER HOLDING THE PROGRAM, as it sits in the game's folder (the
-    // top, or `elf/` and the like in a TeknoParrot copy).
-    full.insert(full.end(), {"-g", romPath.substr(0, romPath.find_last_of('/')), "-c",
+    // top, or `elf/` and the like in a TeknoParrot copy), and for a
+    // TeknoParrot game as this person's layer shows it (lindberghBeforeStart).
+    const std::string game =
+        mounted(gameMount(e)) ? underMount(e, romPath, entryPath) : romPath;
+    full.insert(full.end(), {"-g", game.substr(0, game.find_last_of('/')), "-c",
                              run + "/linuxloader.ini", "-o", run + "/controls.ini", "-d",
                              run + "/gamecontrollerdb.txt"});
 }

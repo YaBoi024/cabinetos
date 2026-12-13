@@ -28,7 +28,16 @@
 // record keeps it, lindberghProgramNamed); Play confirms by the loader's
 // fingerprint of the program on the disk (lindberghProgram,
 // lindberghFingerprint, byFingerprint). Only Linux Loader is asked about a
-// Lindbergh game, and it is asked about nothing else.
+// Lindbergh game.
+//
+// A TEKNOPARROT GAME WITHOUT A `.windowsloader` FILE is Linux Loader's when
+// its files hold a program the loader starts or a Unity game it plays
+// (aderumier's fork, #840): known the same way, by the program's name on the
+// grid and its fingerprint at Play, the code's or, for a program the loader
+// runs a patched copy of (Raw Thrills' `game`), the whole file's; a Unity
+// game by its data folder (`Nerf_Data`), and only with a Unity player beside
+// it (teknoParrotNamed, linuxLoaderGame). One name shared by games of more
+// than one kind is decided at Play by the fingerprint.
 //
 // A WINDOWS ARCADE GAME IS ITS FOLDER WITH A `<gameid>.windowsloader` FILE
 // in it, played by windowsarcadeloader and known as the loader knows it: by
@@ -181,11 +190,43 @@ std::string lindberghProgram(const std::string& folder);
 std::string lindberghProgramNamed(const std::vector<std::string>& fileNames);
 // The loader's fingerprint of a program on the disk (mainL.c): CRC32 of
 // 0x4000 bytes from 10 into its third program header's segment, when that is
-// its code. False for a file that is no such program.
+// executable, its code. False for a file that is no such program.
 bool lindberghFingerprint(const std::string& path, uint32_t* crc);
 // That version's own picture size in the loader's table (gameData.c), which
 // it draws the game in the shape of; false for a version it does not know.
 bool lindberghSize(uint32_t crc, int* width, int* height);
+// A program's fingerprint as a file, which the loader checks before it runs
+// it (mainShared.c, isCleanElf): the CRC32 of the whole file. False for a
+// file that does not open.
+bool fileFingerprint(const std::string& path, uint32_t* crc);
+// The version of a program Linux Loader would run, as the loader knows it:
+// its code's fingerprint (lindberghFingerprint) when the loader's table has
+// it, else its whole file's (fileFingerprint), which `byFile` says. False
+// when the table has neither; `crc` is then the code's, 0 when it has none.
+bool linuxLoaderVersion(const std::string& program, uint32_t* crc, bool* byFile);
+// The game Linux Loader would start in a TeknoParrot game's folder on the
+// disk, as it looks (linuxExe.c, game64.c): a Unity game first, its
+// `<name>_Data` folder holding `globalgamemanagers`, at the top or one
+// folder down, when a Unity player is beside it (playerBeside); else the
+// program, as lindberghProgram. Empty when neither.
+std::string linuxLoaderGame(const std::string& folder);
+// Whether a Unity game's folder has a player the loader runs it with
+// (linuxloader64.c): `unity/LinuxPlayer`, `unity/<version>/LinuxPlayer`, or
+// its own `UnityPlayer.so`.
+bool playerBeside(const std::string& gameDir);
+
+// THE NAME A TEKNOPARROT GAME IS KEPT UNDER (lindberghprograms.h), from
+// RomM's list of its files, each with its path inside its zip or 7z: its
+// `.windowsloader` file's game id (windowsIdNamed); with none, what Linux
+// Loader starts, as `linuxloader/<program>` or, for a Unity game with a
+// player beside its data folder, `linuxloader/<name>_Data`. Empty when it is
+// neither.
+std::string teknoParrotNamed(const std::vector<std::string>& paths);
+// Whether such a name is Linux Loader's, and its part after `linuxloader/`.
+bool isLinuxLoaderName(const std::string& name);
+// A TeknoParrot game by that name: Linux Loader's program or Unity game
+// (byProgram), else a Windows game's id (byWindowsId).
+Answer byTeknoParrot(const std::string& name);
 
 // A Windows arcade game by its id, the name of its `<gameid>.windowsloader`
 // file (`daytona-championship-usa-new-season-edition`), spelt as the loader

@@ -179,10 +179,20 @@ std::string chihiroGunIdentity(int n);
 void chihiroArgs(std::vector<std::string>& full, const std::string& saveDir,
                  const std::string& romPath);
 
-// Sega Lindbergh (standalone_lindbergh.cpp).
+// Sega Lindbergh, and the other boards Linux Loader plays
+// (standalone_lindbergh.cpp).
 std::string lindberghSaves(const std::string& saveDir);
+// WHICH BOARD: Sega's Lindbergh for a game of RomM's `lindbergh` platform,
+// read through SDL's controllers (INPUT_MODE 1); any other, a TeknoParrot
+// game's (Raw Thrills, Unity and the rest, #840), through evdev (INPUT_MODE
+// 2, evdevControls). The input mode follows the board, never the game.
+bool lindberghBoard(const std::string& platformSlug);
 bool prepareLindbergh(const Emulator& e, const std::string& saveDir, int players,
-                      quality::Level level, bool guns, std::string* err);
+                      quality::Level level, bool guns, bool lindbergh, std::string* err);
+// The [EVDEV] lines of a board other than Lindbergh, with the guns or
+// without: each player's virtual gun and controller by the names the loader
+// gives their inputs.
+std::string evdevControls(bool guns);
 // With the guns, each on its player's stick (Guns::Stick): where the loader
 // draws the game in `entryPath`, and the same for a game of its own size
 // `nw` by `nh` drawn at `lines` on a screen `sw` by `sh`.
@@ -194,9 +204,29 @@ std::string lindberghControls(bool guns);
 // own /var/tmp before bwrap's "--", the environment entries before the
 // program, then the folder holding the game's program (`romPath`) and its
 // three files.
-void lindberghArgs(std::vector<std::string>& full, const Emulator& e, const std::string& romPath);
+void lindberghArgs(std::vector<std::string>& full, const Emulator& e, const std::string& romPath,
+                   const std::string& entryPath);
+// A TeknoParrot game's folder under this person's layer, `game/` in their
+// save root, once their save is in place (a Lindbergh game writes only where
+// its settings point); let go of once the game has gone.
+bool lindberghBeforeStart(const Emulator& e, const std::string& entryPath,
+                          const std::string& saveDir, const std::string& platformSlug,
+                          std::string* err);
 
 // Windows arcade boards (standalone_windows.cpp).
+// THE GAME'S FOLDER UNDER A PERSON'S LAYER, for windowsarcadeloader and for
+// Linux Loader's TeknoParrot games: where it is mounted in the program's
+// home; whether something is mounted at a folder; the mount let go of; laid
+// (`upper`, the person's layer, and `work`, fuse-overlayfs's own folder
+// beside it); and a file of the game (`romPath`, under `entryPath`) as the
+// mount shows it.
+std::string gameMount(const Emulator& e);
+bool mounted(const std::string& dir);
+void unmountGame(const Emulator& e);
+bool layGameFolder(const Emulator& e, const std::string& entryPath, const std::string& upper,
+                   const std::string& work, std::string* err);
+std::string underMount(const Emulator& e, const std::string& romPath,
+                       const std::string& entryPath);
 std::string windowsSaves(const std::string& saveDir);
 bool prepareWindows(const Emulator& e, const std::string& romPath, const std::string& saveDir,
                     int players, quality::Level level, bool guns, std::string* err);

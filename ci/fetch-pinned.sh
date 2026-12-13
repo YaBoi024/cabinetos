@@ -6,7 +6,7 @@
 #
 # THE PINS ARE THE INSTALL SCRIPTS' OWN, read out of them here, so there is no
 # second copy to drift: each script names each file by a `readonly <NAME>_URL=`
-# and a `readonly <NAME>_SHA256=` line (install-linuxloader.sh has two).
+# and a `readonly <NAME>_SHA256=` line (install-linuxloader.sh has three).
 # Moving a pin changes the cache key, and the new
 # file is fetched.
 #

@@ -237,6 +237,13 @@ bool takesGuns(const std::string& core);
 // for RPCS3, Batocera's layout for every other.
 vgun::Layout gunLayout(const Emulator& e);
 
+// HOW A GAME'S GUNS REACH ITS EMULATOR: the emulator's own way
+// (Emulator::guns), but for Linux Loader on a board other than Sega's
+// Lindbergh, a game of RomM's TeknoParrot platform (#840), whose Raw Thrills
+// and Unity code reads guns from evdev and no pad: there as the virtual guns
+// (lindberghBoard).
+Guns gunsFor(const Emulator& e, const std::string& platformSlug);
+
 // WHERE A PROGRAM THAT TAKES EACH GUN ON A STICK (Guns::Stick) DRAWS THE
 // GAME, as a share of the screen, worked out as the program works it out from
 // the settings prepare wrote; and whether it reloads a gun aimed off that
@@ -358,10 +365,13 @@ bool installGame(const Emulator& e, const std::string& entryPath,
 //
 // `romId`: the game's RomM id, for a choice kept per game on this console
 // (a pinball table's Score row, vpxScoreOn).
+//
+// `platformSlug`: the game's platform in RomM, which says which board Linux
+// Loader plays (lindberghBoard).
 bool prepare(const Emulator& e, const std::string& entryPath, const std::string& romPath,
              const std::string& saveDir, const std::string& player, const std::string& title,
-             int romId, int players, quality::Level level, bool guns, bool* missingKeys,
-             std::string* err);
+             int romId, int players, quality::Level level, bool guns,
+             const std::string& platformSlug, bool* missingKeys, std::string* err);
 
 // Where, inside `saveDir`, the game's own save folders are: the root of what
 // travels to RomM as a zip, whose top-level folders are one per game. For
@@ -407,13 +417,13 @@ WindowsSetup windowsSetup(const std::string& gameId, const std::atomic<bool>& ca
 // everything it needs.
 WindowsSetup windowsSetupReady(const std::string& gameId, std::string* detail);
 
-// Whether `entryPath` is the folder a Windows arcade game is mounted from
-// now: its layer (fuse-overlayfs) at `game/` in the loader's home, whose
-// lower folder is a link to it, as one left by a console that went down
-// mid-game stays until the next Windows game's start lets go of it. False
-// for every other folder. No other emulator mounts a game's folder outside
-// its own sandbox, and no launch starts while an emulator of its own runs
-// (App::launchById).
+// Whether `entryPath` is the folder a TeknoParrot game is mounted from now,
+// in windowsarcadeloader or Linux Loader: its layer (fuse-overlayfs) at
+// `game/` in the loader's home, whose lower folder is a link to it, as one
+// left by a console that went down mid-game stays until that loader's next
+// start lets go of it. False for every other folder. No other emulator
+// mounts a game's folder outside its own sandbox, and no launch starts while
+// an emulator of its own runs (App::launchById).
 bool gameFolderMounted(const std::string& entryPath);
 
 // A pinball table's `.vpx` files (#812): those at the top of its folder, else
@@ -518,12 +528,14 @@ std::string switchKeys();
 // last one never got its saves zipped, and the whole folder is sent then.
 // Xenia's profile is written too, named `player` (x360profile.h).
 //
-// windowsarcadeloader: the game's folder is mounted under this person's layer
+// windowsarcadeloader, and Linux Loader for a TeknoParrot game
+// (`platformSlug`): the game's folder is mounted under this person's layer
 // before the start and let go of after the end (standalone_windows.cpp).
 //
 // Nothing for the others.
 bool beforeStart(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
-                 const std::string& player, const std::string& note, std::string* err);
+                 const std::string& player, const std::string& note,
+                 const std::string& platformSlug, std::string* err);
 bool afterEnd(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
               std::string* err);
 void finished(const Emulator& e, const std::string& saveDir);

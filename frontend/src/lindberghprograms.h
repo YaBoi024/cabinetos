@@ -25,13 +25,17 @@
 // console shows with no server. A Windows arcade game is kept in RomM the
 // same three ways, and windowsarcadeloader knows it by the name of the
 // `<gameid>.windowsloader` file inside, so it is learned and kept the same
-// way, in a file of its own.
+// way, in a file of its own; with no such file, by what Linux Loader starts
+// in it (#840, arcadematch.h, teknoParrotNamed), kept as
+// `linuxloader/<program>` or `linuxloader/<name>_Data` in the same file.
 //
 // WHERE: `config/lindbergh-programs.json`, `{"<rom id>": {"size": <bytes>,
 // "program": "hummer_Master.elf", "unpacked": <bytes>}}`, and
 // `config/windows-arcade-games.json`, `{"<rom id>": {"size": <bytes>, "game":
-// "<gameid>", "unpacked": <bytes>}}`; an empty name for a game whose listed
-// files give none. `unpacked` is what a game kept as one zip or 7z holds
+// "<gameid>", "unpacked": <bytes>, "linuxloader": true}}`; an empty name for
+// a game whose listed files give none. `linuxloader` says Linux Loader's
+// names were looked for too: an entry kept with no name before they were is
+// asked of RomM again, once. `unpacked` is what a game kept as one zip or 7z holds
 // unpacked (unpackedIn), the room its unpacking takes (cache::roomToUnpack); 0, or
 // not there in an entry kept before it was, when that is not known. Safe
 // from any thread.
@@ -47,8 +51,8 @@
 
 namespace lindberghprograms {
 
-// Which name is kept: a Lindbergh game's program, or a Windows arcade game's
-// id.
+// Which name is kept: a Lindbergh game's program, or a TeknoParrot game's
+// (teknoParrotNamed): a Windows arcade game's id, else Linux Loader's.
 enum class Kind { Lindbergh, Windows };
 
 // The name known for the game at RomM's size of it: kept on the disk, or,
@@ -80,11 +84,12 @@ void learnAll(romm::Client& client, Kind kind, const std::vector<romm::Game>& ga
 void learnAll(const Fetch& fetch, Kind kind, const std::vector<romm::Game>& games,
               const std::function<bool()>& over);
 
-// The name a game's files give, from RomM's list of them (each file's own
-// name, and the last part of each name inside an archive): for Lindbergh the
-// first of Linux Loader's program names, in its order
-// (arcadematch::lindberghProgramNamed); for Windows the id of the first
-// `.windowsloader` file (arcadematch::windowsIdNamed).
+// The name a game's files give, from RomM's list of them: for Lindbergh,
+// from each file's own name and the last part of each name inside an
+// archive, the first of Linux Loader's program names, in its order
+// (arcadematch::lindberghProgramNamed); for a TeknoParrot game, from each
+// name with its path inside the archive, its `.windowsloader` id or Linux
+// Loader's name (arcadematch::teknoParrotNamed).
 std::string namedIn(Kind kind, const std::vector<romm::RomFile>& files);
 
 // Whether RomM's list of a game's files gives anything to read its name

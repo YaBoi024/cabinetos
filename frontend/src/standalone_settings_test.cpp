@@ -151,12 +151,23 @@ int settingsTest() {
 
                 // ---- Lindbergh: Linux Loader's settings and controls
                 const Emulator& ll = *find("linuxloader");
-                check(prepareLindbergh(ll, save, players, level, guns, &err),
+                check(prepareLindbergh(ll, save, players, level, guns, true, &err),
                       "Linux Loader's settings are written" + who);
                 once(text(home(ll) + "/run/linuxloader.ini"), false,
                      "Linux Loader's linuxloader.ini" + who);
                 once(text(home(ll) + "/run/controls.ini"), false,
                      "Linux Loader's controls.ini" + who);
+                // A TeknoParrot game's (#840): its inputs by name, [EVDEV]
+                check(prepareLindbergh(ll, save, players, level, guns, false, &err),
+                      "Linux Loader's settings for a TeknoParrot game are written" + who);
+                const std::string tp = text(home(ll) + "/run/linuxloader.ini");
+                once(tp, false, "Linux Loader's linuxloader.ini for a TeknoParrot game" + who);
+                check(tp.find("INPUT_MODE = 2") != std::string::npos &&
+                          tp.find("\nEXIT_GAME = CABINETOS_PLAYER_1_BTN_MODE\n") !=
+                              std::string::npos &&
+                          (tp.find("\nANALOGUE_1 = CABINETOS_LIGHT_GUN_1_ABS_X\n") !=
+                           std::string::npos) == guns,
+                      "and they read its inputs by name, the guns' when there are guns" + who);
 
                 // ---- Model 2 and Model 3: sm2-emu's and Supermodel's settings
                 const Emulator& m2 = *find("sm2emu");

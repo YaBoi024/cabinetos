@@ -123,8 +123,6 @@ std::string imageDir(const Emulator& e) {
 }
 
 std::string rootDir(const Emulator& e) { return home(e) + "/root"; }
-// Where the game's folder is mounted under this person's layer.
-std::string gameMount(const Emulator& e) { return home(e) + "/game"; }
 std::string layerFile(const Emulator& e) { return home(e) + "/layer.yaml"; }
 // The game's own registry keys, in this person's save: beside Wine's user
 // folders, under no user's name, so nothing rests on what Wine calls its user.
@@ -164,26 +162,6 @@ bool makeRoot(const Emulator& e, std::string* err) {
         }
     }
     return true;
-}
-
-// Whether something is mounted at `dir`: its device is not its parent's.
-bool mounted(const std::string& dir) {
-    struct stat here, above;
-    return ::stat(dir.c_str(), &here) == 0 &&
-           ::stat(dir.substr(0, dir.find_last_of('/')).c_str(), &above) == 0 &&
-           here.st_dev != above.st_dev;
-}
-
-// The game's folder let go of. A mount left by a console that went down
-// mid-game is let go of the same way before the next one.
-void unmountGame(const Emulator& e) {
-    const std::string mnt = gameMount(e);
-    if (!mounted(mnt)) return;
-    proc::Result r = proc::run({"fusermount3", "-u", mnt}, 10);
-    if (mounted(mnt)) r = proc::run({"fusermount3", "-u", "-z", mnt}, 10);
-    if (mounted(mnt))
-        std::fprintf(stderr, "[windows] could not let go of %s: %s\n", mnt.c_str(),
-                     proc::trimmed(r.err).c_str());
 }
 
 // A game's picture options at a level (arcadematch::WindowsOption, read from
@@ -469,6 +447,65 @@ void removeWork(const std::string& dir) {
 
 }  // namespace
 
+// THE GAME'S FOLDER UNDER A PERSON'S LAYER, as this file's opening says:
+// windowsarcadeloader's games and Linux Loader's TeknoParrot games
+// (standalone_lindbergh.cpp), each at `game/` in its program's home.
+std::string gameMount(const Emulator& e) { return home(e) + "/game"; }
+
+bool mounted(const std::string& dir) {
+    struct stat here, above;
+    return ::stat(dir.c_str(), &here) == 0 &&
+           ::stat(dir.substr(0, dir.find_last_of('/')).c_str(), &above) == 0 &&
+           here.st_dev != above.st_dev;
+}
+
+void unmountGame(const Emulator& e) {
+    const std::string mnt = gameMount(e);
+    if (!mounted(mnt)) return;
+    proc::Result r = proc::run({"fusermount3", "-u", mnt}, 10);
+    if (mounted(mnt)) r = proc::run({"fusermount3", "-u", "-z", mnt}, 10);
+    if (mounted(mnt))
+        std::fprintf(stderr, "[%s] could not let go of %s: %s\n", e.core, mnt.c_str(),
+                     proc::trimmed(r.err).c_str());
+}
+
+bool layGameFolder(const Emulator& e, const std::string& entryPath, const std::string& upper,
+                   const std::string& work, std::string* err) {
+    // THE THREE FOLDERS BY LINKS WITH PLAIN NAMES: fuse-overlayfs takes them
+    // in one option string, where a comma or a colon in a game's or a
+    // person's name would end a path early.
+    const std::string links = home(e) + "/layers";
+    storage::makeDirs(links);
+    storage::makeDirs(upper);
+    storage::makeDirs(work);
+    storage::makeDirs(gameMount(e));
+    if (!placeLink(entryPath, links + "/lower") || !placeLink(upper, links + "/upper") ||
+        !placeLink(work, links + "/work")) {
+        *err = "could not link the game's layers in " + links;
+        return false;
+    }
+    const std::string mnt = gameMount(e);
+    const proc::Result r = proc::run(
+        {"fuse-overlayfs", "-o",
+         "lowerdir=" + links + "/lower,upperdir=" + links + "/upper,workdir=" + links + "/work",
+         mnt},
+        30);
+    if (!r.ok() || !mounted(mnt)) {
+        *err = "could not lay this person's folder over " + entryPath + ": " +
+               proc::trimmed(r.err);
+        return false;
+    }
+    return true;
+}
+
+std::string underMount(const Emulator& e, const std::string& romPath,
+                       const std::string& entryPath) {
+    const std::string inGame = romPath.compare(0, entryPath.size(), entryPath) == 0
+                                   ? romPath.substr(entryPath.size())
+                                   : romPath.substr(romPath.find_last_of('/'));
+    return gameMount(e) + inGame;
+}
+
 std::string windowsSaves(const std::string& saveDir) { return saveDir + "/save"; }
 
 bool prepareWindows(const Emulator& e, const std::string& romPath, const std::string& saveDir,
@@ -506,29 +543,8 @@ bool windowsBeforeStart(const Emulator& e, const std::string& entryPath,
             arcadematch::windowsGameId(arcadematch::windowsLoaderFile(entryPath)));
         if (game.known) putRegistry(prefixDir(e, game.prefix), saveDir);
     }
-    // THE THREE FOLDERS BY LINKS WITH PLAIN NAMES: fuse-overlayfs takes them
-    // in one option string, where a comma or a colon in a game's or a
-    // person's name would end a path early.
-    const std::string links = home(e) + "/layers";
-    storage::makeDirs(links);
-    if (!placeLink(entryPath, links + "/lower") ||
-        !placeLink(windowsSaves(saveDir) + "/game", links + "/upper") ||
-        !placeLink(saveDir + "/layers/game", links + "/work")) {
-        *err = "could not link the game's layers in " + links;
-        return false;
-    }
-    const std::string mnt = gameMount(e);
-    const proc::Result r = proc::run(
-        {"fuse-overlayfs", "-o",
-         "lowerdir=" + links + "/lower,upperdir=" + links + "/upper,workdir=" + links + "/work",
-         mnt},
-        30);
-    if (!r.ok() || !mounted(mnt)) {
-        *err = "could not lay this person's folder over " + entryPath + ": " +
-               proc::trimmed(r.err);
-        return false;
-    }
-    return true;
+    return layGameFolder(e, entryPath, windowsSaves(saveDir) + "/game",
+                         saveDir + "/layers/game", err);
 }
 
 void windowsAfterEnd(const Emulator& e, const std::string& entryPath,
@@ -562,11 +578,8 @@ void windowsArgs(std::vector<std::string>& full, const Emulator& e, const std::s
     full.insert(full.end() - 1, "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=" + cab::vpad::sdlIds());
     full.insert(full.end() - 1, "SDL_GAMECONTROLLERCONFIG=" + db);
     // THE GAME AS THIS PERSON'S LAYER SHOWS IT: the same file, under the mount.
-    const std::string inGame = romPath.compare(0, entryPath.size(), entryPath) == 0
-                                   ? romPath.substr(entryPath.size())
-                                   : romPath.substr(romPath.find_last_of('/'));
-    full.insert(full.end(), {"run", gameMount(e) + inGame, "--root", rootDir(e), "--profile",
-                             layerFile(e)});
+    full.insert(full.end(), {"run", underMount(e, romPath, entryPath), "--root", rootDir(e),
+                             "--profile", layerFile(e)});
 }
 
 }  // namespace detail
@@ -887,11 +900,15 @@ int windowsSetupTest() {
 }
 
 bool gameFolderMounted(const std::string& entryPath) {
-    const Emulator* e = find("windowsarcadeloader");
-    if (!e || !mounted(gameMount(*e))) return false;
-    char lower[PATH_MAX], entry[PATH_MAX];
-    return ::realpath((home(*e) + "/layers/lower").c_str(), lower) &&
-           ::realpath(entryPath.c_str(), entry) && std::strcmp(lower, entry) == 0;
+    for (const char* core : {"windowsarcadeloader", "linuxloader"}) {
+        const Emulator* e = find(core);
+        if (!e || !mounted(gameMount(*e))) continue;
+        char lower[PATH_MAX], entry[PATH_MAX];
+        if (::realpath((home(*e) + "/layers/lower").c_str(), lower) &&
+            ::realpath(entryPath.c_str(), entry) && std::strcmp(lower, entry) == 0)
+            return true;
+    }
+    return false;
 }
 
 int64_t windowsSetupRoom(const std::string& gameId) {

@@ -4,6 +4,18 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **New:** games from arcade boards that run Linux, Raw Thrills' and a few
+  other makers', play in the Arcade tile, as an experiment. Put each one in
+  your TeknoParrot folder as a zip of its folder, the way Windows Arcade
+  games go, but without running the Windows Arcade script on it. Gun games
+  play with a Sinden light gun plugged in; leave by the pause menu, and what
+  the game remembers is your save. A Unity game needs Unity's player added
+  to its folder first. See [Arcade](arcade.md#raw-thrills-and-other-linux-arcade-games) (#840).
+- **Changed:** Lindbergh games run on a newer Linux Loader, the one these
+  games need. They should play as before (#840).
+
 ## 2026.12.13 {#v2026-12-13}
 
 - **Fixed:** in a Naomi or Atomiswave game played with a joystick, such as

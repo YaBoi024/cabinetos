@@ -710,6 +710,103 @@ std::string lindberghProgram(const std::string& folder) {
     return {};
 }
 
+bool fileFingerprint(const std::string& path, uint32_t* crc) {
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<unsigned char> buf(1 << 16);
+    uLong c = ::crc32(0L, Z_NULL, 0);
+    for (size_t n; (n = std::fread(buf.data(), 1, buf.size(), f)) > 0;)
+        c = ::crc32(c, buf.data(), static_cast<uInt>(n));
+    const bool ok = !std::ferror(f);
+    std::fclose(f);
+    if (ok) *crc = static_cast<uint32_t>(c);
+    return ok;
+}
+
+bool linuxLoaderVersion(const std::string& program, uint32_t* crc, bool* byFile) {
+    load();
+    const Catalogue& c = gCat[indexOf(kFolders)];
+    const auto knows = [&c](uint32_t v) { return c.sets.count(fingerprintKey(v)) > 0; };
+    *byFile = false;
+    *crc = 0;
+    if (lindberghFingerprint(program, crc) && knows(*crc)) return true;
+    uint32_t whole = 0;
+    if (!fileFingerprint(program, &whole) || !knows(whole)) return false;
+    *crc = whole;
+    *byFile = true;
+    return true;
+}
+
+bool playerBeside(const std::string& gameDir) {
+    struct stat st;
+    const auto file = [&st](const std::string& p) {
+        return ::stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+    };
+    if (file(gameDir + "/UnityPlayer.so") || file(gameDir + "/unity/LinuxPlayer")) return true;
+    for (const std::string& v : foldersIn(gameDir + "/unity"))
+        if (file(v + "/LinuxPlayer")) return true;
+    return false;
+}
+
+std::string linuxLoaderGame(const std::string& folder) {
+    std::vector<std::string> dirs = {folder};
+    const std::vector<std::string> one = foldersIn(folder);
+    dirs.insert(dirs.end(), one.begin(), one.end());
+    for (const std::string& dir : dirs)
+        for (const std::string& data : foldersIn(dir)) {
+            static const std::string kData = "_Data";
+            struct stat st;
+            if (data.size() > kData.size() &&
+                data.compare(data.size() - kData.size(), kData.size(), kData) == 0 &&
+                ::stat((data + "/globalgamemanagers").c_str(), &st) == 0 && S_ISREG(st.st_mode))
+                return playerBeside(dir) ? data : std::string();
+        }
+    return lindberghProgram(folder);
+}
+
+static const std::string kLinuxLoaderMark = "linuxloader/";
+
+bool isLinuxLoaderName(const std::string& name) {
+    return name.size() > kLinuxLoaderMark.size() &&
+           name.compare(0, kLinuxLoaderMark.size(), kLinuxLoaderMark) == 0;
+}
+
+std::string teknoParrotNamed(const std::vector<std::string>& paths) {
+    if (const std::string id = windowsIdNamed(paths); !id.empty()) return id;
+    // A UNITY GAME: `<dir><name>_Data/globalgamemanagers`, and a player in
+    // the same `<dir>`, as playerBeside looks on the disk.
+    static const std::string kData = "_Data/globalgamemanagers";
+    for (const std::string& p : paths) {
+        if (p.size() <= kData.size() ||
+            p.compare(p.size() - kData.size(), kData.size(), kData) != 0)
+            continue;
+        const size_t slash = p.find_last_of('/', p.size() - kData.size());
+        const std::string dir = slash == std::string::npos ? "" : p.substr(0, slash + 1);
+        const std::string data =
+            p.substr(dir.size(), p.size() - dir.size() - std::string("/globalgamemanagers").size());
+        for (const std::string& q : paths) {
+            if (q.compare(0, dir.size(), dir) != 0) continue;
+            const std::string rest = q.substr(dir.size());
+            const bool player =
+                rest == "UnityPlayer.so" || rest == "unity/LinuxPlayer" ||
+                (rest.compare(0, 6, "unity/") == 0 && rest.size() > 18 &&
+                 rest.compare(rest.size() - 12, 12, "/LinuxPlayer") == 0 &&
+                 rest.find('/', 6) == rest.size() - 12);
+            if (player) return kLinuxLoaderMark + data;
+        }
+        return {};
+    }
+    std::vector<std::string> names;
+    for (const std::string& p : paths) names.push_back(p.substr(p.find_last_of('/') + 1));
+    const std::string program = lindberghProgramNamed(names);
+    return program.empty() ? program : kLinuxLoaderMark + program;
+}
+
+Answer byTeknoParrot(const std::string& name) {
+    return isLinuxLoaderName(name) ? byProgram(name.substr(kLinuxLoaderMark.size()))
+                                   : byWindowsId(name);
+}
+
 std::string lindberghProgramNamed(const std::vector<std::string>& fileNames) {
     load();
     for (size_t i = 0; i < kCores; ++i) {
@@ -761,10 +858,11 @@ std::vector<WindowsFile> windowsFiles() {
 
 bool lindberghFingerprint(const std::string& path, uint32_t* crc) {
     // As the loader reads it once the program is loaded (mainL.c, callback):
-    // its third program header, when that is a loaded segment readable and
-    // executable and nothing else (the code), 0x4000 bytes from 10 in. The
-    // file holds those bytes at the segment's offset, as the program's
-    // memory does; past the file's part of it, memory is zero.
+    // its third program header, when that is a loaded segment that is
+    // executable (the code: readable and executable alone in Sega's
+    // programs, writable too in Raw Thrills' dumps), 0x4000 bytes from 10
+    // in. The file holds those bytes at the segment's offset, as the
+    // program's memory does; past the file's part of it, memory is zero.
     FILE* f = std::fopen(path.c_str(), "rb");
     if (!f) return false;
     std::vector<unsigned char> h;
@@ -775,7 +873,7 @@ bool lindberghFingerprint(const std::string& path, uint32_t* crc) {
         const uint32_t phoff = le32(&h[0x1c]);
         const uint16_t phentsize = le16(&h[0x2a]), phnum = le16(&h[0x2c]);
         ok = phnum >= 3 && phentsize >= 32 && readAt(f, phoff + 2 * phentsize, 32, &ph) &&
-             le32(&ph[0]) == 1 && le32(&ph[24]) == 5;
+             le32(&ph[0]) == 1 && (le32(&ph[24]) & 1) != 0;
     }
     std::vector<unsigned char> code(0x4000, 0);
     if (ok) {
@@ -1002,9 +1100,12 @@ int test() {
               "mj2 n - =SBHC:mj2\n"
               "questofd n -\n"),
         parse("# linuxloader\n"
-              "!programs a.elf abc gsevo hod4M.elf hummer_Master.elf mj4 vsg\n"
+              "!programs a.elf abc game gsevo hod4M.elf hummer_Master.elf mj4 vsg\n"
               "a.elf w -\n"
               "abc w -\n"
+              "game w ?\n"
+              "nerf_data w g\n"
+              "d2db6017 w g s1360x768\n"
               "gsevo w g\n"
               "hod4m.elf w g\n"
               "hummer_master.elf w -\n"
@@ -1327,7 +1428,16 @@ int test() {
         const bool upper = touch(top + "/vsg", elf);
         check(upper && programIn(cats[6].programs, top) == top + "/vsg",
               "and a program at the top is found before one below it");
-        for (const char* f : {"/vsg", "/elf/a.elf", "/elf/hummer_Master.elf"})
+        // A Raw Thrills dump (#840): its code is read, written and run.
+        std::vector<unsigned char> rwe = elf, rw = elf;
+        rwe[third + 24] = 7;
+        rw[third + 24] = 6;
+        const bool dumps = touch(top + "/data/rwe", rwe) && touch(top + "/data/rw", rw);
+        check(dumps && lindberghFingerprint(top + "/data/rwe", &got) && got == want,
+              "a Raw Thrills dump's code, read, written and run, has a fingerprint too");
+        check(dumps && !lindberghFingerprint(top + "/data/rw", &got),
+              "and a third header that is never run has none");
+        for (const char* f : {"/vsg", "/elf/a.elf", "/elf/hummer_Master.elf", "/data/rwe", "/data/rw"})
             ::unlink((top + f).c_str());
         // A zip that held the game's own folder: the program two folders down.
         ::mkdir((top + "/Hummer").c_str(), 0755);
@@ -1416,6 +1526,99 @@ int test() {
     check(windowsIdNamed({"game.exe", "windowsloader", ".windowsloader", "x.WindowsLoader"})
               .empty(),
           "and none when no file is one, an ending in another case not one");
+    {
+        // TEKNOPARROT'S LINUX GAMES (#840): Linux Loader's, by their files. The
+        // test's catalogues stand in for the console's.
+        std::call_once(gLoaded, [&] { std::copy(cats, cats + kCores, gCat); });
+        check(gCat[indexOf(kFolders)].sets.count("nerf_data") == 1,
+              "(the test's catalogues are the console's for what follows)");
+        check(teknoParrotNamed({"Contra/AMContra.exe", "Contra/contra-evolution.windowsloader",
+                                "Contra/game"}) == "contra-evolution",
+              "a TeknoParrot game with a .windowsloader file is the Windows loader's, whatever "
+              "else it holds");
+        check(teknoParrotNamed({"Aliens/game", "Aliens/game.original", "Aliens/patch"}) ==
+                  "linuxloader/game",
+              "one without, holding a program Linux Loader names, is Linux Loader's, by it");
+        check(teknoParrotNamed({"Daytona/Daytona.exe", "Daytona/readme.txt"}).empty(),
+              "and one with neither is nobody's");
+        const Answer shared = byTeknoParrot("linuxloader/game");
+        check(shared.verdict == Verdict::Plays && core(shared) == "linuxloader",
+              "a program games of more than one kind share plays on the grid: Play decides "
+              "by the game's own fingerprint");
+        check(core(byTeknoParrot("contra-evolution")) == core(windows("contra-evolution")) &&
+                  byTeknoParrot("contra-evolution").verdict == Verdict::Plays,
+              "and a Windows game's name still goes to the Windows loader");
+        const std::vector<std::string> nerf = {"Nerf/Nerf.x86_64", "Nerf/UnityPlayer.dll",
+                                               "Nerf/Nerf_Data/globalgamemanagers"};
+        check(teknoParrotNamed(nerf).empty(),
+              "a Unity game with no Linux player beside it is nobody's yet, as TeknoParrot "
+              "ships NERF");
+        auto plus = [&](const char* f) {
+            std::vector<std::string> v = nerf;
+            v.push_back(f);
+            return v;
+        };
+        check(teknoParrotNamed(plus("Nerf/unity/2018.2.21f1/LinuxPlayer")) ==
+                      "linuxloader/Nerf_Data" &&
+                  teknoParrotNamed(plus("Nerf/unity/LinuxPlayer")) == "linuxloader/Nerf_Data" &&
+                  teknoParrotNamed(plus("Nerf/UnityPlayer.so")) == "linuxloader/Nerf_Data",
+              "with a player in unity/<version>/, in unity/ or its own, it is Linux Loader's, "
+              "by its data folder");
+        check(teknoParrotNamed(plus("Other/unity/2018.2.21f1/LinuxPlayer")).empty() &&
+                  teknoParrotNamed(plus("Nerf/unity/a/b/LinuxPlayer")).empty(),
+              "a player in another folder, or deeper, is not its");
+        check(teknoParrotNamed({"Nerf_Data/globalgamemanagers", "unity/LinuxPlayer"}) ==
+                  "linuxloader/Nerf_Data",
+              "and a game at the archive's top is found as well");
+        const Answer gun = byTeknoParrot("linuxloader/Nerf_Data");
+        check(gun.verdict == Verdict::NeedsGun && gun.gun,
+              "NERF's data folder is a light-gun game's");
+        check(!isLinuxLoaderName("linuxloader/") && !isLinuxLoaderName("contra-evolution") &&
+                  isLinuxLoaderName("linuxloader/game"),
+              "a name is Linux Loader's by its mark and something after it");
+
+        // On the disk, at Play.
+        char tmpl[] = "/tmp/cabinetos-teknoparrot-XXXXXX";
+        const bool made = ::mkdtemp(tmpl) != nullptr;
+        const std::string top = tmpl;
+        auto put = [&](const std::string& p, const char* text) {
+            FILE* f = std::fopen((top + p).c_str(), "wb");
+            if (!f) return false;
+            const bool w = std::fputs(text, f) >= 0;
+            std::fclose(f);
+            return w;
+        };
+        for (const char* d : {"/Nerf", "/Nerf/Nerf_Data", "/Nerf/unity", "/Nerf/unity/2018.2.21f1"})
+            ::mkdir((top + d).c_str(), 0755);
+        const bool data = made && put("/Nerf/Nerf_Data/globalgamemanagers", "x");
+        check(data && linuxLoaderGame(top).empty() && !playerBeside(top + "/Nerf"),
+              "on the disk, a Unity game one folder down with no player is no game");
+        const bool player = put("/Nerf/unity/2018.2.21f1/LinuxPlayer", "x");
+        check(data && player && playerBeside(top + "/Nerf") &&
+                  linuxLoaderGame(top) == top + "/Nerf/Nerf_Data",
+              "with its player in unity/<version>/, the game is its data folder");
+        ::unlink((top + "/Nerf/unity/2018.2.21f1/LinuxPlayer").c_str());
+        ::unlink((top + "/Nerf/Nerf_Data/globalgamemanagers").c_str());
+        for (const char* d : {"/Nerf/unity/2018.2.21f1", "/Nerf/unity", "/Nerf/Nerf_Data", "/Nerf"})
+            ::rmdir((top + d).c_str());
+        const bool program = put("/game", "\x7f" "ELF raw thrills game\n");
+        check(program && linuxLoaderGame(top) == top + "/game",
+              "a Raw Thrills game is its program, as a Lindbergh game is");
+        uint32_t crc = 0;
+        bool byFile = false;
+        check(program && linuxLoaderVersion(top + "/game", &crc, &byFile) && byFile &&
+                  crc == 0xd2db6017,
+              "a program whose code has no fingerprint the loader knows is known by its "
+              "whole file's");
+        int w = 0, h = 0;
+        check(lindberghSize(crc, &w, &h) && w == 1360 && h == 768,
+              "and that version's picture size is the loader's");
+        const bool other = put("/game", "\x7f" "ELF another game\n");
+        check(other && !linuxLoaderVersion(top + "/game", &crc, &byFile),
+              "a program the loader knows by neither is no version it plays");
+        ::unlink((top + "/game").c_str());
+        ::rmdir(top.c_str());
+    }
     check(windowsGameId("/g/Contra/Contra-Evolution.windowsloader") == "Contra-Evolution" &&
               windowsGameId("contra-evolution.windowsloader") == "contra-evolution" &&
               windowsGameId("/g/AMContra.exe").empty(),
@@ -1529,6 +1732,29 @@ int test() {
               "and with it what its members unpack to, at that size only");
         load();
         check(asked == 3, "and RomM is not asked again");
+        // Kept with no name before Linux Loader's were looked for too (#840).
+        const bool old = cab::writeBytes(store, "{\"4813\": {\"size\": 10, \"game\": \"\", "
+                                                "\"unpacked\": 0}}");
+        check(old && !lindberghprograms::kept(Kind::Windows, 4813, 10, &onDisk),
+              "a TeknoParrot game kept as none before Linux Loader's games were known is "
+              "asked about again");
+        romm::RomFile aliens;
+        aliens.fileName = "Aliens Armageddon.zip";
+        aliens.members = {{"game", 1, 10}, {"game.original", 2, 10}};
+        answer = {aliens};
+        wangan.id = 4813;
+        load();
+        check(asked == 4 && lindberghprograms::kept(Kind::Windows, 4813, 10, &onDisk) &&
+                  onDisk == "linuxloader/game",
+              "and RomM's list now names it Linux Loader's");
+        answer = {noneInside};
+        wangan.id = 4814;
+        load();
+        check(asked == 5 && lindberghprograms::kept(Kind::Windows, 4814, 10, &onDisk) &&
+                  onDisk.empty(),
+              "one that is neither's is kept as none, and not asked again");
+        load();
+        check(asked == 5, "(not asked again)");
         ::unlink(store.c_str());
         ::rmdir(storage::configDir().c_str());
         ::rmdir(tmpl);

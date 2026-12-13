@@ -196,9 +196,22 @@ xemu-chihiro)
     LEAST=40
     ;;
 linuxloader)
+    # The programs and game versions, then each maker's table of the
+    # programs' fingerprints as files, then the Unity games' list, each Unity
+    # game's own file and how the loader finds one (Python below).
     FILES=("src/loader/mainShared.c" "src/loader/config/gameData.c" "src/loader/config/config.h"
-           "src/loader/mainL.c" "src/loader/linuxExe.c" "src/loader/graphics/gpuVendor.c")
-    LEAST=80
+           "src/loader/mainL.c" "src/loader/linuxExe.c" "src/loader/graphics/gpuVendor.c"
+           "src/loader/rawthrills/rtGames.c" "src/loader/namco/namcoEs1Games.c"
+           "src/loader/namco/namcoN2Games.c" "src/loader/teamplay/teamplayGames.c"
+           "src/loader/globalvr/gvrGames.c" "src/loader/roxor/roxorGames.c"
+           "src/loader/cecropia/cecropiaGames.c" "src/loader/igs/igsGames.c"
+           "src/loader/cosmodog/cosmodogGames.c" "src/loader/paokai/paokaiGames.c"
+           "src/loader/byoyoyo/byoyoyoGames.c" "src/loader/itech/itechGames.c"
+           "src/loader/gaelco/gaelcoGames.c" "src/loader/rawthrills/unity/unityGames.c"
+           "src/loader/rawthrills/nerf/nerf.c" "src/loader/rawthrills/sb3/sb3.c"
+           "src/loader/rawthrills/tmnt/tmnt.c" "src/loader/rawthrills/mcoc/mcocGame.c"
+           "src/loader/loader64/game64.c" "docs/nerf-arcade.md")
+    LEAST=200
     ;;
 windowsarcadeloader)
     # Fetched as one sparse checkout (below), not file by file: the profiles
@@ -780,7 +793,18 @@ elif core == "linuxloader":
     # table (config.h's defines, gameData.c's rows): the loader names a game's
     # version, not the program it runs. Checked below against its programs,
     # its games and its list of original programs, so a program or a game
-    # added at a new pin stops the build until it is placed here.
+    # added at a new pin stops the build until it is placed here. Sega's
+    # Lindbergh programs first, then the other makers' (aderumier's fork,
+    # docs/decisions/2026-12-13-linux-loader-from-aderumiers-fork.md).
+    RT_GAMES = [
+        "SPONGEBOB_BOWLING_RT", "BIG_BUCK_SAFARI_RT", "BIG_BUCK_HUNTER_PRO_RT",
+        "GHOSTBUSTERS_RT", "JURASSIC_PARK_RT", "CRUISN_BLAST_RT", "GALAGA_ASSAULT_RT",
+        "WALKING_DEAD_RT", "TERMINATOR_SALVATION_RT", "BIG_BUCK_WORLD_RT",
+        "BIG_BUCK_HD_WILD_RT", "BIG_BUCK_HD_WILD_840_RT", "PACMAN_CHOMP_MANIA_RT",
+        "PINK_PANTHER_RT", "WHEEL_OF_FORTUNE_RT", "DEAL_OR_NO_DEAL_RT", "DEAL_OR_NO_DEAL_UK_RT",
+        "DEAL_OR_NO_DEAL_DELUXE_RT", "ALIENS_ARMAGEDDON_RT", "ANGRY_BIRDS_RT", "MOTOGP_RT",
+        "DOODLE_JUMP_RT", "TIPPIN_BLOKS_RT", "TARGET_TERROR_GOLD_RT",
+    ]
     PROGRAM_GAMES = {
         "a.elf": ["HUMMER_SBQN"], "abc": ["AFTER_BURNER_CLIMAX_"],
         "apacheM.elf": ["TOO_SPICY_"], "chopperM.elf": ["HARLEY_DAVIDSON_"],
@@ -793,13 +817,46 @@ elif core == "linuxloader":
         "ramboM.elf": ["RAMBO_"], "vf5": ["VIRTUA_FIGHTER_5_"],
         "vsg": ["GHOST_SQUAD_EVOLUTION_"], "vt3": ["VIRTUA_TENNIS_3_"],
         "vt3_Lindbergh": ["VIRTUA_TENNIS_3_"],
+        # Raw Thrills: one name, `game`, for most of its games, of every kind;
+        # the two whose supported program is a dump of the original.
+        "game": RT_GAMES + ["PUCK_OFF_GVR"],
+        "game_dump.exec": ["SPACE_INVADERS_FRENZY_RT", "WORLDS_LARGEST_PACMAN_RT"],
+        # Namco, Teamplay, Global VR and the rest, one program a game or two.
+        "n_tank_release": ["TANKTANKTANK_ES1"], "n_gun_station_rel_opt_es1": ["GUNDAM_KIZUNA_ES1"],
+        "main": ["WMMT3_N2", "WMMT3DXPLUS_N2"], "WMN4r": ["WMMT4_ES1"], "hlds_amd": ["CSNEO_N2"],
+        "med_pball": ["CROSSFIRE_TEAMPLAY"], "pt2s_g11": ["POLICE_TRAINER_2_TEAMPLAY"],
+        "trek": ["STAR_TREK_VOYAGER_TEAMPLAY"], "armyops-bin": ["AMERICAS_ARMY_GVR"],
+        "tuxracer": ["TUX_RACER_ROXOR"], "decaf_Linux": ["THE_ACT_CECROPIA"],
+        "GoldCaptain": ["GOLD_CAPTAIN_IGS"], "sship": ["PIRATE_REVENGE_IGS"],
+        "sdlinux": ["SPEED_DRIVER_IGS"], "sd2": ["SPEED_DRIVER_2_IGS"], "sd3": ["SPEED_DRIVER_3_IGS"],
+        "SR": ["SPEED_RIDER_IGS"], "speedrider2": ["SPEED_RIDER_2_IGS"],
+        "olympus": ["SPEED_DRIVER_4_IGS"], "pt": ["POWER_TRUCK_"],
+        "PM2008v2": ["PERCUSSION_MASTER_2008_IGS"], "RF5v2": ["ROCK_FEVER_5_IGS"],
+        "FHSKLv2-8p": ["FISH_HUNTER_SKL2_IGS"], "OceanParty": ["OCEAN_PARTY_IGS"],
+        "zombie": ["DEMON_HUNTER_IGS"], "SWIN": ["SCRATCH_IGS"], "child_linux": ["HERO_OF_ROBOTS_IGS"],
+        "CrazyShoot": ["CRAZY_SHOOT_IGS"], "mb": ["MUZIBOX_IGS"], "pm3": ["PERCUSSION_MASTER_3_IGS"],
+        "bowlgold": ["ROCKIN_BOWL_O_RAMA_COSMODOG"], "bowling_usa": ["GO_GO_STRIKE_PAOKAI"],
+        "runner": ["SKYCURSER_BYOYOYO"], "game.bin": ["OCC_PINBALL_ITECH"],
+        "gameport": ["TOKYO_COP_GAELCO", "RING_RIDERS_GAELCO"], "car": ["TUNING_RACE_GAELCO"],
     }
+    # Namco's ES1 games share Hummer's `a.elf`.
+    PROGRAM_GAMES["a.elf"] = PROGRAM_GAMES["a.elf"] + [
+        "NIRIN_ES1", "DEADHEAT_ES1", "MAXIMUMHEAT3D_ES1", "DHRIDERS_ES1"]
+    # THE UNITY GAMES (64-bit, linuxloader64), by their data folder, the one
+    # holding `globalgamemanagers` (game64.c): each game's own file names it
+    # (`.dataDir`), but Nerf Arcade's, the one taken for any other folder, is
+    # named only in its notes. A gun game is one whose mouse is its gun.
+    NERF_DATA = "Nerf_Data"
     # NO GAME TO PLAY: Segaboot, the board's own menu, and the groups of the
     # test menus and of Initial D's server boxes.
-    NOT_A_GAME = ("SEGABOOT_",)
+    NOT_A_GAME = ("SEGABOOT_", "STAR_TREK_VOYAGER_SERVICE_")
     NOT_A_GAME_GROUPS = {"GROUP_ID_SERVERBOX"}
     KINDS = {"DRIVING": "-", "FLYING": "-", "DIGITAL": "-", "SHOOTING": "g", "MAHJONG": "x"}
-    main, data, header, hook, exe, gpu = (open(p, encoding="utf-8").read() for p in paths)
+    text_of = {os.path.basename(p): open(p, encoding="utf-8").read() for p in paths}
+    main, data, header, hook, exe, gpu = (
+        text_of[n] for n in ("mainShared.c", "gameData.c", "config.h", "mainL.c", "linuxExe.c",
+                             "gpuVendor.c"))
+    makers = [t for n, t in text_of.items() if n.endswith("Games.c") and n != "unityGames.c"]
     # WHAT THE CONSOLE LEANS ON, besides the tables
     # (docs/reference/other-projects.md): the fingerprint as the console takes
     # it (arcadematch.cpp, lindberghFingerprint), the game started through
@@ -810,6 +867,11 @@ elif core == "linuxloader":
             ("mainL.c", hook, "info->dlpi_phdr[2].p_type == PT_LOAD"),
             ("mainL.c", hook, "info->dlpi_phdr[2].p_flags == 5"),
             ("mainL.c", hook, "info->dlpi_phdr[2].p_vaddr + 10), 0x4000)"),
+            ("mainL.c", hook, "(info->dlpi_phdr[2].p_flags & PF_X)"),
+            ("mainShared.c", main, "calculateCRC32inChunks(elfName, &elfCrc)"),
+            ("linuxExe.c", exe, "game64Find"),
+            ("game64.c", text_of["game64.c"], "globalgamemanagers"),
+            ("nerf-arcade.md", text_of["nerf-arcade.md"], NERF_DATA + "/"),
             ("linuxExe.c", exe, "int sysCmd = system(command);"),
             ("gpuVendor.c", gpu, "glad_glGetString(GL_VENDOR)"),
             ("gpuVendor.c", gpu, 'strstr(config->GPUVendorString, "AMD")')):
@@ -831,7 +893,7 @@ elif core == "linuxloader":
     if len(rows) < 80:
         sys.exit("linuxloader: only %d rows in gameData.c" % len(rows))
     print("!programs " + " ".join(programs))
-    owner, kind_of = {}, {}
+    owner, kind_of, fingerprints = {}, {}, set()
     for name, _title, _short, dvp, status, kind, width, height, group in rows:
         if name not in crcs:
             sys.exit("linuxloader: %s is in gameData.c and not in config.h" % name)
@@ -849,6 +911,7 @@ elif core == "linuxloader":
             kind_of.setdefault(p, set()).add(KINDS[kind])
         if int(width) <= 0 or int(height) <= 0:
             sys.exit("linuxloader: %s has no size of its own in gameData.c" % name)
+        fingerprints.add("%08x" % crcs[name])
         line("%08x" % crcs[name], status == "WORKING", KINDS[kind], [], [],
              size=(int(width), int(height)))
     # The loader's own list of original programs names each one's version:
@@ -859,11 +922,56 @@ elif core == "linuxloader":
         if prog in PROGRAM_GAMES and dvp in named and dvp not in owner.get(prog, set()):
             sys.exit("linuxloader: its originals list %s as %s, which the table here does "
                      "not give that program" % (dvp, prog))
+    # A PROGRAM SHARED BY GAMES OF MORE THAN ONE KIND (`game`: Raw Thrills'
+    # gun games and pad games) is marked `?`: the grid shows it as playing,
+    # and Play decides by the program's fingerprint, never a guess here.
     for p in programs:
         kinds = kind_of.get(p, set())
-        if len(kinds) != 1:
-            sys.exit("linuxloader: %s's games are of %s kinds" % (p, sorted(kinds) or "no"))
-        line(p, True, kinds.pop(), [], [])
+        if not kinds:
+            sys.exit("linuxloader: %s has no game" % p)
+        line(p, True, kinds.pop() if len(kinds) == 1 else "?", [], [])
+    # EACH PROGRAM'S FINGERPRINT AS A FILE: a CRC32 of the whole program,
+    # which the loader checks before it runs it (mainShared.c, isCleanElf)
+    # and knows each game by when it runs a patched copy, whose code no
+    # longer has the fingerprint above (Raw Thrills' `game`). Each maker's
+    # table gives it per game (`.fileCrc32`, `.altFileCrc32`), beside the
+    # game's name (`.crc32`); a game with none is known by its code alone.
+    row_of = {r[0]: r for r in rows}
+    by_file = 0
+    for t in makers:
+        for name, body in re.findall(r"\.crc32 = (\w+),(.*?)(?=\.crc32 = |\Z)", t, re.S):
+            if name not in row_of:
+                sys.exit("linuxloader: %s is in a maker's table and not in gameData.c" % name)
+            _n, _t, _s, _d, status, kind, width, height, group = row_of[name]
+            if name.startswith(NOT_A_GAME):
+                continue
+            for crc in re.findall(r"\.(?:alt)?[fF]ileCrc32 = (0x[0-9a-fA-F]+)", body):
+                key = "%08x" % int(crc, 16)
+                if int(crc, 16) == 0:
+                    continue
+                if key in fingerprints:
+                    sys.exit("linuxloader: %s's file fingerprint %s is also a code one" % (name, key))
+                line(key, status == "WORKING", KINDS[kind], [], [], size=(int(width), int(height)))
+                by_file += 1
+    if by_file < 40:
+        sys.exit("linuxloader: only %d programs known by their file" % by_file)
+    # THE UNITY GAMES, each by its data folder in lower case: the list
+    # (unityGames.c) against each game's own entry.
+    listed = re.findall(r"&(\w+),", re.search(r"unityGames\[\] = \{(.*?)\};", text_of["unityGames.c"], re.S).group(1))
+    entries = {}
+    for n, t in text_of.items():
+        for var, body in re.findall(r"const UnityGame (\w+) = \{(.*?)\n\};", t, re.S):
+            d = re.search(r'\.dataDir = (?:"/(\w+_Data)"|NULL)', body)
+            if not d:
+                sys.exit("linuxloader: %s's Unity game %s names no data folder" % (n, var))
+            entries[var] = (d.group(1) or NERF_DATA, ".mouseGun = 1" in body)
+    if sorted(listed) != sorted(entries):
+        sys.exit("linuxloader: its Unity games are %s, their files here %s"
+                 % (sorted(listed), sorted(entries)))
+    if [e for e in entries.values() if e[0] == NERF_DATA] != [(NERF_DATA, True)]:
+        sys.exit("linuxloader: Nerf Arcade is not the one gun game taken for any folder")
+    for folder, gun in sorted(entries.values()):
+        line(folder, True, "g" if gun else "-", [], [])
 elif core == "windowsarcadeloader":
     wal = paths[0]
     # THE PROFILES' KEYS, read by the few forms the profiles use at the pin: a
@@ -1235,7 +1343,7 @@ count=$(grep -vc '^[#!]' "${file}")
 FORM='^[a-z0-9_.]+ [wn] [-gx]( b[0-9]+)?( [0-9a-f]{8}:[0-9]+)*( @[^ :]+:[0-9a-f]*)*( =[A-Z0-9]{4}:[a-z0-9_]+)?$'
 # Linux Loader's game versions: each with its picture size.
 [[ "${CORE}" == linuxloader ]] &&
-    FORM='^[a-z0-9_.]+ [wn] [-gx]( s[1-9][0-9]*x[1-9][0-9]*)?$'
+    FORM='^[a-z0-9_.-]+ [wn] [-gx?]( s[1-9][0-9]*x[1-9][0-9]*)?$'
 # windowsarcadeloader's: a game id (dashes in it), then its Windows setup.
 [[ "${CORE}" == windowsarcadeloader ]] &&
     FORM='^[a-z0-9][a-z0-9-]* [wn] [-gx]( pad)? ~[a-z0-9][a-z0-9_-]*:[a-z0-9_]+(,[a-z0-9_]+)*( %[A-Z0-9_]+=[A-Za-z0-9.]+:([A-Za-z0-9.]+(\|[A-Za-z0-9.]+)*|-?[0-9]+--?[0-9]+))*$'
