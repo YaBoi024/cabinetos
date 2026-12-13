@@ -79,6 +79,13 @@ readonly PIPEWIRE_ALSA_SHA256=275ebe035c35bc7b6ea720ea7bcbf26315e772270335882307
 # own folder, which only the loader's games have on their library path.
 readonly OPENSSL10_URL=http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.0.0_1.0.1f-1ubuntu2.27_i386.deb
 readonly OPENSSL10_SHA256=6d8cc8849ff20e25786bfcda7e0ae9a0226fb51cd083b53d2399dcca77bce38e
+# GLU, 32- and 64-bit, Fedora's build from its build system: the base keeps
+# every package named mesa* out of Fedora's repositories (its own Mesa wins),
+# and GLU, which libcaca needs and the 64-bit games load, is named so too.
+readonly GLU32_URL=https://kojipkgs.fedoraproject.org/packages/mesa-libGLU/9.0.3/9.fc45/i686/mesa-libGLU-9.0.3-9.fc45.i686.rpm
+readonly GLU32_SHA256=911d2c362ebb9f9be33c089c030e2cba5a889815c4b3627cd9efe2076e8e57ae
+readonly GLU64_URL=https://kojipkgs.fedoraproject.org/packages/mesa-libGLU/9.0.3/9.fc45/x86_64/mesa-libGLU-9.0.3-9.fc45.x86_64.rpm
+readonly GLU64_SHA256=02d666b7d9d877a4297597033d37a67a5d9354e24324492d0f2cfa09f7750733
 readonly DEST=/usr/lib/cabinetos/linuxloader
 readonly CORES=/usr/lib/cabinetos/cores
 readonly CATALOGUE=/ctx/payload/linuxloader/linuxloader.catalogue
@@ -88,7 +95,7 @@ readonly CATALOGUE=/ctx/payload/linuxloader/linuxloader.catalogue
 # read from his source and the games themselves): 32-bit SDL2, which the
 # loader's Raw Thrills code opens, Xcursor and freeglut, which the loader links,
 # and for the games GLU, libcaca, libcsv, Theora, OpenAL, and 64-bit GLU and
-# LAPACK for the 64-bit ones. The rest: each the owner of one
+# LAPACK for the 64-bit ones (GLU from the pins above). The rest: each the owner of one
 # the AppImage carries a copy of (read on the image of 2026-11-18), and the
 # image's 32-bit Mesa that draws, with the OpenGL half of the image's GL
 # dispatch, which the AppImage's GLU asks for (libOpenGL.so.0) and the image
@@ -96,7 +103,14 @@ readonly CATALOGUE=/ctx/payload/linuxloader/linuxloader.catalogue
 # OS layer, where every package installed is stamped with the base's time, so
 # this layer does not carry the package database again at every build (#511).
 if [[ "${1:-}" == packages ]]; then
+glu="$(mktemp -d)"
+fetch_pinned "${GLU32_URL}" "${GLU32_SHA256}" "${glu}/mesa-libGLU.i686.rpm" "GLU, 32-bit"
+fetch_pinned "${GLU64_URL}" "${GLU64_SHA256}" "${glu}/mesa-libGLU.x86_64.rpm" "GLU, 64-bit"
+[[ "$(sha256sum "${glu}/mesa-libGLU.i686.rpm" | cut -d' ' -f1)" == "${GLU32_SHA256}" &&
+   "$(sha256sum "${glu}/mesa-libGLU.x86_64.rpm" | cut -d' ' -f1)" == "${GLU64_SHA256}" ]] ||
+    { log "ERROR: GLU's checksums are not the pins'"; exit 1; }
 dnf5 -y install --setopt=install_weak_deps=False \
+    "${glu}/mesa-libGLU.i686.rpm" "${glu}/mesa-libGLU.x86_64.rpm" \
     alsa-lib.i686 dbus-libs.i686 elfutils-libelf.i686 expat.i686 freetype.i686 \
     glibc.i686 libICE.i686 libX11.i686 libX11-xcb.i686 libXau.i686 libXext.i686 \
     libXi.i686 libXrandr.i686 libXrender.i686 libXxf86vm.i686 libasyncns.i686 \
@@ -107,9 +121,9 @@ dnf5 -y install --setopt=install_weak_deps=False \
     mesa-libGL.i686 mesa-vulkan-drivers.i686 ncurses-libs.i686 opus.i686 \
     pulseaudio-libs.i686 SDL3.i686 systemd-libs.i686 vulkan-loader.i686 \
     xz-libs.i686 zlib-ng-compat.i686 pipewire-libs.i686 \
-    sdl2-compat.i686 libXcursor.i686 freeglut.i686 mesa-libGLU.i686 \
+    sdl2-compat.i686 libXcursor.i686 freeglut.i686 \
     libcaca.i686 libcsv.i686 libtheora.i686 openal-soft.i686 \
-    mesa-libGLU.x86_64 lapack.x86_64
+    lapack.x86_64
 have="$(rpm -q --qf '%{VERSION}-%{RELEASE}' pipewire-libs.i686)"
 if [[ "$(basename "${PIPEWIRE_ALSA_URL}")" != "pipewire-alsa-${have}.i686.rpm" ]]; then
     log "ERROR: the image's 32-bit PipeWire is ${have}; move PIPEWIRE_ALSA_URL and PIPEWIRE_ALSA_SHA256 to Fedora's pipewire-alsa-${have}.i686.rpm"
