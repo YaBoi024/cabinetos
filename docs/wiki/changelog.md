@@ -15,13 +15,13 @@ one you install, so you only ever install the newest.
   to its folder first. See [Arcade](arcade.md#raw-thrills-and-other-linux-arcade-games) (#840).
 - **Changed:** Lindbergh games run on a newer Linux Loader, the one these
   games need. They should play as before (#840).
-- **Fixed:** Raw Thrills games such as Galaga Assault closed a second after
-  they started, and Aliens Armageddon showed only black. They ask for more
-  of the computer's attention than a console gives a game, and now start at
-  the normal level instead (#840).
-- **Fixed:** Centipede Chaos said Not supported. The newer Raw Thrills games
-  are now known the way Linux Loader knows them, so a copy from TeknoParrot
-  plays too (#840).
+- **Fixed:** many Raw Thrills games closed a second after they started, or
+  showed only a black screen. They ask for more of the computer's attention
+  than a console gives a game, and now start at the normal level instead
+  (#840).
+- **Fixed:** the 64-bit Raw Thrills and ICE games said Not supported when
+  their copy came from TeknoParrot. They are now known the way Linux Loader
+  knows them (#840).
 - **Fixed:** a light-gun game that closed within a second of starting could
   leave Sinden light guns doing nothing, in the menus and in every game,
   until each gun was unplugged, even after a restart. The console now lets
