@@ -102,7 +102,12 @@ MMagTech's seven, for this code:
    If you touched docs/PROJECT.md, the pull request says what you added,
    what you removed, and that none of it is a fault.
    List every file created, deleted or moved, and check the docs still
-   match. If a check fails, say so; never work around it.
+   match. Then read your diff once more and ask three things: does what
+   you added serve the purpose of the file it is in; does every comment
+   you moved past still sit above what it describes; does a test you
+   added still leave the feature the bigger part of its file (if not, it
+   moves to a file of its own, docs/decisions/2026-12-12-a-test-moves-when-it-crowds-its-file.md).
+   If a check fails, say so; never work around it.
 7. **Decisions live in docs/decisions/, one small file each.** Write one
    when you or MMagTech chose between real options and a later reader would
    ask why it is this way: what was decided, the date, why, the issue or

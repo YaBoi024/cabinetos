@@ -67,9 +67,14 @@ pinball/
   folder. Take it out of that list and scan again.
 - **A zip or 7z of the folder plays too.** The folder is the better way:
   you can add or change one file later without packing it again.
-- **Scan after you add or change a table.** A console that has already
-  played the table fetches it again at its next start, as long as the
-  change made the folder's size different.
+- **A video pack that shows nothing.** Some packs come unset: their
+  `pupvideos/<pack>/` folder has no `screens.pup`, and a
+  `PuP-Pack_Options` folder holds a few setups to choose from. Copy every
+  file of the single-screen setup into `pupvideos/<pack>/` and scan again.
+- **Scan after you add or change a table.** The console sees the change
+  once Home or the Library has read RomM again, which it does at most once
+  a minute while you are on one of them. Then it fetches the table again at
+  its next start, as long as the change made the folder's size different.
 - ***Couldn't start this game*** means the folder has no `.vpx` or more
   than one, or the machine's ROM is missing, under another name, or one
   that will not run.
