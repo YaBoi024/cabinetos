@@ -10,6 +10,7 @@
 #include <mutex>
 
 #include "arcadematch.h"
+#include "fileio.h"
 #include "storage.h"
 
 namespace lindberghprograms {
@@ -40,13 +41,8 @@ const Store& storeOf(Kind kind) {
 std::string path(Kind kind) { return storage::configDir() + "/" + storeOf(kind).file; }
 
 json_object* load(Kind kind) {
-    std::string body;
-    if (FILE* f = std::fopen(path(kind).c_str(), "rb")) {
-        char buf[4096];
-        size_t n;
-        while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) body.append(buf, n);
-        std::fclose(f);
-    }
+    const std::vector<uint8_t> bytes = cab::readBytes(path(kind));
+    const std::string body(bytes.begin(), bytes.end());
     json_object* o = body.empty() ? nullptr : json_tokener_parse(body.c_str());
     if (o && json_object_get_type(o) == json_type_object) return o;
     if (o) json_object_put(o);
@@ -62,17 +58,11 @@ void keep(Kind kind, int romId, int64_t size, const std::string& name, int64_t u
     json_object_object_add(e, "unpacked", json_object_new_int64(unpacked));
     json_object_object_add(o, std::to_string(romId).c_str(), e);
     unlistedOf(kind).erase(romId);
-    storage::makeDirs(storage::configDir());
-    const std::string tmp = path(kind) + ".part";
-    if (FILE* f = std::fopen(tmp.c_str(), "wb")) {
-        std::fputs(json_object_to_json_string_ext(o, JSON_C_TO_STRING_PRETTY), f);
-        std::fputc('\n', f);
-        const bool ok = std::fflush(f) == 0;
-        std::fclose(f);
-        if (!ok || std::rename(tmp.c_str(), path(kind).c_str()) != 0)
-            std::fprintf(stderr, "[%s] could not write %s\n", storeOf(kind).tag,
-                         path(kind).c_str());
-    }
+    if (!cab::writeBytes(path(kind),
+                         std::string(json_object_to_json_string_ext(o, JSON_C_TO_STRING_PRETTY)) +
+                             "\n"))
+        std::fprintf(stderr, "[%s] could not write %s\n", storeOf(kind).tag,
+                     path(kind).c_str());
     json_object_put(o);
 }
 

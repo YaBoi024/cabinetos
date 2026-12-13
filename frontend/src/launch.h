@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "disc.h"
+#include "lightgun.h"
 #include "lightgun_games.h"
 #include "romm.h"
 #include "saves.h"
@@ -211,6 +212,29 @@ bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
 // other game, its size.
 int64_t keptBytes(const romm::Game& game, const cab::standalone::Emulator* emu,
                   const std::string& validExts, bool blockExtract);
+
+namespace cab {
+class Core;
+}
+
+// THE LIGHT GUNS SET UP ON A CORE BEFORE IT LOADS THE GAME (#575), the one
+// setup a library launch (App::restoreBeforeLoad) and the developer launch
+// (App::startDeveloperLaunch, --core) share, so a headless gun run proves the
+// path a player takes. The caller says what the game is: `game`, the gun its
+// list names; `gunGame`, whether it is a light-gun game at all; `homeGame`
+// and `startedByGun`, as Core::setGuns reads them. Here: how the core takes a
+// gun (lightgun::takes), the guns put in its ports (Core::setGuns), and for a
+// gun game the options that turn its gun on (lightgun::coreOptions) and MAME
+// 0.289's own crosshair off (mamehome::crosshairsOff), in `saveDir`, for the
+// set `romPath` names. The answer: gun 1's device, 0 when the core is handed
+// no gun, and whether the core puts its own gun in.
+struct GunStart {
+    unsigned device = 0;
+    bool byCore = false;
+};
+GunStart setUpGuns(cab::Core& core, const std::string& coreName, const std::string& platformSlug,
+                   const lightgun::GunGame& game, bool gunGame, bool startedByGun, bool homeGame,
+                   const std::string& saveDir, const std::string& romPath);
 
 // --ps2-upscale and --ps2-aniso, from the command line (cli.cpp). The two values
 // live in launch.cpp, the only place that reads them; see the comment there.

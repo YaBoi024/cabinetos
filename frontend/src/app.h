@@ -2811,6 +2811,7 @@ struct App {
     void linkupJoin(const linkup::Friend& f);
     void linkupAskLeave();
     void linkupPausePanel(const std::string& title);
+    void tickLinkUp(float dt);
     // linkupflow.cpp
     std::vector<screens::SettingsRow> linkupRows();
     bool pressLinkUpRow(int id);
@@ -2823,7 +2824,6 @@ struct App {
     void pressLinkUpServer();
     void linkupEnterCode();
     void pressLinkUpLeave();
-    void tickLinkUp(float dt);
     // linkupgallery.cpp
     void linkupGalleryLibrary();
     bool linkupGalleryOpenTile(const screens::Result& res);

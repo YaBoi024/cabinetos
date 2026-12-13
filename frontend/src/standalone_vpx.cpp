@@ -7,6 +7,7 @@
 
 #include "standalone_internal.h"
 
+#include "fileio.h"
 #include "quality.h"
 #include "rumble.h"
 #include "storage.h"
@@ -512,10 +513,8 @@ bool vpxScoreOn(int romId, const std::string& entryPath) {
 void setVpxScoreOn(int romId, bool on) {
     json_object* o = detail::loadScore();
     json_object_object_add(o, std::to_string(romId).c_str(), json_object_new_string(on ? "on" : "off"));
-    storage::makeDirs(storage::configDir());
-    const std::string tmp = detail::scorePath() + ".part";
-    if (json_object_to_file_ext(tmp.c_str(), o, JSON_C_TO_STRING_PRETTY) != 0 ||
-        std::rename(tmp.c_str(), detail::scorePath().c_str()) != 0)
+    if (!cab::writeBytes(detail::scorePath(),
+                         std::string(json_object_to_json_string_ext(o, JSON_C_TO_STRING_PRETTY))))
         std::fprintf(stderr, "[pinball] could not write %s\n", detail::scorePath().c_str());
     json_object_put(o);
 }
