@@ -108,8 +108,9 @@ readonly NORMALPRIORITY=/ctx/payload/normalpriority
 # are what aderumier's boards and their games load from the system (#840,
 # read from his source and the games themselves): 32-bit SDL2, which the
 # loader's Raw Thrills code opens, Xcursor and freeglut, which the loader links,
-# and for the games GLU, libcaca, libcsv, Theora, OpenAL, SDL 1.2 (Jurassic
-# Park's program names it, answered by SDL's own stand-in over SDL2), and
+# and for the games GLU, libcaca, libcsv, Theora, OpenAL, Xmu (Gaelco's racers
+# link it without calling it), SDL 1.2 (Jurassic Park's program names it,
+# answered by SDL's own stand-in over SDL2), and
 # 64-bit GLU and LAPACK for the 64-bit ones (GLU from the pins above). The rest: each the owner of one
 # the AppImage carries a copy of (read on the image of 2026-11-18), and the
 # image's 32-bit Mesa that draws, with the OpenGL half of the image's GL
@@ -138,6 +139,7 @@ dnf5 -y install --setopt=install_weak_deps=False \
     xz-libs.i686 zlib-ng-compat.i686 pipewire-libs.i686 \
     sdl2-compat.i686 libXcursor.i686 freeglut.i686 \
     libcaca.i686 libcsv.i686 libtheora.i686 openal-soft.i686 sdl12-compat.i686 \
+    libXmu.i686 \
     lapack.x86_64
 have="$(rpm -q --qf '%{VERSION}-%{RELEASE}' pipewire-libs.i686)"
 if [[ "$(basename "${PIPEWIRE_ALSA_URL}")" != "pipewire-alsa-${have}.i686.rpm" ]]; then
