@@ -212,7 +212,8 @@ struct Emulator {
     // OWN (an arcade board runs until it is switched off), so an end nobody
     // asked for is never the player's: in the first minute the game could not
     // be started (a `.windowsloader` file that names the wrong program opens
-    // and closes), after it the game crashed (windowsarcadeloader, #762).
+    // and closes, a game missing a library), after it the game crashed
+    // (windowsarcadeloader, #762; Linux Loader, #840).
     bool neverQuits;
     // HOW ITS LIGHT-GUN GAMES ARE HANDED THE GUNS (Guns, above): sm2-emu,
     // xemu-chihiro and windowsarcadeloader read the virtual guns; Supermodel

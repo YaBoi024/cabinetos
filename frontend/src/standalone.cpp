@@ -232,7 +232,9 @@ const Emulator kEmulators[] = {
     // (measured on the A9, 2026-11-26). It has no SIGTERM handler, so SIGTERM
     // skips that clean exit, three of seven games ignore it, and one to the
     // loader leaves the game running; so a pause and a kill reach the whole
-    // process group (gameIsChild). docs/decisions/
+    // process group (gameIsChild). It exits 0 however the game ended, even
+    // when the game could not load a library it needs (#840), and an arcade
+    // game has no quit of its own (neverQuits). docs/decisions/
     // 2026-11-26-lindbergh-in-linux-loader.md.
     {"linuxloader", nullptr, "/usr/lib/cabinetos/linuxloader/usr/bin/linuxloader", "linuxloader",
      nullptr,
@@ -245,7 +247,7 @@ const Emulator kEmulators[] = {
      // folder, as xemu-chihiro its backup. guns: on the stick, since it
      // reads one mouse and no gun but by a board's own wiring.
      "", "", false, false, false, false, false, true, false, false, false, false, false, false,
-     true, true, false, false, Guns::Stick, false},
+     true, true, false, true, Guns::Stick, false},
     // WINDOWS ARCADE BOARDS. windowsarcadeloader, built from source at a pin
     // (cores/build-windowsarcadeloader.sh) and in the image at
     // /usr/lib/cabinetos/windowsarcadeloader with GE-Proton beside it

@@ -21,6 +21,9 @@ one you install, so you only ever install the newest.
   [Arcade](arcade.md#the-physx-and-fmod-file-for-the-librarys-owner) (#840).
 - **Changed:** Lindbergh games run on a newer Linux Loader, the one these
   games need. They should play as before (#840).
+- **Fixed:** a Lindbergh or Linux arcade game that could not start went
+  back to its page without a word. It now says *Couldn't start this game*,
+  and one that closes later on its own says it closed unexpectedly (#840).
 - **Fixed:** many Raw Thrills games closed a second after they started, or
   showed only a black screen. They ask for more of the computer's attention
   than a console gives a game, and now start at the normal level instead
