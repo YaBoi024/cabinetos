@@ -13,6 +13,12 @@ one you install, so you only ever install the newest.
   play with a Sinden light gun plugged in; leave by the pause menu, and what
   the game remembers is your save. A Unity game needs Unity's player added
   to its folder first. See [Arcade](arcade.md#raw-thrills-and-other-linux-arcade-games) (#840).
+- **New:** Linux arcade games that need PhysX or FMOD, such as Terminator
+  Salvation, Jurassic Park and Halo: Fireteam Raven, play once the library's
+  owner adds `linux-arcade-files.tar` to the TeknoParrot platform's firmware
+  in RomM, made with CabinetOS's script. Without it they say *Needs
+  linux-arcade-files.tar on the server*. See
+  [Arcade](arcade.md#the-physx-and-fmod-file-for-the-librarys-owner) (#840).
 - **Changed:** Lindbergh games run on a newer Linux Loader, the one these
   games need. They should play as before (#840).
 - **Fixed:** many Raw Thrills games closed a second after they started, or

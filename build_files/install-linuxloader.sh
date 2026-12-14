@@ -14,6 +14,8 @@
 #                                                        library, beside it
 #   /usr/lib/cabinetos/linuxloader/usr/lib32/            its own library and
 #                                                        what the image lacks
+#   /usr/lib/cabinetos/linuxloader/usr/lib64/            what the image lacks
+#                                                        for the 64-bit games
 #   /usr/lib/cabinetos/cores/linuxloader.catalogue       which games it plays
 #                                                        (frontend/src/arcadematch.h)
 #   /usr/lib/cabinetos/linuxloader/normalpriority/{lib,lib64}/
@@ -84,6 +86,12 @@ readonly PIPEWIRE_ALSA_SHA256=275ebe035c35bc7b6ea720ea7bcbf26315e772270335882307
 # own folder, which only the loader's games have on their library path.
 readonly OPENSSL10_URL=http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.0.0_1.0.1f-1ubuntu2.27_i386.deb
 readonly OPENSSL10_SHA256=6d8cc8849ff20e25786bfcda7e0ae9a0226fb51cd083b53d2399dcca77bce38e
+# LIBIW 30, 64-BIT, the wireless tools' library the 64-bit Raw Thrills games
+# of 2018 on ask for (Halo: Fireteam Raven's program names it; #840):
+# Ubuntu 22.04's build, since Fedora has none. In the loader's own 64-bit
+# folder, which only the loader's games have on their library path.
+readonly LIBIW30_URL=http://archive.ubuntu.com/ubuntu/pool/main/w/wireless-tools/libiw30_30~pre9-13.1ubuntu4_amd64.deb
+readonly LIBIW30_SHA256=972ff6678ef50b7b3ca1ce7f2ec503daed89dd6f8fe9e004163afc7e6a020377
 # GLU, 32- and 64-bit, Fedora's build from its build system: the base keeps
 # every package named mesa* out of Fedora's repositories (its own Mesa wins),
 # and GLU, which libcaca needs and the 64-bit games load, is named so too.
@@ -100,8 +108,9 @@ readonly NORMALPRIORITY=/ctx/payload/normalpriority
 # are what aderumier's boards and their games load from the system (#840,
 # read from his source and the games themselves): 32-bit SDL2, which the
 # loader's Raw Thrills code opens, Xcursor and freeglut, which the loader links,
-# and for the games GLU, libcaca, libcsv, Theora, OpenAL, and 64-bit GLU and
-# LAPACK for the 64-bit ones (GLU from the pins above). The rest: each the owner of one
+# and for the games GLU, libcaca, libcsv, Theora, OpenAL, SDL 1.2 (Jurassic
+# Park's program names it, answered by SDL's own stand-in over SDL2), and
+# 64-bit GLU and LAPACK for the 64-bit ones (GLU from the pins above). The rest: each the owner of one
 # the AppImage carries a copy of (read on the image of 2026-11-18), and the
 # image's 32-bit Mesa that draws, with the OpenGL half of the image's GL
 # dispatch, which the AppImage's GLU asks for (libOpenGL.so.0) and the image
@@ -128,7 +137,7 @@ dnf5 -y install --setopt=install_weak_deps=False \
     pulseaudio-libs.i686 SDL3.i686 systemd-libs.i686 vulkan-loader.i686 \
     xz-libs.i686 zlib-ng-compat.i686 pipewire-libs.i686 \
     sdl2-compat.i686 libXcursor.i686 freeglut.i686 \
-    libcaca.i686 libcsv.i686 libtheora.i686 openal-soft.i686 \
+    libcaca.i686 libcsv.i686 libtheora.i686 openal-soft.i686 sdl12-compat.i686 \
     lapack.x86_64
 have="$(rpm -q --qf '%{VERSION}-%{RELEASE}' pipewire-libs.i686)"
 if [[ "$(basename "${PIPEWIRE_ALSA_URL}")" != "pipewire-alsa-${have}.i686.rpm" ]]; then
@@ -337,16 +346,15 @@ if [[ -n "${shut}" ]]; then
 fi
 [[ "$(stat -c %A "${program}")" == *x ]] || { log "ERROR: linuxloader is not executable by everyone"; exit 1; }
 
-# WHAT THE GAMES LOAD THAT FEDORA HAS NOT, in the folder on their library path
-# (standalone_lindbergh.cpp): OpenSSL 1.0 (above); libcsv under the plain
+# WHAT THE GAMES LOAD THAT FEDORA HAS NOT, in the folders on their library path
+# (standalone_lindbergh.cpp): OpenSSL 1.0 and libiw 30 (above); libcsv under the plain
 # name the loader's patched copies of the games ask for; and libesd, a sound
 # library of 2009 two games name and never call (aderumier's
 # docs/ghostbusters.md), answered by glibc's libdl, empty since glibc 2.34.
-fetch_pinned "${OPENSSL10_URL}" "${OPENSSL10_SHA256}" "${work}/libssl.deb" "OpenSSL 1.0, 32-bit"
-[[ "$(sha256sum "${work}/libssl.deb" | cut -d' ' -f1)" == "${OPENSSL10_SHA256}" ]] ||
-    { log "ERROR: OpenSSL 1.0's checksum is not the pin's"; exit 1; }
-mkdir -p "${work}/ssl"
-python3 -I - "${work}/libssl.deb" "${work}/ssl" <<'PY'
+# A Debian package's files, its data.tar unpacked into $2 (no dpkg here).
+deb_data() {
+    mkdir -p "$2"
+    python3 -I - "$1" "$2" <<'PY'
 import sys
 data = open(sys.argv[1], 'rb').read()
 assert data[:8] == b'!<arch>\n'
@@ -358,8 +366,18 @@ while i < len(data):
         open(sys.argv[2] + '/' + name, 'wb').write(data[i + 60:i + 60 + size])
     i += 60 + size + (size & 1)
 PY
-tar -xf "${work}"/ssl/data.tar.* -C "${work}/ssl" ./lib/i386-linux-gnu/libssl.so.1.0.0 ./lib/i386-linux-gnu/libcrypto.so.1.0.0
+    tar -xf "$2"/data.tar.* -C "$2"
+}
+fetch_pinned "${OPENSSL10_URL}" "${OPENSSL10_SHA256}" "${work}/libssl.deb" "OpenSSL 1.0, 32-bit"
+[[ "$(sha256sum "${work}/libssl.deb" | cut -d' ' -f1)" == "${OPENSSL10_SHA256}" ]] ||
+    { log "ERROR: OpenSSL 1.0's checksum is not the pin's"; exit 1; }
+deb_data "${work}/libssl.deb" "${work}/ssl"
 install -m 644 "${work}/ssl/lib/i386-linux-gnu/libssl.so.1.0.0" "${work}/ssl/lib/i386-linux-gnu/libcrypto.so.1.0.0" "${DEST}/usr/lib32/"
+fetch_pinned "${LIBIW30_URL}" "${LIBIW30_SHA256}" "${work}/libiw.deb" "libiw 30, 64-bit"
+[[ "$(sha256sum "${work}/libiw.deb" | cut -d' ' -f1)" == "${LIBIW30_SHA256}" ]] ||
+    { log "ERROR: libiw 30's checksum is not the pin's"; exit 1; }
+deb_data "${work}/libiw.deb" "${work}/iw"
+install -D -m 644 "${work}/iw/lib/x86_64-linux-gnu/libiw.so.30" "${DEST}/usr/lib64/libiw.so.30"
 ln -sf /usr/lib/libcsv.so.3 "${DEST}/usr/lib32/libcsv.so"
 [[ -e /usr/lib/libdl.so.2 ]] || { log "ERROR: no 32-bit libdl.so.2 to stand in for libesd"; exit 1; }
 ln -sf /usr/lib/libdl.so.2 "${DEST}/usr/lib32/libesd.so.0"
@@ -371,7 +389,7 @@ ln -sf /usr/lib/libdl.so.2 "${DEST}/usr/lib32/libesd.so.0"
 missing=""
 while IFS= read -r -d '' f; do
     head -c4 "${f}" | grep -q $'\x7fELF' || continue
-    out="$(LD_LIBRARY_PATH="${DEST}/usr/lib32" ldd "${f}" 2>&1 || true)"
+    out="$(LD_LIBRARY_PATH="${DEST}/usr/lib32:${DEST}/usr/lib64" ldd "${f}" 2>&1 || true)"
     grep -q 'not found' <<<"${out}" && missing+="${f}:"$'\n'"$(grep 'not found' <<<"${out}")"$'\n'
 done < <(find "${DEST}" -type f -print0)
 if [[ -n "${missing}" ]]; then

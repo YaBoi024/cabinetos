@@ -567,6 +567,16 @@ static void linuxLoaderFolder(LaunchJob& job, romm::Client& client,
     if (!pickArcade(job, baseName(program), arcadematch::byFingerprint(crc),
                     std::string(byFile ? "its file's fingerprint, " : "its fingerprint, ") + print))
         return;
+    // PHYSX AND FMOD, which only the library's owner can give (standalone.h,
+    // linuxArcadeFiles): their file named on the page when there is none.
+    if (std::string lacking; cab::standalone::linuxArcadeFiles(program, &lacking) ==
+                             cab::standalone::LinuxFiles::NoFile) {
+        std::fprintf(stderr, "[arcade] %s asks for %s: no linux-arcade-files.tar\n",
+                     program.c_str(), lacking.c_str());
+        job.message = "Needs linux-arcade-files.tar on the server";
+        job.stage = LaunchJob::Stage::Failed;
+        return;
+    }
     programsExecutable(dir);
     job.romPath = program;
     finish(job, client, user);

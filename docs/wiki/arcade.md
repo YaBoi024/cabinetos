@@ -55,9 +55,26 @@ Games from arcade boards that run Linux, Raw Thrills' and a few other makers', p
 - **Put each game in the folder RomM knows as TeknoParrot**, beside the Windows Arcade games, as a zip or 7z of its folder (the folder itself plays too). Don't run the Windows Arcade script on these: a game without a `.windowsloader` file is the one Linux Loader looks at.
 - **What plays:** the versions Linux Loader knows, such as Aliens Armageddon and The Walking Dead, which play with a Sinden light gun plugged in and show *Needs a light gun* without one, and pad games of the same boards. A version it doesn't know, or a game it marks as not working, shows *Not supported*.
 - **NERF Arcade** needs Unity's Linux player in the game's folder, as `unity/2018.2.21f1`, which Unity gives and CabinetOS cannot: [Linux Loader's NERF page](https://github.com/aderumier/linuxloader/blob/linux-v3.7.0/docs/nerf-arcade.md) says how to get it. Without it, the game shows *Not supported*. It always draws at 1920x1080, scaled to your screen.
+- **Some games need PhysX or FMOD**, libraries CabinetOS is not allowed to ship: Terminator Salvation, Jurassic Park and Halo: Fireteam Raven among them. You add them once, as a BIOS, in one file you make yourself, `linux-arcade-files.tar` (below). Without it, those games show *Needs linux-arcade-files.tar on the server*.
 - **Controls:** with a light gun, the trigger shoots, the pump is the gun's second button and the front right its third; the rear left is Start, and a tap on the rear right puts in a coin. On a controller, **A**, **B**, **X** and **Y** are the cabinet's buttons, the d-pad moves, Start starts and Select puts in a coin.
 - **Leave by the pause menu**, Exit to Home. What the game remembers (scores, settings) is your save and goes to RomM.
 - **The first start is slow:** the whole game downloads and unpacks.
+
+### The PhysX and FMOD file, for the library's owner
+
+`linux-arcade-files.tar` holds eight libraries:
+
+- 32-bit, for games such as Terminator Salvation and Jurassic Park: `libPhysXLoader.so.1`, `libPhysXCore.so`, `libNxCooking.so`, `libNxCharacter.so.1`, `libfmod.so.7` and `libfmodstudio.so.7`.
+- 64-bit, FMOD 1.10, for games such as Halo: Fireteam Raven: `libfmod.so.10` and `libfmodstudio.so.10`.
+
+CabinetOS's script makes it on your own computer, the same script as for Windows Arcade (see [Setting it up](#setting-it-up-for-the-librarys-owner) for how to open a terminal and download it).
+
+1. Put the six 32-bit libraries in one folder.
+2. For the 64-bit two, sign in at [FMOD's downloads](https://www.fmod.com/download), open **FMOD Engine**, choose **Older**, then version **1.10.20**, and download it for **Linux**. Keep the file as it is.
+3. Run `./windows-arcade-admin.sh linux-files --fmod <the FMOD file> <the folder>`. Leave out `--fmod` and its file if you have no game that needs FMOD 1.10.
+4. Add `linux-arcade-files.tar` to the TeknoParrot platform's firmware in RomM, beside `windows-arcade-files.tar`.
+
+**Never share this file**, here or anywhere: everyone makes their own.
 
 ## Windows Arcade
 

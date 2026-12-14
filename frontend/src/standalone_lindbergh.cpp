@@ -7,9 +7,13 @@
 #include "standalone_internal.h"
 
 #include "arcadematch.h"
+#include "fileio.h"
+#include "proc.h"
 #include "quality.h"
 #include "storage.h"
 #include "vpad.h"
+
+#include <sys/stat.h>
 
 #include <cstdio>
 #include <map>
@@ -204,6 +208,79 @@ std::string loaderGuid(int player) {
 
 // Where the three files are written before every start.
 std::string runDir(const Emulator& e) { return home(e) + "/run"; }
+
+// The unpacked AppImage's root, from the program's path in it
+// (`usr/bin/linuxloader`).
+std::string loaderRoot(const Emulator& e) {
+    std::string root = binaryOf(e);
+    for (int up = 0; up < 3; ++up) root = root.substr(0, root.find_last_of('/'));
+    return root;
+}
+
+}  // namespace
+
+// --- What the library's owner gives: PhysX and FMOD (#840) ---------------------
+//
+// Libraries some of the loader's games load that only their makers may give
+// out, NVIDIA's PhysX and Firelight's FMOD, which CabinetOS therefore never
+// ships (docs/decisions/2026-12-13-linux-arcade-files-from-the-admin.md).
+// The library's owner packs them into `linux-arcade-files.tar`
+// (tools/windows-arcade-admin.sh, `linux-files`, which names the same
+// libraries) and puts it in RomM's firmware for the TeknoParrot platform,
+// where the firmware step of every start fetches it into bios/ as any BIOS
+// (launch_routes.cpp, launchWorker). Unpacked once beside it, in
+// `bios/linux-arcade-files/`, again only when it is another file, and that
+// folder is on every game's library path (lindberghArgs). A game is known
+// to need them by the libraries its program asks for (arcadematch.h,
+// programNeeds), whatever the game, so one added later is checked as these
+// were.
+namespace {
+
+std::string linuxFilesDir() { return storage::biosDir() + "/linux-arcade-files"; }
+
+const char* const kLinuxFilesNote = "/.cabinetos-from";
+
+// THE LIBRARIES THE OWNER'S FILE HOLDS, as the script packs them. A program
+// asking for one of them, with no file in bios/, is told so on the page; one
+// the file lacks is named in the log as any library that is nowhere.
+const std::vector<std::string>& linuxFileNames() {
+    static const std::vector<std::string> names = {
+        "libPhysXLoader.so.1", "libPhysXCore.so", "libNxCooking.so", "libNxCharacter.so.1",
+        "libfmod.so.7",        "libfmodstudio.so.7", "libfmod.so.10", "libfmodstudio.so.10"};
+    return names;
+}
+
+// The owner's file unpacked in linuxFilesDir, from the file in bios/ now;
+// nothing done when it is unpacked already, or when there is none.
+void unpackLinuxFiles(const std::string& pack) {
+    struct stat st;
+    if (::stat(pack.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return;
+    const std::string dir = linuxFilesDir();
+    const std::string note =
+        std::to_string(st.st_size) + " " + std::to_string(modifiedNs(pack)) + "\n";
+    if (readFile(dir + kLinuxFilesNote) == note) return;
+    removeTree(dir);
+    storage::makeDirs(dir);
+    const proc::Result r = proc::run({"tar", "-xf", pack, "-C", dir}, 120);
+    if (!r.ok()) {
+        std::fprintf(stderr, "[lindbergh] could not unpack %s: %s\n", pack.c_str(), r.err.c_str());
+        return;
+    }
+    writeFile(dir + kLinuxFilesNote, note);
+    std::fprintf(stderr, "[lindbergh] unpacked %s\n", pack.c_str());
+}
+
+// A library found nowhere the game's own loader looks, as the console sets it
+// out (lindberghArgs) and the loader adds to it (mainShared.c,
+// setEnvironmentVariables: the game's folder, `lib/` and `../lib`), nor
+// where the system keeps its own.
+bool foundNowhere(const std::string& name, const std::string& root, const std::string& gameDir) {
+    for (const std::string& d :
+         {root + "/usr/lib32", root + "/usr/lib64", linuxFilesDir(), gameDir, gameDir + "/lib",
+          gameDir + "/../lib", std::string("/usr/lib"), std::string("/usr/lib64")})
+        if (isFile(d + "/" + name)) return false;
+    return true;
+}
 
 }  // namespace
 
@@ -549,16 +626,17 @@ void lindberghArgs(std::vector<std::string>& full, const Emulator& e,
         full.insert(full.begin() + static_cast<long>(i), {"--tmpfs", "/var/tmp"});
         break;
     }
-    // The unpacked AppImage's root, from the program's path in it
-    // (`usr/bin/linuxloader`).
-    std::string root = binaryOf(e);
-    for (int up = 0; up < 3; ++up) root = root.substr(0, root.find_last_of('/'));
+    const std::string root = loaderRoot(e);
     const std::string run = runDir(e);
     // As its AppImage's own start sets it (AppRun): where its library and
-    // the rest of its own are, and its libraries before the image's. ONLY THE
-    // VIRTUAL CONTROLLERS, as for every program: its SDL sees no real pad.
+    // the rest of its own are, and its libraries before the image's; then
+    // the 64-bit ones the image adds for its games
+    // (build_files/install-linuxloader.sh) and the library owner's
+    // (linuxFilesDir). ONLY THE VIRTUAL CONTROLLERS, as for every program:
+    // its SDL sees no real pad.
     full.insert(full.end() - 1, "APP_IMG_ROOT=" + root);
-    full.insert(full.end() - 1, "LD_LIBRARY_PATH=" + root + "/usr/lib32");
+    full.insert(full.end() - 1, "LD_LIBRARY_PATH=" + root + "/usr/lib32:" + root + "/usr/lib64:" +
+                                    linuxFilesDir());
     // ITS GAMES' REAL-TIME THREADS AT NORMAL PRIORITY: the console's own
     // library, preloaded into the loader, which keeps it in every game's
     // preload list (normalpriority/normalpriority.c). "$LIB" is ld.so's, left
@@ -584,3 +662,33 @@ void lindberghArgs(std::vector<std::string>& full, const Emulator& e,
 }
 
 }  // namespace cab::standalone::detail
+
+namespace cab::standalone {
+
+LinuxFiles linuxArcadeFiles(const std::string& program, std::string* missing) {
+    using namespace detail;
+    const std::string pack = storage::biosDir() + "/linux-arcade-files.tar";
+    unpackLinuxFiles(pack);
+    std::vector<std::string> needs;
+    if (!arcadematch::programNeeds(program, &needs)) return LinuxFiles::Ready;
+    if (!isFile(pack))
+        for (const std::string& need : needs)
+            for (const std::string& n : linuxFileNames())
+                if (need == n) {
+                    *missing = n;
+                    return LinuxFiles::NoFile;
+                }
+    // ANYTHING IT ASKS FOR THAT IS NOWHERE, the owner's file's or another,
+    // said in the log only, a line a library, which a report then names.
+    // The game is not stopped for it: a game can find a library in its own
+    // ways, and one that cannot closes at its start.
+    const Emulator* e = find("linuxloader");
+    const std::string gameDir = program.substr(0, program.find_last_of('/'));
+    for (const std::string& need : needs)
+        if (e && foundNowhere(need, loaderRoot(*e), gameDir))
+            std::fprintf(stderr, "[lindbergh] %s asks for %s, which is nowhere the console has\n",
+                         program.c_str(), need.c_str());
+    return LinuxFiles::Ready;
+}
+
+}  // namespace cab::standalone

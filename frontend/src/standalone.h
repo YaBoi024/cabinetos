@@ -417,6 +417,17 @@ WindowsSetup windowsSetup(const std::string& gameId, const std::atomic<bool>& ca
 // everything it needs.
 WindowsSetup windowsSetupReady(const std::string& gameId, std::string* detail);
 
+// THE LIBRARIES A LINUX LOADER GAME LOADS THAT ONLY THE LIBRARY'S OWNER CAN
+// GIVE (#840): PhysX's and FMOD's, in `linux-arcade-files.tar` in RomM's
+// firmware for the TeknoParrot platform (standalone_lindbergh.cpp). Unpacks
+// the file in bios/ when it is new, then reads what `program` asks for, and
+// names in the log every library it asks for that the console has nowhere.
+//   Ready   it can start (what is missing, if anything, is in the log)
+//   NoFile  it asks for one of the file's libraries, `*missing`, and there
+//           is no file
+enum class LinuxFiles { Ready, NoFile };
+LinuxFiles linuxArcadeFiles(const std::string& program, std::string* missing);
+
 // Whether `entryPath` is the folder a TeknoParrot game is mounted from now,
 // in windowsarcadeloader or Linux Loader: its layer (fuse-overlayfs) at
 // `game/` in the loader's home, whose lower folder is a link to it, as one

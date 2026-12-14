@@ -197,6 +197,10 @@ bool lindberghFingerprint(const std::string& path, uint32_t* crc);
 // in a program that loads where it was linked to. False for a file that is
 // no such program.
 bool g7Fingerprint(const std::string& path, uint32_t* dynamic);
+// The libraries a 32- or 64-bit Linux program asks for by name (its
+// dynamic section's DT_NEEDED entries), in its order. False for a file that
+// is no such program or has no dynamic section.
+bool programNeeds(const std::string& path, std::vector<std::string>* names);
 // That version's own picture size in the loader's table (gameData.c), which
 // it draws the game in the shape of; false for a version it does not know.
 bool lindberghSize(uint32_t crc, int* width, int* height);

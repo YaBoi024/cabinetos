@@ -925,6 +925,71 @@ bool g7Fingerprint(const std::string& path, uint32_t* dynamic) {
     return true;
 }
 
+bool programNeeds(const std::string& path, std::vector<std::string>* names) {
+    names->clear();
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<unsigned char> h;
+    bool ok = readAt(f, 0, 64, &h) && std::memcmp(h.data(), "\x7f" "ELF", 4) == 0 &&
+              (h[4] == 1 || h[4] == 2) && h[5] == 1;
+    const bool wide = ok && h[4] == 2;
+    // Its program headers: where each loaded segment sits in the file, by
+    // address, and the dynamic section.
+    struct Load { uint64_t addr, off, size; };
+    std::vector<Load> loads;
+    uint64_t dynOff = 0, dynSize = 0;
+    if (ok) {
+        const uint64_t phoff = wide ? le64(&h[0x20]) : le32(&h[0x1c]);
+        const uint16_t phentsize = le16(&h[wide ? 0x36 : 0x2a]), phnum = le16(&h[wide ? 0x38 : 0x2c]);
+        const size_t need = wide ? 56 : 32;
+        ok = phentsize >= need;
+        std::vector<unsigned char> ph;
+        for (uint16_t i = 0; ok && i < phnum; ++i) {
+            ok = readAt(f, static_cast<int64_t>(phoff + uint64_t{i} * phentsize), need, &ph);
+            if (!ok) break;
+            const uint32_t type = le32(&ph[0]);
+            const uint64_t off = wide ? le64(&ph[8]) : le32(&ph[4]);
+            const uint64_t addr = wide ? le64(&ph[16]) : le32(&ph[8]);
+            const uint64_t size = wide ? le64(&ph[32]) : le32(&ph[16]);
+            if (type == 1) loads.push_back({addr, off, size});
+            if (type == 2) { dynOff = off; dynSize = size; }
+        }
+    }
+    // Its entries: the names' offsets into the string table, and where that is.
+    std::vector<uint64_t> needed;
+    uint64_t strAddr = 0, strSize = 0;
+    const size_t entry = wide ? 16 : 8;
+    std::vector<unsigned char> dyn;
+    ok = ok && dynSize >= entry && dynSize <= (1u << 20) &&
+         readAt(f, static_cast<int64_t>(dynOff), static_cast<size_t>(dynSize), &dyn);
+    for (size_t at = 0; ok && at + entry <= dyn.size(); at += entry) {
+        const uint64_t tag = wide ? le64(&dyn[at]) : le32(&dyn[at]);
+        const uint64_t val = wide ? le64(&dyn[at + 8]) : le32(&dyn[at + 4]);
+        if (tag == 0) break;           // DT_NULL
+        if (tag == 1) needed.push_back(val);  // DT_NEEDED
+        if (tag == 5) strAddr = val;   // DT_STRTAB
+        if (tag == 10) strSize = val;  // DT_STRSZ
+    }
+    uint64_t strOff = 0;
+    bool found = false;
+    for (const Load& l : loads)
+        if (strAddr >= l.addr && strAddr < l.addr + l.size) {
+            strOff = l.off + (strAddr - l.addr);
+            found = true;
+        }
+    std::vector<unsigned char> str;
+    ok = ok && found && strSize > 0 && strSize <= (1u << 24) &&
+         readAt(f, static_cast<int64_t>(strOff), static_cast<size_t>(strSize), &str);
+    std::fclose(f);
+    if (!ok) return false;
+    for (const uint64_t at : needed) {
+        if (at >= str.size()) return false;
+        const auto* s = reinterpret_cast<const char*>(str.data() + at);
+        names->push_back(std::string(s, strnlen(s, str.size() - at)));
+    }
+    return true;
+}
+
 bool readMembers(const std::string& path, std::vector<Member>* out, std::string* err) {
     out->clear();
     FILE* f = std::fopen(path.c_str(), "rb");
@@ -1692,6 +1757,36 @@ int test() {
         check(putBytes(g7) && !g7Fingerprint(top + "/game", &dynamic) &&
                   !linuxLoaderVersion(top + "/game", &crc, &byFile),
               "and one that loads anywhere has no such address");
+        // A 32-bit program asking for two libraries: its segment at
+        // 0x8048000 from the file's start, its dynamic section at 128, the
+        // names at 200.
+        std::vector<unsigned char> elf(256, 0);
+        auto le = [&](size_t at, uint32_t v) {
+            for (int b = 0; b < 4; ++b) elf[at + b] = static_cast<unsigned char>(v >> (8 * b));
+        };
+        std::memcpy(elf.data(), "\x7f" "ELF", 4);
+        elf[4] = 1;
+        elf[5] = 1;
+        elf[0x10] = 2;
+        le(0x1c, 64);                      // e_phoff
+        elf[0x2a] = 32;                    // e_phentsize
+        elf[0x2c] = 2;                     // e_phnum
+        le(64, 1);                         // PT_LOAD
+        le(64 + 8, 0x8048000);
+        le(64 + 16, 256);
+        le(96, 2);                         // PT_DYNAMIC
+        le(96 + 4, 128);
+        le(96 + 16, 40);
+        const uint32_t dyn[] = {1, 1, 1, 21, 5, 0x8048000 + 200, 10, 31, 0, 0};
+        for (size_t i = 0; i < 10; ++i) le(128 + 4 * i, dyn[i]);
+        std::memcpy(&elf[200], "\0libPhysXLoader.so.1\0libc.so.6\0", 31);
+        std::vector<std::string> needs;
+        check(putBytes(elf) && programNeeds(top + "/game", &needs) &&
+                  needs == std::vector<std::string>{"libPhysXLoader.so.1", "libc.so.6"},
+              "a program's libraries are read from its dynamic section, in its order");
+        le(96, 4);                         // no PT_DYNAMIC left
+        check(putBytes(elf) && !programNeeds(top + "/game", &needs) && needs.empty(),
+              "and a program with no dynamic section has none to read");
         ::unlink((top + "/game").c_str());
         ::rmdir(top.c_str());
     }
