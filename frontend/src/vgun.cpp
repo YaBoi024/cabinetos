@@ -132,11 +132,35 @@ int toRange(float share) {
     return static_cast<int>(std::lround(std::fmin(std::fmax(share, 0.0f), 1.0f) * kRange));
 }
 
+// The input device the uinput device `fd` made (`/sys/class/input/inputN`).
+std::string sysPathOf(int fd) {
+    char sys[64] = {};
+    if (fd < 0 || ioctl(fd, UI_GET_SYSNAME(sizeof sys - 1), sys) < 0) return "";
+    return std::string("/sys/class/input/") + sys;
+}
+
+// The event node of the input device at `sys` (`/dev/input/eventN`), or empty.
+std::string eventNodeAt(const std::string& sys) {
+    std::string node;
+    if (DIR* d = sys.empty() ? nullptr : opendir(sys.c_str())) {
+        while (const dirent* e = readdir(d))
+            if (std::strncmp(e->d_name, "event", 5) == 0) node = std::string("/dev/input/") + e->d_name;
+        closedir(d);
+    }
+    return node;
+}
+
 }  // namespace
 
 std::string name(int n) { return "CabinetOS light gun " + std::to_string(n + 1); }
 std::string phys(int n) { return "cabinetos-light-gun-" + std::to_string(n + 1); }
 unsigned product(int n) { return 0xcab2u + static_cast<unsigned>(n); }
+
+std::string eventNode(int n) {
+    if (n < 0 || n >= kGuns) return "";
+    std::lock_guard<std::mutex> lk(gLock);
+    return eventNodeAt(sysPathOf(gFd[n]));
+}
 
 unsigned code(lightgun::Button b, Layout layout) {
     const Key* keys = keysOf(layout);
@@ -205,13 +229,6 @@ void releaseAll() {
 
 namespace {
 
-// The input device the uinput device `fd` made (`/sys/class/input/inputN`).
-std::string sysPathOf(int fd) {
-    char sys[64] = {};
-    if (fd < 0 || ioctl(fd, UI_GET_SYSNAME(sizeof sys - 1), sys) < 0) return "";
-    return std::string("/sys/class/input/") + sys;
-}
-
 std::string readLine(const std::string& path) {
     char buf[512] = {};
     FILE* f = std::fopen(path.c_str(), "r");
@@ -241,12 +258,7 @@ bool capability(const std::string& line, unsigned bit) {
 // Its event node, opened as an emulator opens it, or -1 (no access yet:
 // udev's rule gives it, up to three seconds after it is made).
 int openNode(const std::string& sys) {
-    std::string node;
-    if (DIR* d = opendir(sys.c_str())) {
-        while (const dirent* e = readdir(d))
-            if (std::strncmp(e->d_name, "event", 5) == 0) node = std::string("/dev/input/") + e->d_name;
-        closedir(d);
-    }
+    const std::string node = eventNodeAt(sys);
     for (int tries = 0; !node.empty() && tries < 60; ++tries) {
         const int fd = ::open(node.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd >= 0) return fd;

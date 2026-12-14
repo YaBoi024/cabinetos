@@ -66,6 +66,25 @@ constexpr Abs kAxes[] = {
 };
 
 int gFd[kMaxPlayers] = {-1, -1, -1, -1};
+
+// Where the uinput device `fd` made is in sysfs (`/sys/class/input/inputN`),
+// or empty.
+std::string sysPathOf(int fd) {
+    char sys[64] = {};
+    if (fd < 0 || ioctl(fd, UI_GET_SYSNAME(sizeof sys - 1), sys) < 0) return "";
+    return std::string("/sys/class/input/") + sys;
+}
+
+// The event node of the input device at `sys` (`/dev/input/eventN`), or empty.
+std::string eventNodeAt(const std::string& sys) {
+    std::string node;
+    if (DIR* d = sys.empty() ? nullptr : opendir(sys.c_str())) {
+        while (const dirent* e = readdir(d))
+            if (std::strncmp(e->d_name, "event", 5) == 0) node = std::string("/dev/input/") + e->d_name;
+        closedir(d);
+    }
+    return node;
+}
 // THE KIND OPEN NOW: the plain uinput controllers, or the stand-in DualSenses
 // of vdualsense.h, one per player, when the emulator's row asked for them;
 // and which of those carry their player's tilt, the ones whose pad had an
@@ -486,6 +505,11 @@ void close() {
 
 int count() { return gCount; }
 
+std::string eventNode(int player) {
+    if (gDualSense || player < 0 || player >= gCount) return "";
+    return eventNodeAt(sysPathOf(gFd[player]));
+}
+
 bool carriesMotion(int player) {
     return gDualSense && player >= 0 && player < gCount && gTilt[player];
 }
@@ -722,14 +746,6 @@ int axisIndex(SDL_GamepadAxis a) {
 
 namespace {
 
-// Where the uinput device `fd` made is in sysfs (`/sys/class/input/inputN`),
-// or empty.
-std::string sysPathOf(int fd) {
-    char sys[64] = {};
-    if (fd < 0 || ioctl(fd, UI_GET_SYSNAME(sizeof sys - 1), sys) < 0) return "";
-    return std::string("/sys/class/input/") + sys;
-}
-
 // Player `p`'s motion device's, and plain controller's.
 std::string motionSysPath(int p) { return sysPathOf(gMotionFd[p]); }
 std::string padSysPath(int p) { return sysPathOf(gFd[p]); }
@@ -738,12 +754,7 @@ std::string padSysPath(int p) { return sysPathOf(gFd[p]); }
 // motion device once udev has given the console's user access (up to three
 // seconds), or -1.
 int openNode(const std::string& sys) {
-    std::string node;
-    if (DIR* d = opendir(sys.c_str())) {
-        while (const dirent* e = readdir(d))
-            if (std::strncmp(e->d_name, "event", 5) == 0) node = std::string("/dev/input/") + e->d_name;
-        closedir(d);
-    }
+    const std::string node = eventNodeAt(sys);
     for (int tries = 0; !node.empty() && tries < 60; ++tries) {
         const int fd = ::open(node.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd >= 0) return fd;

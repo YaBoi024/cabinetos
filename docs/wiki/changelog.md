@@ -31,6 +31,10 @@ one you install, so you only ever install the newest.
 - **Fixed:** the 64-bit Raw Thrills and ICE games said Not supported when
   their copy came from TeknoParrot. They are now known the way Linux Loader
   knows them (#840).
+- **Fixed:** Linux arcade games that read the controls with code of their
+  own, Halo: Fireteam Raven and the Unity games such as NERF Arcade, could
+  not read the console's list of buttons and guns. The console now writes it
+  the one way every part of Linux Loader reads (#840).
 - **Fixed:** a light-gun game that closed within a second of starting could
   leave Sinden light guns doing nothing, in the menus and in every game,
   until each gun was unplugged, even after a restart. The console now lets

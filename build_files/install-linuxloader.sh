@@ -256,8 +256,9 @@ done
 # of the TeknoParrot platform: the hand-over to the 64-bit launcher and how it
 # knows a Unity game (linuxExe.c, game64.c), the launcher's library, player
 # folder and the game's own state folder (linuxloader64.c), and the controls
-# file's names the console writes for guns and pads (evdevInput.c,
-# unityInput.c).
+# file's names the console writes for guns and pads, each source a device's
+# event node, type and code, the form all three readers take (evdevInput.c,
+# inputTechName; g7Halo.c, evSource; unityInput.c).
 program="${DEST}/usr/bin/linuxloader"
 library="${DEST}/usr/lib32/linuxloader.so"
 program64="${DEST}/usr/bin/linuxloader64"
@@ -298,13 +299,14 @@ for s in linuxloader64 _Data globalgamemanagers; do
     need "${program}" "${s}"
 done
 for s in EVDEV EXIT_GAME ANALOGUE_1 PLAYER_1_BUTTON_1 PLAYER_1_BUTTON_START PLAYER_1_COIN \
-         TEST_BUTTON rawthrills; do
+         TEST_BUTTON rawthrills "%s:KEY:%i" "%s:ABS:%i" "%s:ABS:%i:MIN"; do
     need "${library}" "${s}"
 done
 for s in LINUXLOADER_UNITY LINUXLOADER_CONFIG linuxloader64.so LocalData -screen-width; do
     need "${program64}" "${s}"
 done
-for s in EVDEV INPUT_MODE "ANALOGUE_%d" PLAYER_1_BUTTON_1 PLAYER_1_BUTTON_START PLAYER_1_COIN; do
+for s in EVDEV INPUT_MODE "ANALOGUE_%d" PLAYER_1_BUTTON_1 PLAYER_1_BUTTON_START PLAYER_1_COIN \
+         "/dev/input/eventN:KEY|ABS|REL:code" "[EVDEV] %s: not a key"; do
     need "${library64}" "${s}"
 done
 

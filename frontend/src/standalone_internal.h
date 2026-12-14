@@ -190,9 +190,15 @@ bool lindberghBoard(const std::string& platformSlug);
 bool prepareLindbergh(const Emulator& e, const std::string& saveDir, int players,
                       quality::Level level, bool guns, bool lindbergh, std::string* err);
 // The [EVDEV] lines of a board other than Lindbergh, with the guns or
-// without: each player's virtual gun and controller by the names the loader
-// gives their inputs.
-std::string evdevControls(bool guns);
+// without: each player's virtual gun and controller by their event nodes
+// (`/dev/input/eventN`, empty for one not open), as every reader of the
+// table in the loader takes them.
+struct EvdevNodes {
+    std::string pad[2], gun[2];
+};
+std::string evdevControls(bool guns, const EvdevNodes& nodes);
+// The nodes of the virtual controllers and guns open now (vpad.h, vgun.h).
+EvdevNodes evdevNodesOpen();
 // With the guns, each on its player's stick (Guns::Stick): where the loader
 // draws the game in `entryPath`, and the same for a game of its own size
 // `nw` by `nh` drawn at `lines` on a screen `sw` by `sh`.

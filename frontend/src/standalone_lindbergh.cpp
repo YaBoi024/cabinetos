@@ -11,8 +11,10 @@
 #include "proc.h"
 #include "quality.h"
 #include "storage.h"
+#include "vgun.h"
 #include "vpad.h"
 
+#include <linux/input.h>
 #include <sys/stat.h>
 
 #include <cstdio>
@@ -116,7 +118,8 @@ std::vector<Line> settings(const std::string& saves, quality::Level level, bool 
         {"Display", "FPS_OVERLAY_POSITION", "0"},
         // SDL's controllers, the virtual ones (lindberghArgs), on Sega's
         // Lindbergh; on any other board evdev, the virtual guns and
-        // controllers by name (evdevControls), which its code reads alone.
+        // controllers by their event nodes (evdevControls), which its code
+        // reads alone.
         {"Input", "INPUT_MODE", lindbergh ? "1" : "2"},
         // THE CABINET as every arcade game here: Export, coins, the board's
         // own free-play setting left as it is; its boards played by the
@@ -503,10 +506,14 @@ bool lindberghBoard(const std::string& platformSlug) {
 }
 
 // THE OTHER BOARDS' CONTROLS (#840): the loader's [EVDEV] names (evdevInput.c,
-// arcadeInputs), each given its sources by the names the loader gives a
-// device's inputs: the device's name in capitals, spaces as `_`, then the
-// code's (`CABINETOS_LIGHT_GUN_1_BTN_LEFT`; evdevInput.c, normaliseName). A
-// switch takes several, any of which holds it.
+// arcadeInputs), each given its sources by the device's event node and the
+// event's type and code (`/dev/input/event18:KEY:272`, `...:ABS:17:MIN` for an
+// axis pushed to one end), the form every reader of the table in the loader
+// takes: its shared one (evdevInput.c, inputTechName), Halo's own
+// (g7Halo.c, evSource) and the Unity games' (unityInput.c), the last two no
+// other. A switch takes several, any of which holds it; Halo reads only the
+// first, so a gun's comes before its player's controller's. A device not open
+// (no gun in a pad game, no second player) gives none.
 //
 // IN A LIGHT-GUN GAME each player's virtual gun (vgun.h, Batocera's layout),
 // as the loader's Raw Thrills and Unity code reads a gun
@@ -522,50 +529,60 @@ bool lindberghBoard(const std::string& platformSlug) {
 //
 // THE CONSOLE'S QUIT, as on Lindbergh: EXIT_GAME on player 1's Guide alone,
 // which only the console presses (Run::stop).
-std::string evdevControls(bool guns) {
+std::string evdevControls(bool guns, const EvdevNodes& nodes) {
     std::map<std::string, std::vector<std::string>> in;
-    const auto gun = [](int n, const char* code) {
-        return "CABINETOS_LIGHT_GUN_" + std::to_string(n) + "_" + code;
-    };
-    const auto pad = [](int n, const char* code) {
-        return "CABINETOS_PLAYER_" + std::to_string(n) + "_" + code;
+    const auto source = [](const std::string& node, const char* type, unsigned code,
+                           const char* end = "") {
+        return node + ":" + type + ":" + std::to_string(code) + end;
     };
     for (int n = 1; n <= 2; ++n) {
         const std::string p = "PLAYER_" + std::to_string(n) + "_";
-        if (guns) {
-            in["ANALOGUE_" + std::to_string(2 * n - 1)].push_back(gun(n, "ABS_X"));
-            in["ANALOGUE_" + std::to_string(2 * n)].push_back(gun(n, "ABS_Y"));
-            in[p + "BUTTON_1"].push_back(gun(n, "BTN_LEFT"));
-            in[p + "BUTTON_2"].push_back(gun(n, "BTN_RIGHT"));
-            in[p + "BUTTON_3"].push_back(gun(n, "BTN_2"));
-            in[p + "BUTTON_START"].push_back(gun(n, "BTN_MIDDLE"));
-            in[p + "COIN"].push_back(gun(n, "BTN_1"));
-            in[p + "BUTTON_UP"].push_back(gun(n, "BTN_5"));
-            in[p + "BUTTON_DOWN"].push_back(gun(n, "BTN_6"));
-            in[p + "BUTTON_LEFT"].push_back(gun(n, "BTN_7"));
-            in[p + "BUTTON_RIGHT"].push_back(gun(n, "BTN_8"));
+        const std::string& gun = nodes.gun[n - 1];
+        const std::string& pad = nodes.pad[n - 1];
+        const auto gunKey = [&](const std::string& key, lightgun::Button b) {
+            in[key].push_back(source(gun, "KEY", cab::vgun::code(b)));
+        };
+        const auto padKey = [&](const std::string& key, unsigned code) {
+            in[key].push_back(source(pad, "KEY", code));
+        };
+        const auto padEnd = [&](const std::string& key, unsigned axis, const char* end) {
+            in[key].push_back(source(pad, "ABS", axis, end));
+        };
+        if (guns && !gun.empty()) {
+            in["ANALOGUE_" + std::to_string(2 * n - 1)].push_back(source(gun, "ABS", ABS_X));
+            in["ANALOGUE_" + std::to_string(2 * n)].push_back(source(gun, "ABS", ABS_Y));
+            gunKey(p + "BUTTON_1", lightgun::kTrigger);
+            gunKey(p + "BUTTON_2", lightgun::kSecond);
+            gunKey(p + "BUTTON_3", lightgun::kThird);
+            gunKey(p + "BUTTON_START", lightgun::kStart);
+            gunKey(p + "COIN", lightgun::kCoin);
+            gunKey(p + "BUTTON_UP", lightgun::kUp);
+            gunKey(p + "BUTTON_DOWN", lightgun::kDown);
+            gunKey(p + "BUTTON_LEFT", lightgun::kLeft);
+            gunKey(p + "BUTTON_RIGHT", lightgun::kRight);
         }
-        in[p + "BUTTON_1"].push_back(pad(n, "BTN_SOUTH"));
-        in[p + "BUTTON_2"].push_back(pad(n, "BTN_EAST"));
-        in[p + "BUTTON_3"].push_back(pad(n, "BTN_WEST"));
-        in[p + "BUTTON_4"].push_back(pad(n, "BTN_NORTH"));
-        in[p + "BUTTON_START"].push_back(pad(n, "BTN_START"));
-        in[p + "COIN"].push_back(pad(n, "BTN_SELECT"));
-        in[p + "BUTTON_UP"].push_back(pad(n, "ABS_HAT0Y_MIN"));
-        in[p + "BUTTON_DOWN"].push_back(pad(n, "ABS_HAT0Y_MAX"));
-        in[p + "BUTTON_LEFT"].push_back(pad(n, "ABS_HAT0X_MIN"));
-        in[p + "BUTTON_RIGHT"].push_back(pad(n, "ABS_HAT0X_MAX"));
-        in[p + "BUTTON_UP"].push_back(pad(n, "ABS_Y_MIN"));
-        in[p + "BUTTON_DOWN"].push_back(pad(n, "ABS_Y_MAX"));
-        in[p + "BUTTON_LEFT"].push_back(pad(n, "ABS_X_MIN"));
-        in[p + "BUTTON_RIGHT"].push_back(pad(n, "ABS_X_MAX"));
+        if (pad.empty()) continue;
+        padKey(p + "BUTTON_1", BTN_SOUTH);
+        padKey(p + "BUTTON_2", BTN_EAST);
+        padKey(p + "BUTTON_3", BTN_WEST);
+        padKey(p + "BUTTON_4", BTN_NORTH);
+        padKey(p + "BUTTON_START", BTN_START);
+        padKey(p + "COIN", BTN_SELECT);
+        padEnd(p + "BUTTON_UP", ABS_HAT0Y, ":MIN");
+        padEnd(p + "BUTTON_DOWN", ABS_HAT0Y, ":MAX");
+        padEnd(p + "BUTTON_LEFT", ABS_HAT0X, ":MIN");
+        padEnd(p + "BUTTON_RIGHT", ABS_HAT0X, ":MAX");
+        padEnd(p + "BUTTON_UP", ABS_Y, ":MIN");
+        padEnd(p + "BUTTON_DOWN", ABS_Y, ":MAX");
+        padEnd(p + "BUTTON_LEFT", ABS_X, ":MIN");
+        padEnd(p + "BUTTON_RIGHT", ABS_X, ":MAX");
     }
-    if (!guns) {
-        in["ANALOGUE_1"].push_back(pad(1, "ABS_X"));
-        in["ANALOGUE_2"].push_back(pad(1, "ABS_RZ"));
-        in["ANALOGUE_3"].push_back(pad(1, "ABS_Z"));
+    if (!guns && !nodes.pad[0].empty()) {
+        in["ANALOGUE_1"].push_back(source(nodes.pad[0], "ABS", ABS_X));
+        in["ANALOGUE_2"].push_back(source(nodes.pad[0], "ABS", ABS_RZ));
+        in["ANALOGUE_3"].push_back(source(nodes.pad[0], "ABS", ABS_Z));
     }
-    in["EXIT_GAME"].push_back(pad(1, "BTN_MODE"));
+    if (!nodes.pad[0].empty()) in["EXIT_GAME"].push_back(source(nodes.pad[0], "KEY", BTN_MODE));
     std::string t = "\n[EVDEV]\n";
     for (const auto& [key, sources] : in) {
         t += key + " = ";
@@ -573,6 +590,15 @@ std::string evdevControls(bool guns) {
         t += "\n";
     }
     return t;
+}
+
+EvdevNodes evdevNodesOpen() {
+    EvdevNodes nodes;
+    for (int n = 0; n < 2; ++n) {
+        nodes.pad[n] = cab::vpad::eventNode(n);
+        nodes.gun[n] = cab::vgun::eventNode(n);
+    }
+    return nodes;
 }
 
 bool prepareLindbergh(const Emulator& e, const std::string& saveDir, int players,
@@ -596,7 +622,7 @@ bool prepareLindbergh(const Emulator& e, const std::string& saveDir, int players
         }
         ini += std::string(l.key) + " = " + l.value + "\n";
     }
-    if (!lindbergh) ini += evdevControls(guns);
+    if (!lindbergh) ini += evdevControls(guns, evdevNodesOpen());
     if (!writeFile(run + "/gamecontrollerdb.txt", db) || !writeFile(run + "/linuxloader.ini", ini) ||
         !writeFile(run + "/controls.ini", lindberghControls(guns))) {
         *err = "could not write Linux Loader's settings in " + run;
