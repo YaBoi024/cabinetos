@@ -84,9 +84,12 @@ A Quick scan does not read the zip again.
 
 ## What plays
 
-The games windowsarcadeloader marks as working play on a controller. Gun
-games play with a Sinden light gun plugged in, and show *Needs a light gun*
-without one. Games it does not mark as working, games made for anything
+The games windowsarcadeloader marks as working play on a controller, such
+as Mario Kart Arcade GP DX, Daytona Championship USA, Wangan Midnight
+Maximum Tune 6 and Tetris The Grand Master 3. Gun games play with a Sinden
+light gun plugged in, such as Men in Black, The House of the Dead: Scarlet
+Dawn, Transformers: Human Alliance, Silent Hill: The Arcade and Let's Go
+Island, and show *Needs a light gun* without one. Games it does not mark as working, games made for anything
 but a controller (a touch screen, a trackball, a mahjong panel, a medal
 machine), and a game without its `.windowsloader` file show *Not
 supported*.
