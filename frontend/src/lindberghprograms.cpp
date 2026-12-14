@@ -31,10 +31,14 @@ struct Store {
     const char* tag;
     const char* what;
 };
+// Written in a TeknoParrot game's entry: its name was looked for among
+// Linux Loader's as well as windowsarcadeloader's (onDisk).
+constexpr const char* kLinuxAsked = "linuxloader";
+
 const Store& storeOf(Kind kind) {
     static const Store kLindbergh{"lindbergh-programs.json", "program", "lindbergh", "program"};
     static const Store kWindows{"windows-arcade-games.json", "game", "windows",
-                                ".windowsloader game"};
+                                ".windowsloader game or Linux Loader's"};
     return kind == Kind::Windows ? kWindows : kLindbergh;
 }
 
@@ -56,6 +60,7 @@ void keep(Kind kind, int romId, int64_t size, const std::string& name, int64_t u
     json_object_object_add(e, "size", json_object_new_int64(size));
     json_object_object_add(e, storeOf(kind).key, json_object_new_string(name.c_str()));
     json_object_object_add(e, "unpacked", json_object_new_int64(unpacked));
+    if (kind == Kind::Windows) json_object_object_add(e, kLinuxAsked, json_object_new_boolean(1));
     json_object_object_add(o, std::to_string(romId).c_str(), e);
     unlistedOf(kind).erase(romId);
     if (!cab::writeBytes(path(kind),
@@ -66,16 +71,21 @@ void keep(Kind kind, int romId, int64_t size, const std::string& name, int64_t u
     json_object_put(o);
 }
 
-// The name kept on the disk for the game at that size. Under gLock.
+// The name kept on the disk for the game at that size. Under gLock. A
+// TeknoParrot game kept with no name before Linux Loader's names were looked
+// for too (#840) is not kept: asked again once.
 bool onDisk(Kind kind, int romId, int64_t size, std::string* name) {
     json_object* o = load(kind);
     json_object* e = nullptr;
     json_object* s = nullptr;
     json_object* p = nullptr;
+    json_object* asked = nullptr;
     const bool have = json_object_object_get_ex(o, std::to_string(romId).c_str(), &e) &&
                       json_object_object_get_ex(e, "size", &s) &&
                       json_object_object_get_ex(e, storeOf(kind).key, &p) &&
-                      json_object_get_int64(s) == size;
+                      json_object_get_int64(s) == size &&
+                      (kind != Kind::Windows || json_object_get_string_len(p) > 0 ||
+                       json_object_object_get_ex(e, kLinuxAsked, &asked));
     if (have) *name = json_object_get_string(p);
     json_object_put(o);
     return have;
@@ -137,13 +147,17 @@ bool kept(Kind kind, int romId, int64_t size, std::string* name) {
 }
 
 std::string namedIn(Kind kind, const std::vector<romm::RomFile>& files) {
+    // A TeknoParrot game's with their paths inside its archive, which a Unity
+    // game is known by (arcadematch.h, teknoParrotNamed); a Lindbergh game's
+    // by their names alone.
     std::vector<std::string> names;
     for (const romm::RomFile& f : files) {
         names.push_back(f.fileName);
         for (const romm::ArchiveMember& m : f.members)
-            names.push_back(m.name.substr(m.name.find_last_of('/') + 1));
+            names.push_back(kind == Kind::Windows ? m.name
+                                                  : m.name.substr(m.name.find_last_of('/') + 1));
     }
-    return kind == Kind::Windows ? arcadematch::windowsIdNamed(names)
+    return kind == Kind::Windows ? arcadematch::teknoParrotNamed(names)
                                  : arcadematch::lindberghProgramNamed(names);
 }
 

@@ -1,24 +1,41 @@
 #!/usr/bin/env bash
 #
-# Put Linux Loader, which plays Sega Lindbergh games, into the image: its
-# developers' own AppImage of the pinned release, unpacked, with every
-# library the image has itself taken out, its own Mesa among them, so the
-# image's 32-bit Mesa draws; and its catalogue beside the cores:
+# Put Linux Loader, which plays Sega Lindbergh games and the Linux arcade
+# games of RomM's TeknoParrot platform (Raw Thrills and Unity games), into the
+# image: aderumier's own Linux release of his fork, over its official
+# developers' AppImage, which brings the helper libraries his release does not
+# carry; both unpacked, with every library the image has itself taken out, the
+# AppImage's own Mesa among them, so the image's 32-bit Mesa draws; and its
+# catalogue beside the cores:
 #
 #   /usr/lib/cabinetos/linuxloader/usr/bin/linuxloader   the program
+#   /usr/lib/cabinetos/linuxloader/usr/bin/linuxloader64 the 64-bit games'
+#                                                        launcher and its
+#                                                        library, beside it
 #   /usr/lib/cabinetos/linuxloader/usr/lib32/            its own library and
 #                                                        what the image lacks
+#   /usr/lib/cabinetos/linuxloader/usr/lib64/            what the image lacks
+#                                                        for the 64-bit games
 #   /usr/lib/cabinetos/cores/linuxloader.catalogue       which games it plays
 #                                                        (frontend/src/arcadematch.h)
+#   /usr/lib/cabinetos/linuxloader/normalpriority/{lib,lib64}/
+#                                                        the console's own
+#                                                        library, its games'
+#                                                        real-time threads at
+#                                                        normal priority
 #
-# WHY THIS BUILD: docs/decisions/2026-11-26-lindbergh-in-linux-loader.md. The
-# AppImage is what the trial of 2026-11-26 ran (#620), and building the loader
-# here would need a 32-bit builder and still ship the prebuilt Cg, OpenAL and
-# OpenSSL its repository carries; for a player the two play the same. Never
-# patched. In /usr, like RPCS3, so it moves with the image and a console that
-# has never reached the internet has Lindbergh from its first boot; its
-# settings and saves go where the console tells it (standalone_lindbergh.cpp),
-# because /usr is read-only.
+# WHY THIS BUILD: docs/decisions/2026-12-13-linux-loader-from-aderumiers-fork.md
+# (the fork, and the way back to the official release) and
+# docs/decisions/2026-11-26-lindbergh-in-linux-loader.md (the rest). His
+# release is made by hand from his branch (scripts/linux/make-linux.sh) and
+# holds the loader and his own small libraries, but none of the helper
+# libraries the official AppImage carries (Cg, OpenAL, OpenSSL 0.9.7, ncurses
+# 5, libstdc++ 5, pcsclite and the rest): those still come from the official
+# AppImage at the release the image pinned before, unchanged, so nothing is
+# downloaded from anywhere new. Never patched. In /usr, like RPCS3, so it
+# moves with the image and a console that has never reached the internet has
+# these games from its first boot; its settings and saves go where the
+# console tells it (standalone_lindbergh.cpp), because /usr is read-only.
 #
 # ITS OWN MESA DOES NOT KNOW THE RADEON 890M (25.0.7 with LLVM 15: "LLVM
 # doesn't support gfx1150", seen in the trial), and the image's 32-bit Mesa
@@ -41,14 +58,20 @@
 set -euo pipefail
 source /ctx/lib.sh
 
-readonly LINUXLOADER_VERSION=3.0.15
-# The repository and commit of the release, which cores/arcade-sets.sh reads
-# to make the catalogue from the same source.
+# ADERUMIER'S RELEASE: its tag, and the tag's commit, which cores/arcade-sets.sh
+# reads to make the catalogue from the same source. The tag's commit is on no
+# branch (he rebases his branch), so only the tag keeps it fetchable.
+readonly LINUXLOADER_VERSION=linux-v3.7.0
 # shellcheck disable=SC2034
-readonly LINUXLOADER_REPO=https://github.com/lindbergh-loader/linuxloader.git
-readonly LINUXLOADER_COMMIT=96334eb3c5bc028d8941ea4e180166f53d06cda7
-readonly LINUXLOADER_URL="https://github.com/lindbergh-loader/linuxloader/releases/download/v${LINUXLOADER_VERSION}/linuxloader.AppImage"
-readonly LINUXLOADER_SHA256=0234e1fa830a0dec9dfb3b758247ecc28b14d56a0a7c772e81a044db9fbfb200
+readonly LINUXLOADER_REPO=https://github.com/aderumier/linuxloader.git
+readonly LINUXLOADER_COMMIT=4548e84ee746315024571b85cebc07463fa91377
+readonly LINUXLOADER_URL="https://github.com/aderumier/linuxloader/releases/download/${LINUXLOADER_VERSION}/linuxloader-linux.tar.gz"
+readonly LINUXLOADER_SHA256=399cf20e4c5246b1e47609266d3668f0c979cfcd2056169e999fdf4e5849a847
+# THE OFFICIAL APPIMAGE, for its helper libraries alone: its own loader and
+# library are replaced by the release above.
+readonly HELPERS_VERSION=3.0.15
+readonly HELPERS_URL="https://github.com/lindbergh-loader/linuxloader/releases/download/v${HELPERS_VERSION}/linuxloader.AppImage"
+readonly HELPERS_SHA256=0234e1fa830a0dec9dfb3b758247ecc28b14d56a0a7c772e81a044db9fbfb200
 # THE 32-BIT HALF OF pipewire-alsa, Fedora's own build of the image's PipeWire,
 # version for version: Fedora's repositories keep only their newest, and one
 # that differs from the image's 64-bit PipeWire would take it along. So it is
@@ -57,11 +80,38 @@ readonly LINUXLOADER_SHA256=0234e1fa830a0dec9dfb3b758247ecc28b14d56a0a7c772e81a0
 # (Fedora's build of the new version, kojipkgs.fedoraproject.org).
 readonly PIPEWIRE_ALSA_URL=https://kojipkgs.fedoraproject.org/packages/pipewire/1.6.11/1.fc45/i686/pipewire-alsa-1.6.11-1.fc45.i686.rpm
 readonly PIPEWIRE_ALSA_SHA256=275ebe035c35bc7b6ea720ea7bcbf26315e772270335882307cad82124904f3a
+# OPENSSL 1.0, 32-BIT, for the Raw Thrills games built against it (The Walking
+# Dead, SkyCurser; #840): Ubuntu 14.04's build, as aderumier runs them, since
+# Fedora has none this old. Only these games load it: it sits in the loader's
+# own folder, which only the loader's games have on their library path.
+readonly OPENSSL10_URL=http://archive.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.0.0_1.0.1f-1ubuntu2.27_i386.deb
+readonly OPENSSL10_SHA256=6d8cc8849ff20e25786bfcda7e0ae9a0226fb51cd083b53d2399dcca77bce38e
+# LIBIW 30, 64-BIT, the wireless tools' library the 64-bit Raw Thrills games
+# of 2018 on ask for (Halo: Fireteam Raven's program names it; #840):
+# Ubuntu 22.04's build, since Fedora has none. In the loader's own 64-bit
+# folder, which only the loader's games have on their library path.
+readonly LIBIW30_URL=http://archive.ubuntu.com/ubuntu/pool/main/w/wireless-tools/libiw30_30~pre9-13.1ubuntu4_amd64.deb
+readonly LIBIW30_SHA256=972ff6678ef50b7b3ca1ce7f2ec503daed89dd6f8fe9e004163afc7e6a020377
+# GLU, 32- and 64-bit, Fedora's build from its build system: the base keeps
+# every package named mesa* out of Fedora's repositories (its own Mesa wins),
+# and GLU, which libcaca needs and the 64-bit games load, is named so too.
+readonly GLU32_URL=https://kojipkgs.fedoraproject.org/packages/mesa-libGLU/9.0.3/9.fc45/i686/mesa-libGLU-9.0.3-9.fc45.i686.rpm
+readonly GLU32_SHA256=911d2c362ebb9f9be33c089c030e2cba5a889815c4b3627cd9efe2076e8e57ae
+readonly GLU64_URL=https://kojipkgs.fedoraproject.org/packages/mesa-libGLU/9.0.3/9.fc45/x86_64/mesa-libGLU-9.0.3-9.fc45.x86_64.rpm
+readonly GLU64_SHA256=02d666b7d9d877a4297597033d37a67a5d9354e24324492d0f2cfa09f7750733
 readonly DEST=/usr/lib/cabinetos/linuxloader
 readonly CORES=/usr/lib/cabinetos/cores
 readonly CATALOGUE=/ctx/payload/linuxloader/linuxloader.catalogue
+readonly NORMALPRIORITY=/ctx/payload/normalpriority
 
-# THE PACKAGES WHOSE LIBRARIES IT USES FROM THE IMAGE, each the owner of one
+# THE PACKAGES WHOSE LIBRARIES IT USES FROM THE IMAGE. The last two lines
+# are what aderumier's boards and their games load from the system (#840,
+# read from his source and the games themselves): 32-bit SDL2, which the
+# loader's Raw Thrills code opens, Xcursor and freeglut, which the loader links,
+# and for the games GLU, libcaca, libcsv, Theora, OpenAL, Xmu (Gaelco's racers
+# link it without calling it), SDL 1.2 (Jurassic Park's program names it,
+# answered by SDL's own stand-in over SDL2), and
+# 64-bit GLU and LAPACK for the 64-bit ones (GLU from the pins above). The rest: each the owner of one
 # the AppImage carries a copy of (read on the image of 2026-11-18), and the
 # image's 32-bit Mesa that draws, with the OpenGL half of the image's GL
 # dispatch, which the AppImage's GLU asks for (libOpenGL.so.0) and the image
@@ -69,7 +119,14 @@ readonly CATALOGUE=/ctx/payload/linuxloader/linuxloader.catalogue
 # OS layer, where every package installed is stamped with the base's time, so
 # this layer does not carry the package database again at every build (#511).
 if [[ "${1:-}" == packages ]]; then
+glu="$(mktemp -d)"
+fetch_pinned "${GLU32_URL}" "${GLU32_SHA256}" "${glu}/mesa-libGLU.i686.rpm" "GLU, 32-bit"
+fetch_pinned "${GLU64_URL}" "${GLU64_SHA256}" "${glu}/mesa-libGLU.x86_64.rpm" "GLU, 64-bit"
+[[ "$(sha256sum "${glu}/mesa-libGLU.i686.rpm" | cut -d' ' -f1)" == "${GLU32_SHA256}" &&
+   "$(sha256sum "${glu}/mesa-libGLU.x86_64.rpm" | cut -d' ' -f1)" == "${GLU64_SHA256}" ]] ||
+    { log "ERROR: GLU's checksums are not the pins'"; exit 1; }
 dnf5 -y install --setopt=install_weak_deps=False \
+    "${glu}/mesa-libGLU.i686.rpm" "${glu}/mesa-libGLU.x86_64.rpm" \
     alsa-lib.i686 dbus-libs.i686 elfutils-libelf.i686 expat.i686 freetype.i686 \
     glibc.i686 libICE.i686 libX11.i686 libX11-xcb.i686 libXau.i686 libXext.i686 \
     libXi.i686 libXrandr.i686 libXrender.i686 libXxf86vm.i686 libasyncns.i686 \
@@ -79,7 +136,11 @@ dnf5 -y install --setopt=install_weak_deps=False \
     libxml2.i686 libxshmfence.i686 libzstd.i686 mesa-dri-drivers.i686 \
     mesa-libGL.i686 mesa-vulkan-drivers.i686 ncurses-libs.i686 opus.i686 \
     pulseaudio-libs.i686 SDL3.i686 systemd-libs.i686 vulkan-loader.i686 \
-    xz-libs.i686 zlib-ng-compat.i686 pipewire-libs.i686
+    xz-libs.i686 zlib-ng-compat.i686 pipewire-libs.i686 \
+    sdl2-compat.i686 libXcursor.i686 freeglut.i686 \
+    libcaca.i686 libcsv.i686 libtheora.i686 openal-soft.i686 sdl12-compat.i686 \
+    libXmu.i686 \
+    lapack.x86_64
 have="$(rpm -q --qf '%{VERSION}-%{RELEASE}' pipewire-libs.i686)"
 if [[ "$(basename "${PIPEWIRE_ALSA_URL}")" != "pipewire-alsa-${have}.i686.rpm" ]]; then
     log "ERROR: the image's 32-bit PipeWire is ${have}; move PIPEWIRE_ALSA_URL and PIPEWIRE_ALSA_SHA256 to Fedora's pipewire-alsa-${have}.i686.rpm"
@@ -95,14 +156,20 @@ dnf5 -y install --setopt=install_weak_deps=False "${rpmfile}"
 exit 0
 fi
 
-log "Linux Loader ${LINUXLOADER_VERSION}"
+log "Linux Loader ${LINUXLOADER_VERSION} (aderumier's), helper libraries from ${HELPERS_VERSION}"
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
-fetch_pinned "${LINUXLOADER_URL}" "${LINUXLOADER_SHA256}" "${work}/linuxloader.AppImage" "Linux Loader"
+fetch_pinned "${HELPERS_URL}" "${HELPERS_SHA256}" "${work}/linuxloader.AppImage" "Linux Loader ${HELPERS_VERSION}'s AppImage"
 got="$(sha256sum "${work}/linuxloader.AppImage" | cut -d' ' -f1)"
+if [[ "${got}" != "${HELPERS_SHA256}" ]]; then
+    log "ERROR: Linux Loader ${HELPERS_VERSION}'s checksum is ${got}, expected ${HELPERS_SHA256}"
+    exit 1
+fi
+fetch_pinned "${LINUXLOADER_URL}" "${LINUXLOADER_SHA256}" "${work}/linuxloader-linux.tar.gz" "Linux Loader ${LINUXLOADER_VERSION}"
+got="$(sha256sum "${work}/linuxloader-linux.tar.gz" | cut -d' ' -f1)"
 if [[ "${got}" != "${LINUXLOADER_SHA256}" ]]; then
-    log "ERROR: Linux Loader's checksum is ${got}, expected ${LINUXLOADER_SHA256}"
+    log "ERROR: Linux Loader ${LINUXLOADER_VERSION}'s checksum is ${got}, expected ${LINUXLOADER_SHA256}"
     exit 1
 fi
 
@@ -120,7 +187,33 @@ done
 rm -rf "${DEST}"
 mkdir -p "${DEST}"
 cp -a "${root}/usr" "${DEST}/"
-printf '%s %s\n' "${LINUXLOADER_VERSION}" "${LINUXLOADER_COMMIT}" > "${DEST}/VERSION"
+printf '%s %s, helper libraries from %s\n' "${LINUXLOADER_VERSION}" "${LINUXLOADER_COMMIT}" \
+    "${HELPERS_VERSION}" > "${DEST}/VERSION"
+
+# HIS RELEASE OVER IT: the loader, its library and his own small libraries in
+# place of the AppImage's, and the 64-bit games' launcher and library beside
+# the loader, where it looks for them (linuxExe.c, handOff64; linuxloader64.c,
+# its own folder). Every file it holds is placed here by name, so a release
+# that brings one more stops the build until it is placed.
+fork="${work}/fork"
+mkdir -p "${fork}"
+tar -xzf "${work}/linuxloader-linux.tar.gz" -C "${fork}"
+for f in linuxloader linuxloader64; do
+    [[ -s "${fork}/${f}" ]] || { log "ERROR: no ${f} in ${LINUXLOADER_VERSION}"; exit 1; }
+done
+while IFS= read -r -d '' f; do
+    name="${f#"${fork}"/}"
+    case "${name}" in
+        linuxloader | linuxloader64 | linuxloader64.so | g7_rt.so | halo_rt.so) to=bin ;;
+        linuxloader.so | libsegaapi.so | libkswapapi.so | libposixtime.so* | libGLEW.so* | \
+            libarcaderegistry.so*) to=lib32 ;;
+        # Its FreeBSD build, which no console runs.
+        linuxloader_freebsd) continue ;;
+        *) log "ERROR: ${LINUXLOADER_VERSION} holds ${name}, which is placed nowhere here"; exit 1 ;;
+    esac
+    rm -f "${DEST}/usr/${to}/${name}"
+    cp -a "${f}" "${DEST}/usr/${to}/${name}"
+done < <(find "${fork}" -mindepth 1 \( -type f -o -type l \) -print0)
 
 # WHAT THE IMAGE HAS ITSELF GOES: every library of the same name in the
 # image's 32-bit folder, in both of the AppImage's library folders (lib32ID
@@ -150,8 +243,8 @@ for name in libSDL3_image.so.0 libSDL3_ttf.so.0 libGLU.so.1 libglut.so.3 libXmu.
             libncurses.so.5 libtinfo.so.5 libstdc++.so.5 libpcsclite.so.1 libsndio.so.7 \
             libCg.so libCg2.so libCgGL.so libopenal.so.0 libcrypto.so.0.9.7 libssl.so.0.9.7 \
             libGLcore.so.1 libnvidia-tls.so.1 libsegaapi.so libkswapapi.so libposixtime.so; do
-    [[ -e "${DEST}/usr/lib32/${name}" ]] ||
-        { log "ERROR: ${name}, which the image does not have, is not in the AppImage"; exit 1; }
+    [[ -e "${DEST}/usr/lib32/${name}" || -e "/usr/lib/${name}" ]] ||
+        { log "ERROR: ${name} is in neither release nor the image"; exit 1; }
 done
 
 # WHAT THE CONSOLE TELLS IT, checked against the program and its library, so
@@ -161,9 +254,17 @@ done
 # shell as its child (linuxExe.c), every settings key standalone_lindbergh.cpp
 # writes (config.c, applyIniConfig), the controls file's names (sdlInput.c),
 # the clean quit that writes the board's memory (sdlCalls.c, sdlQuit), and
-# the folders it writes in the game's own (filesystemShared.c).
+# the folders it writes in the game's own (filesystemShared.c). For the games
+# of the TeknoParrot platform: the hand-over to the 64-bit launcher and how it
+# knows a Unity game (linuxExe.c, game64.c), the launcher's library, player
+# folder and the game's own state folder (linuxloader64.c), and the controls
+# file's names the console writes for guns and pads, each source a device's
+# event node, type and code, the form all three readers take (evdevInput.c,
+# inputTechName; g7Halo.c, evSource; unityInput.c).
 program="${DEST}/usr/bin/linuxloader"
 library="${DEST}/usr/lib32/linuxloader.so"
+program64="${DEST}/usr/bin/linuxloader64"
+library64="${DEST}/usr/bin/linuxloader64.so"
 need() {
     local where="$1" what="$2"
     grep -q -a -F -e "${what}" "${where}" ||
@@ -196,6 +297,20 @@ for s in ControllerGUIDs "P%d_GUID" ExitGame Coin Service Test Start "GC%d_BUTTO
          compiledmesa /var/tmp/warning; do
     need "${library}" "${s}"
 done
+for s in linuxloader64 _Data globalgamemanagers; do
+    need "${program}" "${s}"
+done
+for s in EVDEV EXIT_GAME ANALOGUE_1 PLAYER_1_BUTTON_1 PLAYER_1_BUTTON_START PLAYER_1_COIN \
+         TEST_BUTTON rawthrills "%s:KEY:%i" "%s:ABS:%i" "%s:ABS:%i:MIN"; do
+    need "${library}" "${s}"
+done
+for s in LINUXLOADER_UNITY LINUXLOADER_CONFIG linuxloader64.so LocalData -screen-width; do
+    need "${program64}" "${s}"
+done
+for s in EVDEV INPUT_MODE "ANALOGUE_%d" PLAYER_1_BUTTON_1 PLAYER_1_BUTTON_START PLAYER_1_COIN \
+         "/dev/input/eventN:KEY|ABS|REL:code" "[EVDEV] %s: not a key"; do
+    need "${library64}" "${s}"
+done
 
 # THE CATALOGUE, made in CI from the loader's source at the same commit
 # (cores/arcade-sets.sh linuxloader), which says which games it plays.
@@ -204,6 +319,26 @@ grep -q "^# linuxloader @ ${LINUXLOADER_COMMIT}," "${CATALOGUE}" ||
     { log "ERROR: the catalogue was not made at ${LINUXLOADER_COMMIT}"; exit 1; }
 mkdir -p "${CORES}"
 install -m 0644 "${CATALOGUE}" "${CORES}/"
+
+# THE NORMAL-PRIORITY LIBRARY, the console's own (normalpriority/, built
+# beside the frontend), 32- and 64-bit, each in the folder named as ld.so
+# names "$LIB" for it: the console preloads it into Linux Loader by that name
+# (standalone_lindbergh.cpp), so every program loads its own half. It keeps
+# itself in the preload list Linux Loader sets for each game by catching
+# Linux Loader's own setenv, so both of Linux Loader's programs must call the
+# C library's (normalpriority/normalpriority.c; docs/reference/other-projects.md).
+for d in lib lib64; do
+    [[ -f "${NORMALPRIORITY}/${d}/libcabinetos-normal-priority.so" ]] ||
+        { log "ERROR: no ${d} normal-priority library in the payload"; exit 1; }
+    install -D -m 0755 "${NORMALPRIORITY}/${d}/libcabinetos-normal-priority.so" \
+        "${DEST}/normalpriority/${d}/libcabinetos-normal-priority.so"
+done
+command -v readelf >/dev/null || { log "ERROR: no readelf to read Linux Loader's programs"; exit 1; }
+for f in "${program}" "${program64}"; do
+    syms="$(readelf -W --dyn-syms "${f}")"
+    grep -q ' UND setenv' <<<"${syms}" ||
+        { log "ERROR: $(basename "${f}") no longer sets the games' LD_PRELOAD by the C library's setenv; the normal-priority library would not reach its games"; exit 1; }
+done
 
 # READABLE BY EVERYONE: the console runs as `cabinet` (install-rpcs3.sh).
 chmod -R u+rwX,go+rX,go-w "${DEST}"
@@ -215,6 +350,42 @@ if [[ -n "${shut}" ]]; then
 fi
 [[ "$(stat -c %A "${program}")" == *x ]] || { log "ERROR: linuxloader is not executable by everyone"; exit 1; }
 
+# WHAT THE GAMES LOAD THAT FEDORA HAS NOT, in the folders on their library path
+# (standalone_lindbergh.cpp): OpenSSL 1.0 and libiw 30 (above); libcsv under the plain
+# name the loader's patched copies of the games ask for; and libesd, a sound
+# library of 2009 two games name and never call (aderumier's Ghostbusters
+# page, in his fork's docs), answered by glibc's libdl, empty since glibc 2.34.
+# A Debian package's files, its data.tar unpacked into $2 (no dpkg here).
+deb_data() {
+    mkdir -p "$2"
+    python3 -I - "$1" "$2" <<'PY'
+import sys
+data = open(sys.argv[1], 'rb').read()
+assert data[:8] == b'!<arch>\n'
+i = 8
+while i < len(data):
+    name = data[i:i + 16].decode().strip().rstrip('/')
+    size = int(data[i + 48:i + 58])
+    if name.startswith('data.tar'):
+        open(sys.argv[2] + '/' + name, 'wb').write(data[i + 60:i + 60 + size])
+    i += 60 + size + (size & 1)
+PY
+    tar -xf "$2"/data.tar.* -C "$2"
+}
+fetch_pinned "${OPENSSL10_URL}" "${OPENSSL10_SHA256}" "${work}/libssl.deb" "OpenSSL 1.0, 32-bit"
+[[ "$(sha256sum "${work}/libssl.deb" | cut -d' ' -f1)" == "${OPENSSL10_SHA256}" ]] ||
+    { log "ERROR: OpenSSL 1.0's checksum is not the pin's"; exit 1; }
+deb_data "${work}/libssl.deb" "${work}/ssl"
+install -m 644 "${work}/ssl/lib/i386-linux-gnu/libssl.so.1.0.0" "${work}/ssl/lib/i386-linux-gnu/libcrypto.so.1.0.0" "${DEST}/usr/lib32/"
+fetch_pinned "${LIBIW30_URL}" "${LIBIW30_SHA256}" "${work}/libiw.deb" "libiw 30, 64-bit"
+[[ "$(sha256sum "${work}/libiw.deb" | cut -d' ' -f1)" == "${LIBIW30_SHA256}" ]] ||
+    { log "ERROR: libiw 30's checksum is not the pin's"; exit 1; }
+deb_data "${work}/libiw.deb" "${work}/iw"
+install -D -m 644 "${work}/iw/lib/x86_64-linux-gnu/libiw.so.30" "${DEST}/usr/lib64/libiw.so.30"
+ln -sf /usr/lib/libcsv.so.3 "${DEST}/usr/lib32/libcsv.so"
+[[ -e /usr/lib/libdl.so.2 ]] || { log "ERROR: no 32-bit libdl.so.2 to stand in for libesd"; exit 1; }
+ln -sf /usr/lib/libdl.so.2 "${DEST}/usr/lib32/libesd.so.0"
+
 # EVERY LIBRARY ANY OF ITS PROGRAMS AND LIBRARIES NEEDS RESOLVES, against what
 # is left of the AppImage first and the image after it, as it runs
 # (standalone_lindbergh.cpp). It cannot be started here: there is no display.
@@ -222,7 +393,7 @@ fi
 missing=""
 while IFS= read -r -d '' f; do
     head -c4 "${f}" | grep -q $'\x7fELF' || continue
-    out="$(LD_LIBRARY_PATH="${DEST}/usr/lib32" ldd "${f}" 2>&1 || true)"
+    out="$(LD_LIBRARY_PATH="${DEST}/usr/lib32:${DEST}/usr/lib64" ldd "${f}" 2>&1 || true)"
     grep -q 'not found' <<<"${out}" && missing+="${f}:"$'\n'"$(grep 'not found' <<<"${out}")"$'\n'
 done < <(find "${DEST}" -type f -print0)
 if [[ -n "${missing}" ]]; then
@@ -230,4 +401,17 @@ if [[ -n "${missing}" ]]; then
     printf '%s' "${missing}"
     exit 1
 fi
+# AND EVERY NAME THE LOADER'S OWN FILES CALL is found, since his release and
+# the AppImage's libraries were built apart: a function the release needs
+# that an older helper library lacks would otherwise show only when a game
+# starts. Cg and the sound library leave names to the loader by design, as
+# they did in the AppImage alone, so only the loader's own four are asked.
+for f in "${program}" "${library}" "${program64}" "${library64}"; do
+    out="$(LD_LIBRARY_PATH="${DEST}/usr/lib32" ldd -r "${f}" 2>&1 || true)"
+    if grep -q 'undefined symbol' <<<"${out}"; then
+        log "ERROR: $(basename "${f}") calls names nothing here has:"
+        grep 'undefined symbol' <<<"${out}"
+        exit 1
+    fi
+done
 log "  installed in ${DEST} ($(du -sh "${DEST}" | cut -f1)), $(grep -vc '^[#!]' "${CORES}/linuxloader.catalogue") programs and games"

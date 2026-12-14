@@ -480,15 +480,20 @@ std::vector<std::string> foldersIn(const std::string& dir) {
 
 // The program Linux Loader would start in `folder` by `programs`, its order:
 // in the folder itself first, then in each folder one down by name, then two
-// down (a zip that holds the game's own folder), the first of its names there
-// that is a program.
+// down (a zip that holds the game's own folder), then three (the 64-bit Raw
+// Thrills and ICE games, pm/g7/<game>/game; #840), the first of its names
+// there that is a program.
 std::string programIn(const std::vector<std::string>& programs, const std::string& folder) {
     std::vector<std::string> dirs = {folder};
-    const std::vector<std::string> one = foldersIn(folder);
-    dirs.insert(dirs.end(), one.begin(), one.end());
-    for (const std::string& d : one) {
-        const std::vector<std::string> two = foldersIn(d);
-        dirs.insert(dirs.end(), two.begin(), two.end());
+    std::vector<std::string> level = foldersIn(folder);
+    for (int depth = 1; depth <= 3; ++depth) {
+        dirs.insert(dirs.end(), level.begin(), level.end());
+        std::vector<std::string> next;
+        for (const std::string& d : level) {
+            const std::vector<std::string> below = foldersIn(d);
+            next.insert(next.end(), below.begin(), below.end());
+        }
+        level = std::move(next);
     }
     for (const std::string& dir : dirs)
         for (const std::string& name : programs) {
@@ -710,6 +715,107 @@ std::string lindberghProgram(const std::string& folder) {
     return {};
 }
 
+bool fileFingerprint(const std::string& path, uint32_t* crc) {
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<unsigned char> buf(1 << 16);
+    uLong c = ::crc32(0L, Z_NULL, 0);
+    for (size_t n; (n = std::fread(buf.data(), 1, buf.size(), f)) > 0;)
+        c = ::crc32(c, buf.data(), static_cast<uInt>(n));
+    const bool ok = !std::ferror(f);
+    std::fclose(f);
+    if (ok) *crc = static_cast<uint32_t>(c);
+    return ok;
+}
+
+bool linuxLoaderVersion(const std::string& program, uint32_t* crc, bool* byFile) {
+    load();
+    const Catalogue& c = gCat[indexOf(kFolders)];
+    const auto knows = [&c](uint32_t v) { return c.sets.count(fingerprintKey(v)) > 0; };
+    *byFile = false;
+    *crc = 0;
+    if (lindberghFingerprint(program, crc) && knows(*crc)) return true;
+    if (uint32_t dynamic = 0; g7Fingerprint(program, &dynamic) && knows(dynamic)) {
+        *crc = dynamic;
+        return true;
+    }
+    uint32_t whole = 0;
+    if (!fileFingerprint(program, &whole) || !knows(whole)) return false;
+    *crc = whole;
+    *byFile = true;
+    return true;
+}
+
+bool playerBeside(const std::string& gameDir) {
+    struct stat st;
+    const auto file = [&st](const std::string& p) {
+        return ::stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+    };
+    if (file(gameDir + "/UnityPlayer.so") || file(gameDir + "/unity/LinuxPlayer")) return true;
+    for (const std::string& v : foldersIn(gameDir + "/unity"))
+        if (file(v + "/LinuxPlayer")) return true;
+    return false;
+}
+
+std::string linuxLoaderGame(const std::string& folder) {
+    std::vector<std::string> dirs = {folder};
+    const std::vector<std::string> one = foldersIn(folder);
+    dirs.insert(dirs.end(), one.begin(), one.end());
+    for (const std::string& dir : dirs)
+        for (const std::string& data : foldersIn(dir)) {
+            static const std::string kData = "_Data";
+            struct stat st;
+            if (data.size() > kData.size() &&
+                data.compare(data.size() - kData.size(), kData.size(), kData) == 0 &&
+                ::stat((data + "/globalgamemanagers").c_str(), &st) == 0 && S_ISREG(st.st_mode))
+                return playerBeside(dir) ? data : std::string();
+        }
+    return lindberghProgram(folder);
+}
+
+static const std::string kLinuxLoaderMark = "linuxloader/";
+
+bool isLinuxLoaderName(const std::string& name) {
+    return name.size() > kLinuxLoaderMark.size() &&
+           name.compare(0, kLinuxLoaderMark.size(), kLinuxLoaderMark) == 0;
+}
+
+std::string teknoParrotNamed(const std::vector<std::string>& paths) {
+    if (const std::string id = windowsIdNamed(paths); !id.empty()) return id;
+    // A UNITY GAME: `<dir><name>_Data/globalgamemanagers`, and a player in
+    // the same `<dir>`, as playerBeside looks on the disk.
+    static const std::string kData = "_Data/globalgamemanagers";
+    for (const std::string& p : paths) {
+        if (p.size() <= kData.size() ||
+            p.compare(p.size() - kData.size(), kData.size(), kData) != 0)
+            continue;
+        const size_t slash = p.find_last_of('/', p.size() - kData.size());
+        const std::string dir = slash == std::string::npos ? "" : p.substr(0, slash + 1);
+        const std::string data =
+            p.substr(dir.size(), p.size() - dir.size() - std::string("/globalgamemanagers").size());
+        for (const std::string& q : paths) {
+            if (q.compare(0, dir.size(), dir) != 0) continue;
+            const std::string rest = q.substr(dir.size());
+            const bool player =
+                rest == "UnityPlayer.so" || rest == "unity/LinuxPlayer" ||
+                (rest.compare(0, 6, "unity/") == 0 && rest.size() > 18 &&
+                 rest.compare(rest.size() - 12, 12, "/LinuxPlayer") == 0 &&
+                 rest.find('/', 6) == rest.size() - 12);
+            if (player) return kLinuxLoaderMark + data;
+        }
+        return {};
+    }
+    std::vector<std::string> names;
+    for (const std::string& p : paths) names.push_back(p.substr(p.find_last_of('/') + 1));
+    const std::string program = lindberghProgramNamed(names);
+    return program.empty() ? program : kLinuxLoaderMark + program;
+}
+
+Answer byTeknoParrot(const std::string& name) {
+    return isLinuxLoaderName(name) ? byProgram(name.substr(kLinuxLoaderMark.size()))
+                                   : byWindowsId(name);
+}
+
 std::string lindberghProgramNamed(const std::vector<std::string>& fileNames) {
     load();
     for (size_t i = 0; i < kCores; ++i) {
@@ -761,10 +867,11 @@ std::vector<WindowsFile> windowsFiles() {
 
 bool lindberghFingerprint(const std::string& path, uint32_t* crc) {
     // As the loader reads it once the program is loaded (mainL.c, callback):
-    // its third program header, when that is a loaded segment readable and
-    // executable and nothing else (the code), 0x4000 bytes from 10 in. The
-    // file holds those bytes at the segment's offset, as the program's
-    // memory does; past the file's part of it, memory is zero.
+    // its third program header, when that is a loaded segment that is
+    // executable (the code: readable and executable alone in Sega's
+    // programs, writable too in Raw Thrills' dumps), 0x4000 bytes from 10
+    // in. The file holds those bytes at the segment's offset, as the
+    // program's memory does; past the file's part of it, memory is zero.
     FILE* f = std::fopen(path.c_str(), "rb");
     if (!f) return false;
     std::vector<unsigned char> h;
@@ -775,7 +882,7 @@ bool lindberghFingerprint(const std::string& path, uint32_t* crc) {
         const uint32_t phoff = le32(&h[0x1c]);
         const uint16_t phentsize = le16(&h[0x2a]), phnum = le16(&h[0x2c]);
         ok = phnum >= 3 && phentsize >= 32 && readAt(f, phoff + 2 * phentsize, 32, &ph) &&
-             le32(&ph[0]) == 1 && le32(&ph[24]) == 5;
+             le32(&ph[0]) == 1 && (le32(&ph[24]) & 1) != 0;
     }
     std::vector<unsigned char> code(0x4000, 0);
     if (ok) {
@@ -788,6 +895,98 @@ bool lindberghFingerprint(const std::string& path, uint32_t* crc) {
     std::fclose(f);
     if (!ok) return false;
     *crc = static_cast<uint32_t>(::crc32(0L, code.data(), static_cast<uInt>(code.size())));
+    return true;
+}
+
+bool g7Fingerprint(const std::string& path, uint32_t* dynamic) {
+    // As the fork knows one once it is loaded (g7_rt.c, executableDynamic;
+    // g7Games.c, g7Find): where its dynamic section is, the link map's l_ld,
+    // which for a program loaded where it was linked to load (ET_EXEC) is
+    // its PT_DYNAMIC header's address.
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<unsigned char> h;
+    bool ok = readAt(f, 0, 64, &h) && std::memcmp(h.data(), "\x7f" "ELF", 4) == 0 && h[4] == 2 &&
+              h[5] == 1 && le16(&h[0x10]) == 2;
+    uint64_t at = 0;
+    if (ok) {
+        const uint64_t phoff = le64(&h[0x20]);
+        const uint16_t phentsize = le16(&h[0x36]), phnum = le16(&h[0x38]);
+        std::vector<unsigned char> ph;
+        ok = phentsize >= 56;
+        for (uint16_t i = 0; ok && at == 0 && i < phnum; ++i) {
+            ok = readAt(f, static_cast<int64_t>(phoff + uint64_t{i} * phentsize), 56, &ph);
+            if (ok && le32(&ph[0]) == 2) at = le64(&ph[16]);
+        }
+    }
+    std::fclose(f);
+    if (!ok || at == 0 || at > 0xffffffffu) return false;
+    *dynamic = static_cast<uint32_t>(at);
+    return true;
+}
+
+bool programNeeds(const std::string& path, std::vector<std::string>* names) {
+    names->clear();
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    std::vector<unsigned char> h;
+    bool ok = readAt(f, 0, 64, &h) && std::memcmp(h.data(), "\x7f" "ELF", 4) == 0 &&
+              (h[4] == 1 || h[4] == 2) && h[5] == 1;
+    const bool wide = ok && h[4] == 2;
+    // Its program headers: where each loaded segment sits in the file, by
+    // address, and the dynamic section.
+    struct Load { uint64_t addr, off, size; };
+    std::vector<Load> loads;
+    uint64_t dynOff = 0, dynSize = 0;
+    if (ok) {
+        const uint64_t phoff = wide ? le64(&h[0x20]) : le32(&h[0x1c]);
+        const uint16_t phentsize = le16(&h[wide ? 0x36 : 0x2a]), phnum = le16(&h[wide ? 0x38 : 0x2c]);
+        const size_t need = wide ? 56 : 32;
+        ok = phentsize >= need;
+        std::vector<unsigned char> ph;
+        for (uint16_t i = 0; ok && i < phnum; ++i) {
+            ok = readAt(f, static_cast<int64_t>(phoff + uint64_t{i} * phentsize), need, &ph);
+            if (!ok) break;
+            const uint32_t type = le32(&ph[0]);
+            const uint64_t off = wide ? le64(&ph[8]) : le32(&ph[4]);
+            const uint64_t addr = wide ? le64(&ph[16]) : le32(&ph[8]);
+            const uint64_t size = wide ? le64(&ph[32]) : le32(&ph[16]);
+            if (type == 1) loads.push_back({addr, off, size});
+            if (type == 2) { dynOff = off; dynSize = size; }
+        }
+    }
+    // Its entries: the names' offsets into the string table, and where that is.
+    std::vector<uint64_t> needed;
+    uint64_t strAddr = 0, strSize = 0;
+    const size_t entry = wide ? 16 : 8;
+    std::vector<unsigned char> dyn;
+    ok = ok && dynSize >= entry && dynSize <= (1u << 20) &&
+         readAt(f, static_cast<int64_t>(dynOff), static_cast<size_t>(dynSize), &dyn);
+    for (size_t at = 0; ok && at + entry <= dyn.size(); at += entry) {
+        const uint64_t tag = wide ? le64(&dyn[at]) : le32(&dyn[at]);
+        const uint64_t val = wide ? le64(&dyn[at + 8]) : le32(&dyn[at + 4]);
+        if (tag == 0) break;           // DT_NULL
+        if (tag == 1) needed.push_back(val);  // DT_NEEDED
+        if (tag == 5) strAddr = val;   // DT_STRTAB
+        if (tag == 10) strSize = val;  // DT_STRSZ
+    }
+    uint64_t strOff = 0;
+    bool found = false;
+    for (const Load& l : loads)
+        if (strAddr >= l.addr && strAddr < l.addr + l.size) {
+            strOff = l.off + (strAddr - l.addr);
+            found = true;
+        }
+    std::vector<unsigned char> str;
+    ok = ok && found && strSize > 0 && strSize <= (1u << 24) &&
+         readAt(f, static_cast<int64_t>(strOff), static_cast<size_t>(strSize), &str);
+    std::fclose(f);
+    if (!ok) return false;
+    for (const uint64_t at : needed) {
+        if (at >= str.size()) return false;
+        const auto* s = reinterpret_cast<const char*>(str.data() + at);
+        names->push_back(std::string(s, strnlen(s, str.size() - at)));
+    }
     return true;
 }
 
@@ -1002,9 +1201,12 @@ int test() {
               "mj2 n - =SBHC:mj2\n"
               "questofd n -\n"),
         parse("# linuxloader\n"
-              "!programs a.elf abc gsevo hod4M.elf hummer_Master.elf mj4 vsg\n"
+              "!programs a.elf abc game gsevo hod4M.elf hummer_Master.elf mj4 vsg\n"
               "a.elf w -\n"
               "abc w -\n"
+              "game w ?\n"
+              "nerf_data w g\n"
+              "d2db6017 w g s1360x768\n"
               "gsevo w g\n"
               "hod4m.elf w g\n"
               "hummer_master.elf w -\n"
@@ -1013,6 +1215,7 @@ int test() {
               "7129c32b w - s640x480\n"
               "e213414d w g s1280x768\n"
               "057813a7 w x\n"
+              "01570b08 w -\n"
               "00000abc n -\n"),
         parse("# windowsarcadeloader\n!runner GE-Proton11-14-x86_64\n"
               "contra-evolution w - ~full:vcrun2008,d3dx9,dxvk "
@@ -1327,7 +1530,16 @@ int test() {
         const bool upper = touch(top + "/vsg", elf);
         check(upper && programIn(cats[6].programs, top) == top + "/vsg",
               "and a program at the top is found before one below it");
-        for (const char* f : {"/vsg", "/elf/a.elf", "/elf/hummer_Master.elf"})
+        // A Raw Thrills dump (#840): its code is read, written and run.
+        std::vector<unsigned char> rwe = elf, rw = elf;
+        rwe[third + 24] = 7;
+        rw[third + 24] = 6;
+        const bool dumps = touch(top + "/data/rwe", rwe) && touch(top + "/data/rw", rw);
+        check(dumps && lindberghFingerprint(top + "/data/rwe", &got) && got == want,
+              "a Raw Thrills dump's code, read, written and run, has a fingerprint too");
+        check(dumps && !lindberghFingerprint(top + "/data/rw", &got),
+              "and a third header that is never run has none");
+        for (const char* f : {"/vsg", "/elf/a.elf", "/elf/hummer_Master.elf", "/data/rwe", "/data/rw"})
             ::unlink((top + f).c_str());
         // A zip that held the game's own folder: the program two folders down.
         ::mkdir((top + "/Hummer").c_str(), 0755);
@@ -1336,8 +1548,14 @@ int test() {
         check(deep && programIn(cats[6].programs, top) == top + "/Hummer/elf/hummer_Master.elf",
               "and one two folders down, in a zip that held the game's own folder");
         ::unlink((top + "/Hummer/elf/hummer_Master.elf").c_str());
+        // A 64-bit Raw Thrills game (#840): pm/g7/<game>/game, three down.
+        for (const char* d : {"/pm", "/pm/g7", "/pm/g7/halo"}) ::mkdir((top + d).c_str(), 0755);
+        const bool g7 = touch(top + "/pm/g7/halo/hummer_Master.elf", elf);
+        check(g7 && programIn(cats[6].programs, top) == top + "/pm/g7/halo/hummer_Master.elf",
+              "and one three folders down, as the 64-bit Raw Thrills games lay theirs");
+        ::unlink((top + "/pm/g7/halo/hummer_Master.elf").c_str());
         ::unlink((top + "/data/abc").c_str());
-        for (const char* d : {"/Hummer/elf", "/Hummer", "/elf", "/data", ""})
+        for (const char* d : {"/pm/g7/halo", "/pm/g7", "/pm", "/Hummer/elf", "/Hummer", "/elf", "/data", ""})
             ::rmdir((top + d).c_str());
     }
 
@@ -1416,6 +1634,162 @@ int test() {
     check(windowsIdNamed({"game.exe", "windowsloader", ".windowsloader", "x.WindowsLoader"})
               .empty(),
           "and none when no file is one, an ending in another case not one");
+    {
+        // TEKNOPARROT'S LINUX GAMES (#840): Linux Loader's, by their files. The
+        // test's catalogues stand in for the console's.
+        std::call_once(gLoaded, [&] { std::copy(cats, cats + kCores, gCat); });
+        check(gCat[indexOf(kFolders)].sets.count("nerf_data") == 1,
+              "(the test's catalogues are the console's for what follows)");
+        check(teknoParrotNamed({"Contra/AMContra.exe", "Contra/contra-evolution.windowsloader",
+                                "Contra/game"}) == "contra-evolution",
+              "a TeknoParrot game with a .windowsloader file is the Windows loader's, whatever "
+              "else it holds");
+        check(teknoParrotNamed({"Aliens/game", "Aliens/game.original", "Aliens/patch"}) ==
+                  "linuxloader/game",
+              "one without, holding a program Linux Loader names, is Linux Loader's, by it");
+        check(teknoParrotNamed({"Daytona/Daytona.exe", "Daytona/readme.txt"}).empty(),
+              "and one with neither is nobody's");
+        const Answer shared = byTeknoParrot("linuxloader/game");
+        check(shared.verdict == Verdict::Plays && core(shared) == "linuxloader",
+              "a program games of more than one kind share plays on the grid: Play decides "
+              "by the game's own fingerprint");
+        check(core(byTeknoParrot("contra-evolution")) == core(windows("contra-evolution")) &&
+                  byTeknoParrot("contra-evolution").verdict == Verdict::Plays,
+              "and a Windows game's name still goes to the Windows loader");
+        const std::vector<std::string> nerf = {"Nerf/Nerf.x86_64", "Nerf/UnityPlayer.dll",
+                                               "Nerf/Nerf_Data/globalgamemanagers"};
+        check(teknoParrotNamed(nerf).empty(),
+              "a Unity game with no Linux player beside it is nobody's yet, as TeknoParrot "
+              "ships NERF");
+        auto plus = [&](const char* f) {
+            std::vector<std::string> v = nerf;
+            v.push_back(f);
+            return v;
+        };
+        check(teknoParrotNamed(plus("Nerf/unity/2018.2.21f1/LinuxPlayer")) ==
+                      "linuxloader/Nerf_Data" &&
+                  teknoParrotNamed(plus("Nerf/unity/LinuxPlayer")) == "linuxloader/Nerf_Data" &&
+                  teknoParrotNamed(plus("Nerf/UnityPlayer.so")) == "linuxloader/Nerf_Data",
+              "with a player in unity/<version>/, in unity/ or its own, it is Linux Loader's, "
+              "by its data folder");
+        check(teknoParrotNamed(plus("Other/unity/2018.2.21f1/LinuxPlayer")).empty() &&
+                  teknoParrotNamed(plus("Nerf/unity/a/b/LinuxPlayer")).empty(),
+              "a player in another folder, or deeper, is not its");
+        check(teknoParrotNamed({"Nerf_Data/globalgamemanagers", "unity/LinuxPlayer"}) ==
+                  "linuxloader/Nerf_Data",
+              "and a game at the archive's top is found as well");
+        const Answer gun = byTeknoParrot("linuxloader/Nerf_Data");
+        check(gun.verdict == Verdict::NeedsGun && gun.gun,
+              "NERF's data folder is a light-gun game's");
+        check(!isLinuxLoaderName("linuxloader/") && !isLinuxLoaderName("contra-evolution") &&
+                  isLinuxLoaderName("linuxloader/game"),
+              "a name is Linux Loader's by its mark and something after it");
+
+        // On the disk, at Play.
+        char tmpl[] = "/tmp/cabinetos-teknoparrot-XXXXXX";
+        const bool made = ::mkdtemp(tmpl) != nullptr;
+        const std::string top = tmpl;
+        auto put = [&](const std::string& p, const char* text) {
+            FILE* f = std::fopen((top + p).c_str(), "wb");
+            if (!f) return false;
+            const bool w = std::fputs(text, f) >= 0;
+            std::fclose(f);
+            return w;
+        };
+        for (const char* d : {"/Nerf", "/Nerf/Nerf_Data", "/Nerf/unity", "/Nerf/unity/2018.2.21f1"})
+            ::mkdir((top + d).c_str(), 0755);
+        const bool data = made && put("/Nerf/Nerf_Data/globalgamemanagers", "x");
+        check(data && linuxLoaderGame(top).empty() && !playerBeside(top + "/Nerf"),
+              "on the disk, a Unity game one folder down with no player is no game");
+        const bool player = put("/Nerf/unity/2018.2.21f1/LinuxPlayer", "x");
+        check(data && player && playerBeside(top + "/Nerf") &&
+                  linuxLoaderGame(top) == top + "/Nerf/Nerf_Data",
+              "with its player in unity/<version>/, the game is its data folder");
+        ::unlink((top + "/Nerf/unity/2018.2.21f1/LinuxPlayer").c_str());
+        ::unlink((top + "/Nerf/Nerf_Data/globalgamemanagers").c_str());
+        for (const char* d : {"/Nerf/unity/2018.2.21f1", "/Nerf/unity", "/Nerf/Nerf_Data", "/Nerf"})
+            ::rmdir((top + d).c_str());
+        const bool program = put("/game", "\x7f" "ELF raw thrills game\n");
+        check(program && linuxLoaderGame(top) == top + "/game",
+              "a Raw Thrills game is its program, as a Lindbergh game is");
+        uint32_t crc = 0;
+        bool byFile = false;
+        check(program && linuxLoaderVersion(top + "/game", &crc, &byFile) && byFile &&
+                  crc == 0xd2db6017,
+              "a program whose code has no fingerprint the loader knows is known by its "
+              "whole file's");
+        int w = 0, h = 0;
+        check(lindberghSize(crc, &w, &h) && w == 1360 && h == 768,
+              "and that version's picture size is the loader's");
+        const bool other = put("/game", "\x7f" "ELF another game\n");
+        check(other && !linuxLoaderVersion(top + "/game", &crc, &byFile),
+              "a program the loader knows by neither is no version it plays");
+        // A 64-bit g7 program (#840): its second header is its dynamic
+        // section, at 0x1570b08.
+        std::vector<unsigned char> g7(0x200, 0);
+        std::memcpy(g7.data(), "\x7f" "ELF", 4);
+        g7[4] = 2;
+        g7[5] = 1;
+        g7[0x10] = 2;                      // ET_EXEC
+        g7[0x20] = 64;                     // e_phoff
+        g7[0x36] = 56;                     // e_phentsize
+        g7[0x38] = 2;                      // e_phnum
+        g7[64] = 1;                        // PT_LOAD
+        g7[64 + 56] = 2;                   // PT_DYNAMIC
+        g7[64 + 56 + 16] = 0x08;           // p_vaddr 0x1570b08
+        g7[64 + 56 + 17] = 0x0b;
+        g7[64 + 56 + 18] = 0x57;
+        g7[64 + 56 + 19] = 0x01;
+        auto putBytes = [&](const std::vector<unsigned char>& b) {
+            FILE* f = std::fopen((top + "/game").c_str(), "wb");
+            if (!f) return false;
+            const bool w = std::fwrite(b.data(), 1, b.size(), f) == b.size();
+            std::fclose(f);
+            return w;
+        };
+        uint32_t dynamic = 0;
+        check(putBytes(g7) && g7Fingerprint(top + "/game", &dynamic) && dynamic == 0x1570b08 &&
+                  linuxLoaderVersion(top + "/game", &crc, &byFile) && !byFile &&
+                  crc == 0x1570b08,
+              "a 64-bit g7 program is known by its dynamic section's address, as the fork "
+              "knows it, whatever the rest of its file");
+        g7[0x10] = 3;                      // ET_DYN: loaded anywhere
+        check(putBytes(g7) && !g7Fingerprint(top + "/game", &dynamic) &&
+                  !linuxLoaderVersion(top + "/game", &crc, &byFile),
+              "and one that loads anywhere has no such address");
+        // A 32-bit program asking for two libraries: its segment at
+        // 0x8048000 from the file's start, its dynamic section at 128, the
+        // names at 200.
+        std::vector<unsigned char> elf(256, 0);
+        auto le = [&](size_t at, uint32_t v) {
+            for (int b = 0; b < 4; ++b) elf[at + b] = static_cast<unsigned char>(v >> (8 * b));
+        };
+        std::memcpy(elf.data(), "\x7f" "ELF", 4);
+        elf[4] = 1;
+        elf[5] = 1;
+        elf[0x10] = 2;
+        le(0x1c, 64);                      // e_phoff
+        elf[0x2a] = 32;                    // e_phentsize
+        elf[0x2c] = 2;                     // e_phnum
+        le(64, 1);                         // PT_LOAD
+        le(64 + 8, 0x8048000);
+        le(64 + 16, 256);
+        le(96, 2);                         // PT_DYNAMIC
+        le(96 + 4, 128);
+        le(96 + 16, 40);
+        const uint32_t dyn[] = {1, 1, 1, 21, 5, 0x8048000 + 200, 10, 31, 0, 0};
+        for (size_t i = 0; i < 10; ++i) le(128 + 4 * i, dyn[i]);
+        std::memcpy(&elf[200], "\0libPhysXLoader.so.1\0libc.so.6\0", 31);
+        std::vector<std::string> needs;
+        check(putBytes(elf) && programNeeds(top + "/game", &needs) &&
+                  needs == std::vector<std::string>{"libPhysXLoader.so.1", "libc.so.6"},
+              "a program's libraries are read from its dynamic section, in its order");
+        le(96, 4);                         // no PT_DYNAMIC left
+        check(putBytes(elf) && !programNeeds(top + "/game", &needs) && needs.empty(),
+              "and a program with no dynamic section has none to read");
+        ::unlink((top + "/game").c_str());
+        ::rmdir(top.c_str());
+    }
     check(windowsGameId("/g/Contra/Contra-Evolution.windowsloader") == "Contra-Evolution" &&
               windowsGameId("contra-evolution.windowsloader") == "contra-evolution" &&
               windowsGameId("/g/AMContra.exe").empty(),
@@ -1529,6 +1903,29 @@ int test() {
               "and with it what its members unpack to, at that size only");
         load();
         check(asked == 3, "and RomM is not asked again");
+        // Kept with no name before Linux Loader's were looked for too (#840).
+        const bool old = cab::writeBytes(store, "{\"4813\": {\"size\": 10, \"game\": \"\", "
+                                                "\"unpacked\": 0}}");
+        check(old && !lindberghprograms::kept(Kind::Windows, 4813, 10, &onDisk),
+              "a TeknoParrot game kept as none before Linux Loader's games were known is "
+              "asked about again");
+        romm::RomFile aliens;
+        aliens.fileName = "Aliens Armageddon.zip";
+        aliens.members = {{"game", 1, 10}, {"game.original", 2, 10}};
+        answer = {aliens};
+        wangan.id = 4813;
+        load();
+        check(asked == 4 && lindberghprograms::kept(Kind::Windows, 4813, 10, &onDisk) &&
+                  onDisk == "linuxloader/game",
+              "and RomM's list now names it Linux Loader's");
+        answer = {noneInside};
+        wangan.id = 4814;
+        load();
+        check(asked == 5 && lindberghprograms::kept(Kind::Windows, 4814, 10, &onDisk) &&
+                  onDisk.empty(),
+              "one that is neither's is kept as none, and not asked again");
+        load();
+        check(asked == 5, "(not asked again)");
         ::unlink(store.c_str());
         ::rmdir(storage::configDir().c_str());
         ::rmdir(tmpl);

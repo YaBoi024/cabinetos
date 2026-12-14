@@ -13,7 +13,7 @@ How to set out arcade games in RomM for CabinetOS, and what each one gets.
   | `model2`, `model3` | Sega Model 2 and Model 3 |
   | `chihiro` | Sega Chihiro |
   | `lindbergh` | Sega Lindbergh |
-  | `teknoparrot` | Windows Arcade: games from Windows-based arcade boards (see [Windows Arcade](#windows-arcade)) |
+  | `teknoparrot` | Windows Arcade: games from Windows-based arcade boards (see [Windows Arcade](#windows-arcade)), and games from Linux-based boards such as Raw Thrills' (see [Raw Thrills and other Linux arcade games](#raw-thrills-and-other-linux-arcade-games)) |
   | `fbneo` | FinalBurn Neo sets |
   | `gaelco` | Gaelco |
   | `arcade` or `mame` | everything else |
@@ -26,7 +26,7 @@ How to set out arcade games in RomM for CabinetOS, and what each one gets.
 - **Greyed:** a game no emulator here plays, one its emulator marks as not working, or one made for anything but a controller (a touchscreen, a mahjong or hanafuda panel, a gambling, medal or electromechanical machine) shows *Not supported*. Light-gun games show *Needs a light gun*. With a Sinden light gun plugged in, the ones FinalBurn Neo, MAME 2003-Plus, MAME 0.289 and Flycast (Naomi and Atomiswave) play start, and Model 2's (Virtua Cop, Virtua Cop 2, The House of the Dead), Model 3's The Lost World, Chihiro's (The House of the Dead III, Virtua Cop 3, Ghost Squad), Lindbergh's and Windows Arcade's, each gun its player's ([Sinden light guns](light-guns.md)). Shoot off the picture to reload. The pump or the front left button is a game's second button: a grenade, or in Time Crisis the foot pedal, held. A zip whose files do not match its set says so when you press Play.
 - **Hold Start for a second for the game's own settings**, or the rear left button of player 1's Sinden light gun in a light-gun game. In a MAME game this opens MAME's menu, where **Dip Switches** has the difficulty, the lives and the rest. Up and down move, left and right change a setting. If the menu ends with **Return to Game**, **B** chooses and **A** goes back; if it ends with **Close Menu**, **A** chooses and **B** goes back. Hold Start again, or choose that last row, to play on. In a FinalBurn Neo, Naomi or Atomiswave game it opens the board's own test menu, where the board has one. Some games have none, Final Fight among them: holding Start does nothing there. What you change in a MAME's menu is kept on this console, for you; in a board's test menu it is part of the game's save.
 - **Buttons:** the 8BitDo Arcade Stick plays arcade games with the cabinet's layout ([Fight sticks](controllers.md#fight-sticks)), and **Controls** in the pause menu moves a game's buttons for any controller ([Controls](pause-menu.md#controls)).
-- **Model 2, Model 3, Chihiro, Lindbergh and Windows Arcade games** run in emulators of their own, so they have less: their pause menu has no save states and holding Start does nothing. In a light-gun game the white border goes over the outer edge of the picture instead of shrinking it; a Windows Arcade game shrinks its picture inside the border. A button moved in **Controls** in a Model 2 or Model 3 game works from the game's next start.
+- **Model 2, Model 3, Chihiro, Lindbergh, Windows Arcade and Raw Thrills games** run in emulators of their own, so they have less: their pause menu has no save states and holding Start does nothing. In a light-gun game the white border goes over the outer edge of the picture instead of shrinking it; a Windows Arcade game shrinks its picture inside the border. A button moved in **Controls** in a Model 2 or Model 3 game works from the game's next start.
 - **High scores are part of the game's save**, yours alone, and go to RomM with it when you leave, so your other consoles have them too. So does all a board remembers, and a player's card in a Naomi, Chihiro or Lindbergh game that uses one. A FinalBurn Neo game keeps its scores when FinalBurn Neo's own list has the game, as it has nearly all of CPS1 and CPS2 and most others, or when its board keeps them, as Neo Geo boards do. Two things stay on the console: what you set in a MAME's menu, and what a MAME game writes to its hard disk, so a game that keeps its scores there keeps them on that console.
 
 ## Chihiro
@@ -47,6 +47,34 @@ Sega Lindbergh games play in Linux Loader, as an experiment: some games may run 
 - **Controls:** Select puts in a coin. With a light gun: the trigger shoots, the pump reloads, and so does aiming off the screen; the front right is the gun's own button, the rear left is Start and the game's Action button too, and the D-pad's left and right are the pedals. Driving: the left stick steers, the triggers accelerate and brake, **A** boosts, the shoulders change gear, **Y** changes the view. After Burner: the left stick flies, the triggers set the speed, **A** fires the gun, **B** the missiles, **Y** the Climax.
 - **The first start is slow:** the whole game downloads and unpacks, and needs room for the download and all it unpacks to at once; a zip unpacks to more than its own size.
 - **If a game stops on an error** (Hummer's *Error 1011*), choose Exit to Home and start it again.
+
+## Raw Thrills and other Linux arcade games
+
+Games from arcade boards that run Linux, Raw Thrills' and a few other makers', play in Linux Loader too, as an experiment: some games may run into problems. CabinetOS runs them with [aderumier's version of Linux Loader](https://github.com/aderumier/linuxloader), a separate project, and each game works or not according to it.
+
+- **Put each game in the folder RomM knows as TeknoParrot**, beside the Windows Arcade games, as a zip or 7z of its folder (the folder itself plays too). Don't run the Windows Arcade script on these: a game without a `.windowsloader` file is the one Linux Loader looks at.
+- **What plays:** the versions Linux Loader knows, such as Aliens Armageddon and The Walking Dead, which play with a Sinden light gun plugged in and show *Needs a light gun* without one, and pad games of the same boards. A version it doesn't know, or a game it marks as not working, shows *Not supported*.
+- **NERF Arcade** needs Unity's Linux player in the game's folder, as `unity/2018.2.21f1`, which Unity gives and CabinetOS cannot: [Linux Loader's NERF page](https://github.com/aderumier/linuxloader/blob/linux-v3.7.0/docs/nerf-arcade.md) says how to get it. Without it, the game shows *Not supported*. It always draws at 1920x1080, scaled to your screen.
+- **Some games need PhysX or FMOD**, libraries CabinetOS is not allowed to ship: Terminator Salvation, Jurassic Park and Halo: Fireteam Raven among them. You add them once, as a BIOS, in one file you make yourself, `linux-arcade-files.tar` (below). Without it, those games show *Needs linux-arcade-files.tar on the server*.
+- **Controls:** with a light gun, the trigger shoots, the pump is the gun's second button and the front right its third; the rear left is Start, and a tap on the rear right puts in a coin. On a controller, **A**, **B**, **X** and **Y** are the cabinet's buttons, the d-pad moves, Start starts and Select puts in a coin.
+- **Leave by the pause menu**, Exit to Home. What the game remembers (scores, settings) is your save and goes to RomM.
+- **The first start is slow:** the whole game downloads and unpacks.
+
+### The PhysX and FMOD file, for the library's owner
+
+`linux-arcade-files.tar` holds eight libraries:
+
+- 32-bit, for games such as Terminator Salvation and Jurassic Park: `libPhysXLoader.so.1`, `libPhysXCore.so`, `libNxCooking.so`, `libNxCharacter.so.1`, `libfmod.so.7` and `libfmodstudio.so.7`.
+- 64-bit, FMOD 1.10, for games such as Halo: Fireteam Raven: `libfmod.so.10` and `libfmodstudio.so.10`.
+
+CabinetOS's script makes it on your own computer, the same script as for Windows Arcade (see [Setting it up](#setting-it-up-for-the-librarys-owner) for how to open a terminal and download it).
+
+1. Put the six 32-bit libraries in one folder.
+2. For the 64-bit two, sign in at [FMOD's downloads](https://www.fmod.com/download), open **FMOD Engine**, choose **Older**, then version **1.10.20**, and download it for **Linux**. Keep the file as it is.
+3. Run `./windows-arcade-admin.sh linux-files --fmod <the FMOD file> <the folder>`. Leave out `--fmod` and its file if you have no game that needs FMOD 1.10.
+4. Add `linux-arcade-files.tar` to the TeknoParrot platform's firmware in RomM, beside `windows-arcade-files.tar`.
+
+**Never share this file**, here or anywhere: everyone makes their own.
 
 ## Windows Arcade
 

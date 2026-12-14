@@ -89,18 +89,24 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
     // plugged in to be started at all (rule 8), and gets its guns even
     // should one drop off USB as it loads.
     using cab::standalone::Guns;
-    const bool guns = launchJob.lightGunGame && emu.guns != Guns::None &&
+    // How this game's guns reach the program (gunsFor): its own way, or
+    // Linux Loader's on a board other than Lindbergh, the virtual guns. A
+    // controller for each gun's player only where they go on a stick.
+    const Guns how = cab::standalone::gunsFor(emu, launchJob.platformSlug);
+    standaloneGunsOnStick = how == Guns::Stick;
+    const bool guns = launchJob.lightGunGame && how != Guns::None &&
                       (launchJob.arcade || (launchJob.startedByGun && lightgun::count() > 0));
-    const int pads = cab::standalone::controllersFor(emu, guns, players::count());
+    const int pads =
+        cab::standalone::controllersFor(emu, guns && how == emu.guns, players::count());
     if (!cab::vpad::open(pads, emu.motion, emu.dualsense, emu.onlyPlayerOneTilts, emu.guitars,
                          emu.dpadOnStick,
                          cab::standalone::turnsArcadePads(emu, launchJob.romPath))) {
         refuseLaunch("Couldn't start this game");
         return;
     }
-    if (guns && emu.guns == Guns::Virtual && cab::vgun::open(cab::standalone::gunLayout(emu)))
+    if (guns && how == Guns::Virtual && cab::vgun::open(cab::standalone::gunLayout(emu)))
         lightgun::setFollower(gunIntoVirtual);
-    if (guns && emu.guns == Guns::Stick) {
+    if (guns && how == Guns::Stick) {
         standaloneGunHeld[0] = standaloneGunHeld[1] = 0;
         standaloneGunAimed[0] = standaloneGunAimed[1] = false;
         lightgun::setFollower(wakeForGuns);
@@ -124,8 +130,7 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
     }
     if (!cab::standalone::prepare(emu, launchJob.entryPath, launchJob.romPath, saveDir,
                                   user.name, launchJob.title, launchJob.romId, pads, level, guns,
-                                  &missingKeys,
-                                  &err)) {
+                                  launchJob.platformSlug, &missingKeys, &err)) {
         endProgramGuns();
         cab::vpad::close();
         if (!err.empty()) std::fprintf(stderr, "[standalone] %s\n", err.c_str());
@@ -196,7 +201,7 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
     {
         const std::string note = playingNoteFor(starting, saveDir);
         if (!cab::standalone::beforeStart(emu, launchJob.entryPath, saveDir, user.name, note,
-                                          &err)) {
+                                          launchJob.platformSlug, &err)) {
             endProgramGuns();
             cab::vpad::close();
             std::fprintf(stderr, "[standalone] %s\n", err.c_str());
@@ -233,12 +238,12 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
     session.entryPath = launchJob.entryPath;
     session.pictureFixed = !cab::standalone::hasPictureLevels(emu, launchJob.romPath);
     session.gunProgram = guns;
-    if (guns && emu.guns == Guns::Stick)
+    if (guns && how == Guns::Stick)
         standaloneGunPicture = cab::standalone::gunPicture(emu, launchJob.entryPath, level);
     if (guns)
         std::fprintf(stderr, "[lightgun] %s is a light-gun game, handed the guns %s\n",
                      launchJob.title.c_str(),
-                     emu.guns == Guns::Virtual ? "as virtual guns" : "on its players' sticks");
+                     how == Guns::Virtual ? "as virtual guns" : "on its players' sticks");
     // And Sinden's software starts for each gun now, as for a core's gun game
     // (gunaim.h); while the program has the screen, followGunsInGame keeps it
     // wanted, by session.gunProgram.
@@ -986,7 +991,7 @@ void App::gunsOnPads() {
         {RETRO_DEVICE_ID_JOYPAD_B, SDL_GAMEPAD_BUTTON_SOUTH},
     };
     const cab::standalone::Emulator* program = standaloneRun.emulator();
-    const bool stick = program && program->guns == cab::standalone::Guns::Stick;
+    const bool stick = program && standaloneGunsOnStick;
     const cab::standalone::GunPicture& pic = standaloneGunPicture;
     for (int n = 0; n < lightgun::kMaxGuns; ++n) {
         if (!stick && n > 0) break;

@@ -4,6 +4,42 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## 2026.12.14.2 {#v2026-12-14-2}
+
+- **New:** games from arcade boards that run Linux, Raw Thrills' and a few
+  other makers', play in the Arcade tile, as an experiment. Put each one in
+  your TeknoParrot folder as a zip of its folder, the way Windows Arcade
+  games go, but without running the Windows Arcade script on it. Gun games
+  play with a Sinden light gun plugged in; leave by the pause menu, and what
+  the game remembers is your save. A Unity game needs Unity's player added
+  to its folder first. See [Arcade](arcade.md#raw-thrills-and-other-linux-arcade-games) (#840).
+- **New:** Linux arcade games that need PhysX or FMOD, such as Terminator
+  Salvation, Jurassic Park and Halo: Fireteam Raven, play once the library's
+  owner adds `linux-arcade-files.tar` to the TeknoParrot platform's firmware
+  in RomM, made with CabinetOS's script. Without it they say *Needs
+  linux-arcade-files.tar on the server*. See
+  [Arcade](arcade.md#the-physx-and-fmod-file-for-the-librarys-owner) (#840).
+- **Changed:** Lindbergh games run on a newer Linux Loader, the one these
+  games need. They should play as before (#840).
+- **Fixed:** a Lindbergh or Linux arcade game that could not start went
+  back to its page without a word. It now says *Couldn't start this game*,
+  and one that closes later on its own says it closed unexpectedly (#840).
+- **Fixed:** many Raw Thrills games closed a second after they started, or
+  showed only a black screen. They ask for more of the computer's attention
+  than a console gives a game, and now start at the normal level instead
+  (#840).
+- **Fixed:** the 64-bit Raw Thrills and ICE games said Not supported when
+  their copy came from TeknoParrot. They are now known the way Linux Loader
+  knows them (#840).
+- **Fixed:** Linux arcade games that read the controls with code of their
+  own, Halo: Fireteam Raven and the Unity games such as NERF Arcade, could
+  not read the console's list of buttons and guns. The console now writes it
+  the one way every part of Linux Loader reads (#840).
+- **Fixed:** a light-gun game that closed within a second of starting could
+  leave Sinden light guns doing nothing, in the menus and in every game,
+  until each gun was unplugged, even after a restart. The console now lets
+  Sinden's software finish starting before it stops it (#840).
+
 ## 2026.12.13 {#v2026-12-13}
 
 - **Fixed:** in a Naomi or Atomiswave game played with a joystick, such as

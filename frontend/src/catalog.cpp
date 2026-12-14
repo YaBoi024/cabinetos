@@ -312,8 +312,9 @@ Coverage needsGun(const char* core) {
 // launch read) is asked of its files when they fit, so a game offline names
 // the emulator it plays on, and the save tags it is mirrored under.
 Coverage arcadeGame(const romm::Game& g, bool dreamcast) {
-    // A LINDBERGH GAME by the program its files name, and A WINDOWS ARCADE
-    // GAME by the id of the .windowsloader file among them, as RomM listed
+    // A LINDBERGH GAME by the program its files name, and A TEKNOPARROT GAME
+    // by the id of the .windowsloader file among them, else by what Linux
+    // Loader starts in it (arcadematch.h, teknoParrotNamed), as RomM listed
     // them once (lindberghprograms.h), never by its folder's name. One not
     // asked yet plays in its emulator as far as anything here knows: Play
     // asks before anything is downloaded (launch_routes.cpp).
@@ -328,7 +329,7 @@ Coverage arcadeGame(const romm::Game& g, bool dreamcast) {
             return c;
         }
         const arcadematch::Answer l =
-            windows ? arcadematch::byWindowsId(name) : arcadematch::byProgram(name);
+            windows ? arcadematch::byTeknoParrot(name) : arcadematch::byProgram(name);
         if (l.verdict == arcadematch::Verdict::Plays) {
             Coverage c = answer(arcadeRow(l.core));
             c.arcade = true;

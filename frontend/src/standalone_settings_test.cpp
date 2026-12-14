@@ -151,12 +151,47 @@ int settingsTest() {
 
                 // ---- Lindbergh: Linux Loader's settings and controls
                 const Emulator& ll = *find("linuxloader");
-                check(prepareLindbergh(ll, save, players, level, guns, &err),
+                check(prepareLindbergh(ll, save, players, level, guns, true, &err),
                       "Linux Loader's settings are written" + who);
                 once(text(home(ll) + "/run/linuxloader.ini"), false,
                      "Linux Loader's linuxloader.ini" + who);
                 once(text(home(ll) + "/run/controls.ini"), false,
                      "Linux Loader's controls.ini" + who);
+                // A TeknoParrot game's (#840): its inputs by event node, [EVDEV]
+                check(prepareLindbergh(ll, save, players, level, guns, false, &err),
+                      "Linux Loader's settings for a TeknoParrot game are written" + who);
+                const std::string tp = text(home(ll) + "/run/linuxloader.ini");
+                once(tp, false, "Linux Loader's linuxloader.ini for a TeknoParrot game" + who);
+                check(tp.find("INPUT_MODE = 2") != std::string::npos &&
+                          tp.find("\n[EVDEV]\n") != std::string::npos,
+                      "and they read its inputs by evdev" + who);
+                EvdevNodes nodes;
+                nodes.pad[0] = "/dev/input/event7";
+                nodes.pad[1] = "/dev/input/event8";
+                nodes.gun[0] = "/dev/input/event9";
+                nodes.gun[1] = "/dev/input/event10";
+                const std::string ev = evdevControls(guns, nodes);
+                once(ev, false, "Linux Loader's [EVDEV] lines" + who);
+                check(ev.find("\nEXIT_GAME = /dev/input/event7:KEY:316\n") != std::string::npos &&
+                          (ev.find("\nANALOGUE_1 = /dev/input/event9:ABS:0\n") !=
+                           std::string::npos) == guns,
+                      "by the event node, type and code every reader in the loader takes, "
+                      "the guns' when there are guns" + who);
+                check(ev.find(guns ? "\nPLAYER_1_BUTTON_START = /dev/input/event9:KEY:274,"
+                                     "/dev/input/event7:KEY:315\n"
+                                   : "\nPLAYER_1_BUTTON_START = /dev/input/event7:KEY:315\n") !=
+                          std::string::npos,
+                      "a gun's before its player's controller's, as Halo reads only the first" +
+                          who);
+                check(ev.find("/dev/input/event7:ABS:17:MIN,/dev/input/event7:ABS:1:MIN") !=
+                          std::string::npos,
+                      "and a player steers with the D-pad or the left stick" + who);
+                EvdevNodes onePad;
+                onePad.pad[0] = "/dev/input/event7";
+                const std::string lone = evdevControls(guns, onePad);
+                check(lone.find("PLAYER_2_") == std::string::npos &&
+                          lone.find("event9") == std::string::npos,
+                      "and a device not open is named nowhere" + who);
 
                 // ---- Model 2 and Model 3: sm2-emu's and Supermodel's settings
                 const Emulator& m2 = *find("sm2emu");

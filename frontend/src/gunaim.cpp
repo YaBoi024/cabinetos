@@ -5,6 +5,8 @@
 #include "unit.h"
 
 #include <dirent.h>
+#include <limits.h>
+#include <stdlib.h>
 
 #include <algorithm>
 #include <chrono>
@@ -123,19 +125,62 @@ Machine theMachine() {
 // One gun as the rule keeps it, from the look it came at until it goes: which
 // gun (its USB device, and the number the bus gave it then), on which port;
 // whether its copy is asked for now, with which of the console's settings
-// (settingsNow), and whether the gun has had them; whether it is aimed, and
-// since when it has been as it is.
+// (settingsNow), whether it is through its start, and whether the gun has had
+// them; whether it is aimed, and since when it has been as it is.
 struct Copy {
     std::string usb, devnum, tty;
     std::string settings;   // what its copy was last asked with; empty until its first
     bool asked = false;     // started by this console and not stopped since
-    bool stopping = false;  // stopped to start again with new settings, its unit not yet gone
+    bool through = false;   // its copy is through its start (throughStart)
+    bool held = false;      // its stop waits for that, said in the log
+    bool stopping = false;  // stopped, its unit not yet gone
     bool given = false;     // its copy streamed since it was asked with them, or was let go
     bool aimed = false;
     bool lost = false;      // it was aimed, and is no longer
     int64_t askedAt = 0;    // when its copy was last asked for
     int64_t since = 0;      // since when it has been aimed, or not
 };
+
+// A COPY IS NEVER STOPPED IN THE MIDDLE OF ITS START. Sinden's software talks
+// to its gun over the serial port as it starts (its recoil, its calibration,
+// its firmware), and a copy stopped in the middle of that leaves the gun
+// answering no copy after it until the gun loses power: on the reference
+// console, 2026-12-13, three light-gun games that crashed within a second of
+// their start had their copies stopped between Sinden's "Found Lightgun" and
+// its "Starting", and each time every later copy for that gun stopped at
+// "Found Lightgun"; the guns did nothing in the menus or in a game, a
+// restart did not help (it leaves the guns powered), and unplugging each gun
+// did. Four copies stopped before "Found Lightgun" that day, and every one
+// stopped after its camera streamed since 2026-11-28, left their guns well.
+// So a copy is through its start, and can be stopped, once its camera
+// streams, the last step Sinden's software logs at its start and the first
+// the console can see; or once kSettingsWithinMs have passed, when it never
+// will, and the launcher has already stopped and started it again.
+bool throughStart(const Machine& m, Copy& c, int64_t now) {
+    if (c.asked && !c.through && (m.streams(c.usb) || now - c.askedAt >= kSettingsWithinMs))
+        c.through = true;
+    return !c.asked || c.through;
+}
+
+// Stops a copy through its start, and keeps it as stopping until its unit has
+// gone, so the next copy for its gun is a fresh one: never one queued behind
+// a copy still on its way out.
+void stopCopy(const Machine& m, Copy& c) {
+    m.stop(c.tty);
+    c.asked = false;
+    c.held = false;
+    c.stopping = true;
+}
+
+// Said once a stop waits for its copy's start: the console's log then shows
+// why the copy ran on after its game ended.
+void sayHeld(Copy& c, int n) {
+    if (c.held) return;
+    c.held = true;
+    std::fprintf(stderr, "[gunaim] gun %d's copy of Sinden's software is still starting: it stops "
+                         "once its camera streams, not while it talks to the gun\n",
+                 n + 1);
+}
 
 // THE RULE, one look of it. A GUN'S SETTINGS ARE GIVEN TO IT BY ITS COPY as
 // it starts, its buttons and its recoil among them, and the gun keeps them
@@ -145,7 +190,8 @@ struct Copy {
 // stopped, and asked for again once it has gone, since Sinden's software
 // reads its settings only as it starts; each gun aimed while its aim is
 // wanted and its camera streams; and each copy stopped once its gun has had
-// them and no aim is wanted.
+// them and no aim is wanted, never in the middle of its start
+// (throughStart), and never asked for again until its unit has gone.
 class Rule {
 public:
     void look(const Machine& m, bool wanted, const std::string& settings, int64_t now);
@@ -164,25 +210,30 @@ void Rule::tend(const Machine& m, Copy& c, int n, bool wanted, const std::string
         return;
     }
     c.stopping = false;
+    const bool through = throughStart(m, c, now);
     if (!c.settings.empty() && c.settings != settings) {
-        c.given = false;
-        if (c.asked) {
-            std::fprintf(stderr, "[gunaim] gun %d's settings are now %s: its copy of Sinden's "
-                                 "software stops, to start again with them\n",
-                         n + 1, settings.c_str());
-            m.stop(c.tty);
-            m.setAimed(c.usb, false);
-            c.settings = settings;
-            c.asked = false;
-            c.stopping = true;
-            c.aimed = false;
-            return;
+        if (!through) {
+            sayHeld(c, n);
+        } else {
+            c.given = false;
+            if (c.asked) {
+                std::fprintf(stderr, "[gunaim] gun %d's settings are now %s: its copy of Sinden's "
+                                     "software stops, to start again with them\n",
+                             n + 1, settings.c_str());
+                stopCopy(m, c);
+                m.setAimed(c.usb, false);
+                c.settings = settings;
+                c.aimed = false;
+                return;
+            }
         }
     }
     if ((wanted || !c.given) && !c.asked) {
         const bool came = c.settings.empty();
         c.settings = settings;
         c.asked = true;
+        c.through = false;
+        c.held = false;
         c.askedAt = now;
         c.since = now;
         c.aimed = false;
@@ -234,8 +285,10 @@ void Rule::tend(const Machine& m, Copy& c, int n, bool wanted, const std::string
     }
     c.aimed = aimed;
     if (!wanted && c.given && c.asked) {
-        m.stop(c.tty);
-        c.asked = false;
+        if (throughStart(m, c, now))
+            stopCopy(m, c);
+        else
+            sayHeld(c, n);
     }
 }
 
@@ -267,16 +320,14 @@ void Rule::look(const Machine& m, bool wanted, const std::string& settings, int6
         kept.push_back(c);
     }
     // A copy whose gun is not numbered just now, its gun still on the bus, is
-    // kept, and stopped while no aim is wanted: a gun with no number is never
-    // read, and one numbered again is tended above as it was. A gun that left
-    // took its copy with it (BindsTo= its port); one that came back is a new
-    // gun above.
+    // kept, and stopped while no aim is wanted once it is through its start:
+    // a gun with no number is never read, and one numbered again is tended
+    // above as it was. A gun that left took its copy with it (BindsTo= its
+    // port); one that came back is a new gun above.
     for (Copy& old : copies_) {
         if (old.tty.empty() || m.devnum(old.usb) != old.devnum) continue;
-        if (!wanted && old.asked) {
-            m.stop(old.tty);
-            old.asked = false;
-        }
+        if (old.stopping && !m.running(old.tty)) old.stopping = false;
+        if (!wanted && old.asked && throughStart(m, old, now)) stopCopy(m, old);
         kept.push_back(old);
     }
     copies_ = std::move(kept);
@@ -285,11 +336,13 @@ void Rule::look(const Machine& m, bool wanted, const std::string& settings, int6
 // COPIES A CONSOLE BEFORE THIS ONE LEFT RUNNING: one that stopped in a
 // light-gun game, or in the seconds a copy gives a gun its settings, started
 // them and never stopped them. Every Sinden gun's port, by its USB device's
-// product as the launcher checks it. Each is waited for until it has gone,
-// up to its unit's 5 s stop and a second more, so the copy the first look
-// starts for its gun is a fresh one that reads the settings as they are.
+// product as the launcher checks it. Each is stopped once it is through its
+// start, as any copy (throughStart): it may have been left in the middle of
+// it. Then each is waited for until it has gone, up to its unit's 5 s stop
+// and a second more, so the copy the first look starts for its gun is a
+// fresh one that reads the settings as they are.
 void stopLeftovers(const Machine& m) {
-    std::vector<std::string> stopped;
+    std::vector<Copy> left;
     DIR* d = ::opendir("/sys/class/tty");
     if (!d) return;
     while (dirent* e = ::readdir(d)) {
@@ -299,12 +352,30 @@ void stopLeftovers(const Machine& m) {
         const std::string name = unitOf(tty);
         const std::string state = unit::state(name.c_str());
         if (state != "active" && state != "activating" && state != "reloading") continue;
-        std::fprintf(stderr, "[gunaim] %s was left running (%s); stopping it\n", name.c_str(),
-                     state.c_str());
-        m.stop(tty);
-        stopped.push_back(tty);
+        // The gun's USB device as lightgun.h gives it, its real path: the
+        // camera is found beside it.
+        char real[PATH_MAX];
+        if (!::realpath(("/sys/class/tty/" + tty + "/device/..").c_str(), real)) continue;
+        Copy c;
+        c.usb = real;
+        c.tty = tty;
+        c.asked = true;
+        left.push_back(c);
+        std::fprintf(stderr, "[gunaim] %s was left running (%s); stopping it once it is through "
+                             "its start\n",
+                     name.c_str(), state.c_str());
     }
     ::closedir(d);
+    std::vector<std::string> stopped;
+    for (int64_t now = 0; stopped.size() < left.size(); now += 100) {
+        for (Copy& c : left) {
+            if (!c.asked || !throughStart(m, c, now)) continue;
+            stopCopy(m, c);
+            stopped.push_back(c.tty);
+        }
+        if (stopped.size() < left.size())
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
     for (int i = 0; i < 60; ++i) {
         if (std::none_of(stopped.begin(), stopped.end(), m.running)) return;
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -332,7 +403,7 @@ void run() {
             std::fprintf(stderr, "[gunaim] %s\n",
                          wanted ? "a gun's aim is wanted: Sinden's software starts"
                                 : "no gun's aim is wanted: Sinden's software stops, each copy "
-                                  "once its gun has its settings");
+                                  "once its gun has its settings and it is through its start");
         was = wanted;
         rule.look(m, wanted, settings, lightgun::clockMs());
     }
@@ -506,6 +577,106 @@ int test() {
         check(kept && f.did == Did{"start ttyACM0", "stop ttyACM0"},
               "a gun's copy asked for by a light-gun game left before its camera streamed is "
               "kept until it streams");
+    }
+
+    // ---- A copy is never stopped in the middle of its start (throughStart)
+    {
+        Fake f;
+        const Machine m = f.machine();
+        Rule r;
+        f.gun[0] = kGun1;
+        f.devnum[kGun1] = "5";
+        f.tty[kGun1] = "ttyACM0";
+        f.streaming.insert(kGun1);
+        r.look(m, false, kOff, 0);
+        f.streaming.erase(kGun1);
+        r.look(m, false, kOff, 250);
+        f.did.clear();
+        // A light-gun game that crashes a second after its start, the gun's
+        // settings given long before.
+        r.look(m, true, kOff, 10000);
+        r.look(m, false, kOff, 11000);
+        r.look(m, false, kOff, 12500);
+        const bool kept = f.did == Did{"start ttyACM0"};
+        f.streaming.insert(kGun1);
+        r.look(m, false, kOff, 13000);
+        check(kept && f.did == Did{"start ttyACM0", "stop ttyACM0"},
+              "a game that ends a second after its start, its gun's settings given long before, "
+              "keeps its gun's copy until its camera streams, never stopped as it talks to the "
+              "gun");
+        f.streaming.erase(kGun1);
+        f.did.clear();
+        r.look(m, true, kOff, 20000);
+        r.look(m, false, kOff, 21000);
+        r.look(m, false, kOff, 20000 + kSettingsWithinMs - 250);
+        const bool keptUntil = f.did == Did{"start ttyACM0"};
+        r.look(m, false, kOff, 20000 + kSettingsWithinMs);
+        check(keptUntil && f.did == Did{"start ttyACM0", "stop ttyACM0"},
+              "and one whose camera never streams is stopped 30 s after it was asked for, not "
+              "before");
+    }
+    {
+        Fake f;
+        const Machine m = f.machine();
+        Rule r;
+        f.gun[0] = kGun1;
+        f.devnum[kGun1] = "5";
+        f.tty[kGun1] = "ttyACM0";
+        r.look(m, true, kOff, 0);
+        f.streaming.insert(kGun1);
+        r.look(m, true, kOff, 3000);
+        f.lingering = true;
+        r.look(m, false, kOff, 60000);
+        f.streaming.erase(kGun1);
+        r.look(m, true, kOff, 60250);
+        const bool waited = f.did == Did{"start ttyACM0", "stop ttyACM0"};
+        f.up.erase("ttyACM0");
+        f.lingering = false;
+        r.look(m, true, kOff, 60500);
+        check(waited && f.did == Did{"start ttyACM0", "stop ttyACM0", "start ttyACM0"},
+              "a game started while the last one's copy is still on its way out asks for a new "
+              "copy only once that unit has gone");
+    }
+    {
+        Fake f;
+        const Machine m = f.machine();
+        Rule r;
+        f.gun[0] = kGun1;
+        f.devnum[kGun1] = "5";
+        f.tty[kGun1] = "ttyACM0";
+        f.streaming.insert(kGun1);
+        r.look(m, false, kOff, 0);
+        f.streaming.erase(kGun1);
+        r.look(m, true, kOff, 1000);
+        r.look(m, true, kOn, 1500);
+        const bool kept = f.did == Did{"start ttyACM0", "stop ttyACM0", "start ttyACM0"};
+        f.streaming.insert(kGun1);
+        r.look(m, true, kOn, 4000);
+        check(kept && f.did == Did{"start ttyACM0", "stop ttyACM0", "start ttyACM0",
+                                   "stop ttyACM0"},
+              "the Recoil switch changed while a copy starts stops it only once its camera "
+              "streams");
+    }
+    {
+        Fake f;
+        const Machine m = f.machine();
+        Rule r;
+        f.gun[0] = kGun1;
+        f.devnum[kGun1] = "5";
+        f.tty[kGun1] = "ttyACM0";
+        f.streaming.insert(kGun1);
+        r.look(m, false, kOff, 0);
+        f.streaming.erase(kGun1);
+        r.look(m, true, kOff, 1000);
+        f.gun[0].clear();
+        r.look(m, false, kOff, 1500);
+        const bool kept = f.did == Did{"start ttyACM0", "stop ttyACM0", "start ttyACM0"};
+        f.streaming.insert(kGun1);
+        r.look(m, false, kOff, 4000);
+        check(kept && f.did == Did{"start ttyACM0", "stop ttyACM0", "start ttyACM0",
+                                   "stop ttyACM0"},
+              "a gun that loses its number while its copy starts, still on the bus, has it "
+              "stopped only once its camera streams");
     }
 
     // ---- The console's settings for the guns: the Recoil switch

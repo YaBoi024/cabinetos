@@ -232,7 +232,9 @@ const Emulator kEmulators[] = {
     // (measured on the A9, 2026-11-26). It has no SIGTERM handler, so SIGTERM
     // skips that clean exit, three of seven games ignore it, and one to the
     // loader leaves the game running; so a pause and a kill reach the whole
-    // process group (gameIsChild). docs/decisions/
+    // process group (gameIsChild). It exits 0 however the game ended, even
+    // when the game could not load a library it needs (#840), and an arcade
+    // game has no quit of its own (neverQuits). docs/decisions/
     // 2026-11-26-lindbergh-in-linux-loader.md.
     {"linuxloader", nullptr, "/usr/lib/cabinetos/linuxloader/usr/bin/linuxloader", "linuxloader",
      nullptr,
@@ -245,7 +247,7 @@ const Emulator kEmulators[] = {
      // folder, as xemu-chihiro its backup. guns: on the stick, since it
      // reads one mouse and no gun but by a board's own wiring.
      "", "", false, false, false, false, false, true, false, false, false, false, false, false,
-     true, true, false, false, Guns::Stick, false},
+     true, true, false, true, Guns::Stick, false},
     // WINDOWS ARCADE BOARDS. windowsarcadeloader, built from source at a pin
     // (cores/build-windowsarcadeloader.sh) and in the image at
     // /usr/lib/cabinetos/windowsarcadeloader with GE-Proton beside it
@@ -581,6 +583,12 @@ bool takesGuns(const std::string& core) {
     return e && e->guns != Guns::None;
 }
 
+Guns gunsFor(const Emulator& e, const std::string& platformSlug) {
+    if (std::strcmp(e.core, "linuxloader") == 0 && !detail::lindberghBoard(platformSlug))
+        return Guns::Virtual;
+    return e.guns;
+}
+
 vgun::Layout gunLayout(const Emulator& e) {
     return std::strcmp(e.core, "rpcs3") == 0 ? vgun::Layout::Ps3Move : vgun::Layout::Batocera;
 }
@@ -692,8 +700,8 @@ bool installGame(const Emulator& e, const std::string& entryPath,
 
 bool prepare(const Emulator& e, const std::string& entryPath, const std::string& romPath,
              const std::string& saveDir, const std::string& player, const std::string& title,
-             int romId, int players, quality::Level level, bool guns, bool* missingKeys,
-             std::string* err) {
+             int romId, int players, quality::Level level, bool guns,
+             const std::string& platformSlug, bool* missingKeys, std::string* err) {
     *missingKeys = false;
     storage::makeDirs(saveDir);
     if (std::strcmp(e.core, "eden") == 0)
@@ -714,7 +722,8 @@ bool prepare(const Emulator& e, const std::string& entryPath, const std::string&
     if (std::strcmp(e.core, "xemu-chihiro") == 0)
         return prepareChihiro(e, saveDir, players, level, guns, missingKeys, err);
     if (std::strcmp(e.core, "linuxloader") == 0)
-        return prepareLindbergh(e, saveDir, players, level, guns, err);
+        return prepareLindbergh(e, saveDir, players, level, guns,
+                                lindberghBoard(platformSlug), err);
     if (std::strcmp(e.core, "windowsarcadeloader") == 0)
         return prepareWindows(e, romPath, saveDir, players, level, guns, err);
     if (std::strcmp(e.core, "vpinball") == 0)
@@ -745,7 +754,8 @@ std::string saveRoot(const Emulator& e, const std::string& saveDir) {
     // as xemu-chihiro names them (standalone_chihiro.cpp).
     if (std::strcmp(e.core, "xemu-chihiro") == 0) return chihiroSaves(saveDir);
     // Lindbergh: the board's `eeprom.bin` and `sram.bin` and a player's
-    // cards, as Linux Loader is told to name them (standalone_lindbergh.cpp).
+    // cards, as Linux Loader is told to name them, and a TeknoParrot game's
+    // layer over its folder, `game/` (standalone_lindbergh.cpp).
     if (std::strcmp(e.core, "linuxloader") == 0) return lindberghSaves(saveDir);
     // Windows arcade boards: this person's layers over the game's folder and
     // the Windows setup (standalone_windows.cpp).
@@ -779,7 +789,8 @@ std::string saveProfile(const Emulator& e) {
 }
 
 bool beforeStart(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
-                 const std::string& player, const std::string& note, std::string* err) {
+                 const std::string& player, const std::string& note,
+                 const std::string& platformSlug, std::string* err) {
     // The note first, in the person's folder: from here until the save is
     // zipped, the emulator writes there and nothing has been sent.
     if (e.notesPlaying && !writePlayingNote(saveDir, note)) {
@@ -789,6 +800,8 @@ bool beforeStart(const Emulator& e, const std::string& entryPath, const std::str
     if (std::strcmp(e.core, "xenia") == 0) return xeniaBeforeStart(entryPath, saveDir, player, err);
     if (std::strcmp(e.core, "windowsarcadeloader") == 0)
         return windowsBeforeStart(e, entryPath, saveDir, err);
+    if (std::strcmp(e.core, "linuxloader") == 0)
+        return lindberghBeforeStart(e, entryPath, saveDir, platformSlug, err);
     if (std::strcmp(e.core, "vpinball") == 0) return vpxBeforeStart(entryPath, saveDir, note, err);
     if (std::strcmp(e.core, "xemu") != 0) return true;
     return xemuBeforeStart(e, entryPath, saveDir, note, err);
@@ -797,6 +810,7 @@ bool beforeStart(const Emulator& e, const std::string& entryPath, const std::str
 bool afterEnd(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
               std::string* err) {
     if (std::strcmp(e.core, "windowsarcadeloader") == 0) windowsAfterEnd(e, entryPath, saveDir);
+    if (std::strcmp(e.core, "linuxloader") == 0) unmountGame(e);
     if (std::strcmp(e.core, "vpinball") == 0) return vpxAfterEnd(entryPath, saveDir, err);
     if (std::strcmp(e.core, "xemu") != 0) return true;
     return xemuAfterEnd(e, entryPath, saveDir, err);
@@ -925,7 +939,7 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
         } else if (std::strcmp(e.core, "xemu-chihiro") == 0) {
             chihiroArgs(full, saveDir, romPath);
         } else if (std::strcmp(e.core, "linuxloader") == 0) {
-            lindberghArgs(full, e, romPath);
+            lindberghArgs(full, e, romPath, entryPath);
         } else if (std::strcmp(e.core, "windowsarcadeloader") == 0) {
             windowsArgs(full, e, romPath, entryPath, saveDir);
         } else if (std::strcmp(e.core, "vpinball") == 0) {

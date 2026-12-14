@@ -1064,6 +1064,9 @@ struct App {
     // gun last pressed on its player's virtual controller, SDL's buttons one
     // bit each (gunsOnPads).
     cab::standalone::GunPicture standaloneGunPicture;
+    // Whether the running program takes each gun on its player's stick
+    // (cab::standalone::gunsFor), set as it starts.
+    bool standaloneGunsOnStick = false;
     uint32_t standaloneGunHeld[2] = {0, 0};
     bool standaloneGunAimed[2] = {false, false};
     // The shortcut button's tap, per player, as the in-process path reads it:

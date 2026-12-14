@@ -15,6 +15,7 @@
 #include <cctype>
 #include <cstring>
 
+#include "arcadematch.h"
 #include "catalog_internal.h"
 #include "standalone.h"
 #include "wii.h"
@@ -388,6 +389,9 @@ SaveForm saveForm(const char* core, const std::string& slug) {
     // a zip with no folders (SaveForm::aloneAsItIs); each is the board's own
     // memory, written as the board runs (SaveForm::boardMemory).
     if (name == "xemu-chihiro" || name == "linuxloader") f.aloneAsItIs = f.boardMemory = true;
+    // A TeknoParrot game's in Linux Loader holds folders (`game/`): a zip,
+    // as a Windows arcade game's.
+    if (name == "linuxloader" && arcadematch::isWindowsSlug(slug)) f.aloneAsItIs = false;
 
     // A folder save's place in Sigil's answer (its restore targets) against
     // this console's root for the same folder.
@@ -514,9 +518,13 @@ bool inDirectorySave(const char* core, const std::string& platformSlug,
                                                           ends(".bin"));
     }
     // Lindbergh: what the loader writes into the person's folder for the
-    // game, the board's two files and a player's cards, all at its top
-    // (standalone_lindbergh.cpp).
-    if (core && manifestName(core) == "linuxloader") return relPath.find('/') == std::string::npos;
+    // game, the board's two files and a player's cards, all at its top; and
+    // a TeknoParrot game's layer over its folder, `game/`, less what is no
+    // save, by the Windows arcade games' rule (standalone_lindbergh.cpp).
+    if (core && manifestName(core) == "linuxloader")
+        return relPath.find('/') == std::string::npos ||
+               (relPath.compare(0, 5, "game/") == 0 &&
+                cab::standalone::windowsSaveFile(relPath));
     // Windows arcade boards: what the game wrote under this person's two
     // layers, and nothing Wine or the loader wrote there for itself
     // (standalone_windows.cpp).

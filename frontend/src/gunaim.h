@@ -2,11 +2,13 @@
 // wanted, and whenever what the console wants loaded into a gun changes,
 // until it is loaded. The console starts each plugged-in gun's copy as a
 // light-gun game loads or the calibration screen opens, and stops them as the
-// game ends or the screen closes; and a gun that comes (at the console's
-// start, plugged in or back after a drop), and every gun when the Recoil
-// switch changes, gets its copy until its camera streams, which then stops
-// unless the aim is wanted by then. And it tells lightgun.h, gun by gun,
-// whether Sinden's software aims the gun now.
+// game ends or the screen closes, each once it is through its start: a copy
+// stopped while it talks to its gun leaves the gun answering no copy until
+// it loses power (throughStart, gunaim.cpp); and a gun that comes (at the
+// console's start, plugged in or back after a drop), and every gun when the
+// Recoil switch changes, gets its copy until its camera streams, which then
+// stops unless the aim is wanted by then. And it tells lightgun.h, gun by
+// gun, whether Sinden's software aims the gun now.
 //
 // WHY: one copy costs about a fifth of one thread and 50 to 60 MB all the time
 // it runs (measured on the reference console, 2026-11-28), and nothing but a

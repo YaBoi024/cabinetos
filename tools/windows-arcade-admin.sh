@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Windows Arcade, for a RomM admin (#762): makes what a CabinetOS console needs to play
-# Windows-based arcade games in windowsarcadeloader. It runs on the admin's own computer (a Mac,
-# Linux, or Windows through WSL) and only downloads, checks, packs and writes one small file:
-# nothing Windows runs here.
+# TeknoParrot's games, for a RomM admin (#762, #840): makes what a CabinetOS console needs to
+# play the games of RomM's TeknoParrot platform, Windows-based ones in windowsarcadeloader and
+# Linux ones in Linux Loader. It runs on the admin's own computer (a Mac, Linux, or Windows
+# through WSL) and only downloads, checks, packs and writes one small file: nothing Windows
+# runs here.
 #
 #   windows-arcade-admin.sh files [--list FILE] [--work DIR] [--out FILE]
 #     Once per household. Downloads every Windows file the loader's games need (the list is
@@ -22,6 +23,13 @@
 #     choices for a single PATH; --replace writes the file again for a game that has one;
 #     --dry-run says what it would write and changes nothing; --loader reads the loader from a
 #     folder (its tree at the pin) in place of GitHub.
+#
+#   windows-arcade-admin.sh linux-files [--fmod ARCHIVE] [--out FILE] FOLDER
+#     Once per household. Packs the libraries Linux Loader's games load that CabinetOS may not
+#     ship (PhysX and FMOD's) into linux-arcade-files.tar, firmware of the TeknoParrot platform
+#     too: the six 32-bit ones from FOLDER, TeknoParrot's own folder (they are in its
+#     ElfLdr2/libs), and with --fmod the two 64-bit ones of FMOD 1.10 from ARCHIVE, FMOD's own
+#     download of its engine for Linux, version 1.10.
 #
 # The loader's commit is in the list's header (`# windowsarcadeloader <commit>`), so the game
 # list and the notes are read at the commit the console's image carries.
@@ -211,6 +219,85 @@ job_files() {
     say "Done: $n files, $(human "$bytes"), downloaded or checked in $((finished - started)) seconds."
     say "Upload $(basename "$out") ($(human "$(size_of "$out")")) in RomM as a firmware file of the TeknoParrot platform, where your Windows arcade games are."
     say "The console builds its Windows setup from it the first time a Windows game starts."
+}
+
+# ---------------------------------------------------------------------------------------------
+# Job 3: the Linux arcade files.
+
+# The libraries Linux Loader's games load that no one may ship but their makers: PhysX and
+# FMOD's, 32-bit from TeknoParrot's own ElfLdr2/libs, and FMOD 1.10's 64-bit two from FMOD's
+# own download (the FMOD Engine for Linux, 1.10.xx). The console knows the same names
+# (frontend/src/standalone_lindbergh.cpp, linuxFileNames).
+TEKNOPARROT_LIBS="libPhysXLoader.so.1 libPhysXCore.so libNxCooking.so libNxCharacter.so.1 libfmod.so.7 libfmodstudio.so.7"
+FMOD_LIBS="api/lowlevel/lib/x86_64/libfmod.so.10 api/studio/lib/x86_64/libfmodstudio.so.10"
+
+# Whether $1 is a Linux library of $2 bits: an ELF file of that class.
+elf_of() {
+    local magic
+    magic=$(od -An -tx1 -N5 "$1" 2>/dev/null | tr -d ' \n')
+    case "$2" in
+        32) [ "$magic" = 7f454c4601 ] ;;
+        64) [ "$magic" = 7f454c4602 ] ;;
+    esac
+}
+
+job_linux_files() {
+    local top libs name f bytes n archive held nometa
+    [ "$#" -eq 1 ] || die "Give one folder: TeknoParrot's (it holds ElfLdr2), or its ElfLdr2/libs folder."
+    need tar "install tar, then run this again."
+    top=$(absolute "$1")
+    if [ -d "$top/ElfLdr2/libs" ]; then
+        libs=$top/ElfLdr2/libs
+    elif [ -d "$top/libs" ]; then
+        libs=$top/libs
+    else
+        libs=$top
+    fi
+    out=$(absolute "${out_arg:-linux-arcade-files.tar}")
+    held=$tmp/linux-arcade-files
+    mkdir -p "$held"
+    n=0
+    for name in $TEKNOPARROT_LIBS; do
+        f=$libs/$name
+        [ -f "$f" ] || die "$libs has no $name. Give TeknoParrot's folder (it holds ElfLdr2), or the folder that holds its Linux libraries."
+        elf_of "$f" 32 || die "$f is not a 32-bit Linux library."
+        cp "$f" "$held/$name"
+        n=$((n + 1))
+    done
+    if [ -n "$fmod_arg" ]; then
+        archive=$(absolute "$fmod_arg")
+        [ -f "$archive" ] || die "There is nothing at $archive."
+        mkdir -p "$tmp/fmod"
+        # The archive's one top folder (fmodstudioapi110xxlinux), then the two libraries, each a
+        # link to its full version, read through the link.
+        tar -xzf "$archive" -C "$tmp/fmod" ||
+            die "Could not unpack $archive: is it FMOD's download for Linux (a .tar.gz)?"
+        for name in $FMOD_LIBS; do
+            f=$(find "$tmp/fmod" -path "*/$name" | head -n 1)
+            [ -n "$f" ] || die "$archive has no $name: it should be the FMOD Engine for Linux, version 1.10."
+            elf_of "$f" 64 || die "$name in $archive is not a 64-bit Linux library."
+            cp -L "$f" "$held/$(basename "$name")"
+            n=$((n + 1))
+        done
+    fi
+    chmod 644 "$held"/*
+    say "Packing $n libraries into $out."
+    # COPYFILE_DISABLE: a Mac's tar adds no ._ files of its own; and none of the Mac's extended
+    # attributes either (its tar is bsdtar), which the console's tar would only warn about.
+    nometa=""
+    tar --version 2>/dev/null | grep -q bsdtar && nometa="--no-xattrs --no-mac-metadata"
+    # shellcheck disable=SC2086 # nometa is two options or none
+    (cd "$held" && COPYFILE_DISABLE=1 tar $nometa -cf "$out.part" ./*) ||
+        { rm -f "$out.part"; die "Could not write $out: is there room for it?"; }
+    mv "$out.part" "$out"
+    bytes=$(size_of "$out")
+    say ""
+    say "Done: $(basename "$out"), $(human "$bytes")."
+    say "Upload it in RomM as a firmware file of the TeknoParrot platform, where your Linux arcade games are."
+    if [ -z "$fmod_arg" ]; then
+        say "It has no FMOD 1.10: the games that need it (Halo: Fireteam Raven among them) will not start."
+        say "To add it, run this again with --fmod and FMOD's download for Linux, version 1.10."
+    fi
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -714,7 +801,7 @@ job_games() {
 
 job=${1:-}
 [ "$#" -gt 0 ] && shift
-list_arg="" work_arg="" out_arg="" loader_arg="" game_arg="" program_arg=""
+list_arg="" work_arg="" out_arg="" loader_arg="" game_arg="" program_arg="" fmod_arg=""
 yes=0 replace=0 dry_run=0
 paths=()
 while [ "$#" -gt 0 ]; do
@@ -725,6 +812,7 @@ while [ "$#" -gt 0 ]; do
         --loader) loader_arg=$(absolute "$2"); shift 2 ;;
         --game) game_arg=$2; shift 2 ;;
         --program) program_arg=$2; shift 2 ;;
+        --fmod) fmod_arg=$2; shift 2 ;;
         --yes) yes=1; shift ;;
         --replace) replace=1; shift ;;
         --dry-run) dry_run=1; shift ;;
@@ -739,9 +827,12 @@ trap 'rm -rf "$tmp"' EXIT
 case "$job" in
     files) job_files ;;
     games) job_games ${paths[@]+"${paths[@]}"} ;;
+    linux-files) job_linux_files ${paths[@]+"${paths[@]}"} ;;
     *)
-        say "Windows Arcade, for a RomM admin. Two jobs:"
+        say "TeknoParrot's games, for a RomM admin. Three jobs:"
         say "  $(basename "$0") files                      once: the Windows files for RomM's firmware"
         say "  $(basename "$0") games <folder, zip or 7z>  once per game: its .windowsloader file"
+        say "  $(basename "$0") linux-files [--fmod <FMOD 1.10 for Linux>] <TeknoParrot's folder>"
+        say "                                            once: the Linux games' libraries for RomM's firmware"
         exit 2 ;;
 esac

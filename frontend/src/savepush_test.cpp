@@ -926,6 +926,72 @@ int test() {
                     "wrote it");
     }
     {
+        // A TEKNOPARROT GAME IN LINUX LOADER (#840): the board's files the
+        // loader is told to write at the top, and what the game wrote under
+        // this person's layer over its own folder (`game/`), by the Windows
+        // arcade games' rule, go up as one zip of those folders; a Raw
+        // Thrills game's cabinet folder and a Unity game's LocalData among
+        // them, and its logs and caches not.
+        GameSession s;
+        s.romId = ++game;
+        s.title = "Linux Arcade Game";
+        s.fsStem = "Linux Arcade Game";
+        s.core = "linuxloader";
+        s.platformSlug = "teknoparrot";
+        s.arcade = true;
+        s.saveTag = "linuxloader";
+        s.saveDir = storage::savesDir(u, "teknoparrot", game, "linuxloader");
+        s.dirSaveRoot = s.saveDir + "/saves";
+        s.dirSaveCore = "linuxloader";
+        s.dirSavePlatform = "teknoparrot";
+        const std::vector<std::string> saved = {
+            "eeprom.bin",
+            "game/pmuser/aud.dat",
+            "game/pmuser/save/hiscore.bin",
+            "game/LocalData/system/dongle",
+            "game/LocalData/highscores/HST.txt",
+        };
+        const std::vector<std::string> left = {
+            "game/log/boot.log",
+            "game/LocalData/Unity/cache/0a1b",
+            "game/core.dmp",
+        };
+        for (const std::string& f : saved) cab::writeBytes(s.dirSaveRoot + "/" + f, scores);
+        for (const std::string& f : left) cab::writeBytes(s.dirSaveRoot + "/" + f, one);
+        syncDirSave(s);
+        const bool marked = s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const std::vector<uint8_t> zip = marked ? cab::readBytes(p.savePath)
+                                                : std::vector<uint8_t>();
+        std::vector<std::string> sent;
+        if (marked && cab::readZip(zip, &in, &zerr))
+            for (const cab::ZipFile& f : in) sent.push_back(f.relPath);
+        std::vector<std::string> want = saved;
+        std::sort(sent.begin(), sent.end());
+        std::sort(want.begin(), want.end());
+        check(marked && p.saveName == "Linux Arcade Game.zip" && p.saveShape == "FOLDER" &&
+                  sent == want,
+              "a TeknoParrot game in Linux Loader: the board's files and what the game wrote "
+              "in its folder go up as one zip of those folders, without its logs and caches");
+        cache::clearPushOwed(u, game, p.stamp);
+        const std::string other =
+            storage::savesDir(u, "teknoparrot", game + 5000, "linuxloader") + "/saves";
+        SaveFetch fetched;
+        fetched.romId = game + 5000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName =
+            "Linux Arcade Game [2026-12-13_02-14-02-114].zip";
+        fetched.picked = zip;
+        restoreDirSave(fetched, "linuxloader", other, s.title, std::string(), nullptr,
+                       cab::ZipShape::Folder, std::string(), std::string());
+        bool back = !saved.empty();
+        for (const std::string& f : saved) back = back && cab::readBytes(other + "/" + f) == scores;
+        check(back, "which a start on another console puts back, each file where it was");
+    }
+    {
         // DREAMCAST'S CARD, ONE PER GAME IN THE GAME'S SAVE FOLDER (#346,
         // step 8): a start copies the person's card from before once to the
         // name Flycast reads, the old file left, and takes away a card under

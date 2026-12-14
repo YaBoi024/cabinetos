@@ -358,17 +358,20 @@ static bool wholeFolder(LaunchJob& job, romm::Client& client,
             knownNow = lindberghprograms::learn(client, kind, id, expectedSize, &name, &lerr);
         if (!knownNow) knownNow = lindberghprograms::known(kind, id, expectedSize, &name);
         if (knownNow) {
+            // A TEKNOPARROT GAME is windowsarcadeloader's by its
+            // .windowsloader file, else Linux Loader's (arcadematch.h).
+            const bool linuxLoader = !windows || arcadematch::isLinuxLoaderName(name);
             const arcadematch::Answer a =
-                windows ? arcadematch::byWindowsId(name) : arcadematch::byProgram(name);
+                windows ? arcadematch::byTeknoParrot(name) : arcadematch::byProgram(name);
             const std::string by =
-                std::string(windows ? "its .windowsloader file, " : "its program, ") +
+                std::string(linuxLoader ? "its program, " : "its .windowsloader file, ") +
                 (name.empty() ? "none" : name);
             if (!pickArcade(job, fsName, a, by)) return false;
             job.arcadePicked = false;
             // A WINDOWS GAME WHOSE WINDOWS SETUP IS NEITHER THERE NOR ABLE TO
             // BE BUILT says so now, before the game comes down: the firmware
             // step above has already fetched whatever file RomM has.
-            if (windows) {
+            if (!linuxLoader) {
                 std::string detail;
                 if (!windowsSetupSays(job, cab::standalone::windowsSetupReady(name, &detail),
                                       name, detail))
@@ -504,32 +507,8 @@ static bool wholeFolder(LaunchJob& job, romm::Client& client,
     return !cancelled(job);
 }
 
-// A LINDBERGH GAME (#620), its whole folder (wholeFolder). The program Linux
-// Loader will start in it is then found as the loader finds it, checked by
-// the loader's fingerprint (arcadematch.h), and made executable with every
-// program beside it, a bit a zip does not carry.
-static void lindberghFolder(LaunchJob& job, romm::Client& client, const int id,
-                            const std::string& fsName, const std::string& entryPath,
-                            const std::string& location, const int64_t expectedSize,
-                            const storage::User& user) {
-    if (!wholeFolder(job, client, lindberghprograms::Kind::Lindbergh, id, fsName, entryPath,
-                     location, expectedSize))
-        return;
-    const std::string program = arcadematch::lindberghProgram(entryPath);
-    uint32_t crc = 0;
-    if (program.empty() || !arcadematch::lindberghFingerprint(program, &crc)) {
-        std::fprintf(stderr, "[arcade] %s: no program Linux Loader starts\n", entryPath.c_str());
-        job.message = "Not supported";
-        job.stage = LaunchJob::Stage::Failed;
-        return;
-    }
-    char print[9];
-    std::snprintf(print, sizeof print, "%08x", crc);
-    if (!pickArcade(job, baseName(program), arcadematch::byFingerprint(crc),
-                    std::string("its fingerprint, ") + print))
-        return;
-    // EVERY PROGRAM BESIDE IT EXECUTABLE: a zip carries no such bit.
-    const std::string dir = program.substr(0, program.find_last_of('/'));
+// EVERY PROGRAM IN A FOLDER EXECUTABLE: a zip carries no such bit.
+static void programsExecutable(const std::string& dir) {
     if (DIR* d = ::opendir(dir.c_str())) {
         while (struct dirent* e = ::readdir(d)) {
             const std::string p = dir + "/" + e->d_name;
@@ -544,8 +523,74 @@ static void lindberghFolder(LaunchJob& job, romm::Client& client, const int id,
         }
         ::closedir(d);
     }
+}
+
+// A GAME LINUX LOADER PLAYS, in its whole folder on the disk (#620, #840):
+// what the loader will start in it, found as the loader finds it
+// (arcadematch.h, linuxLoaderGame). A Unity game is checked by its data
+// folder's name, and handed as that folder, its game's folder being the one
+// it is in; a program by its version, its code's fingerprint or its whole
+// file's (linuxLoaderVersion). Every program beside either is made
+// executable, and a Unity game's players too.
+static void linuxLoaderFolder(LaunchJob& job, romm::Client& client,
+                              const std::string& entryPath, const storage::User& user) {
+    const std::string program = arcadematch::linuxLoaderGame(entryPath);
+    const std::string dir = program.substr(0, program.find_last_of('/'));
+    struct stat pst;
+    if (!program.empty() && ::stat(program.c_str(), &pst) == 0 && S_ISDIR(pst.st_mode)) {
+        if (!pickArcade(job, baseName(program), arcadematch::byProgram(baseName(program)),
+                        "its Unity data folder, " + baseName(program)))
+            return;
+        programsExecutable(dir);
+        programsExecutable(dir + "/unity");
+        if (DIR* d = ::opendir((dir + "/unity").c_str())) {
+            while (struct dirent* e = ::readdir(d))
+                if (e->d_name[0] != '.') programsExecutable(dir + "/unity/" + e->d_name);
+            ::closedir(d);
+        }
+        job.romPath = program;
+        finish(job, client, user);
+        return;
+    }
+    uint32_t crc = 0;
+    bool byFile = false;
+    if (program.empty() || !arcadematch::linuxLoaderVersion(program, &crc, &byFile)) {
+        std::fprintf(stderr, "[arcade] %s: %s\n", entryPath.c_str(),
+                     program.empty() ? "no program or Unity game Linux Loader starts"
+                                     : "a version Linux Loader does not know");
+        job.message = "Not supported";
+        job.stage = LaunchJob::Stage::Failed;
+        return;
+    }
+    char print[9];
+    std::snprintf(print, sizeof print, "%08x", crc);
+    if (!pickArcade(job, baseName(program), arcadematch::byFingerprint(crc),
+                    std::string(byFile ? "its file's fingerprint, " : "its fingerprint, ") + print))
+        return;
+    // PHYSX AND FMOD, which only the library's owner can give (standalone.h,
+    // linuxArcadeFiles): their file named on the page when there is none.
+    if (std::string lacking; cab::standalone::linuxArcadeFiles(program, &lacking) ==
+                             cab::standalone::LinuxFiles::NoFile) {
+        std::fprintf(stderr, "[arcade] %s asks for %s: no linux-arcade-files.tar\n",
+                     program.c_str(), lacking.c_str());
+        job.message = "Needs linux-arcade-files.tar on the server";
+        job.stage = LaunchJob::Stage::Failed;
+        return;
+    }
+    programsExecutable(dir);
     job.romPath = program;
     finish(job, client, user);
+}
+
+// A LINDBERGH GAME (#620), its whole folder (wholeFolder), then what Linux
+// Loader starts in it (linuxLoaderFolder).
+static void lindberghFolder(LaunchJob& job, romm::Client& client, const int id,
+                            const std::string& fsName, const std::string& entryPath,
+                            const std::string& location, const int64_t expectedSize,
+                            const storage::User& user) {
+    if (wholeFolder(job, client, lindberghprograms::Kind::Lindbergh, id, fsName, entryPath,
+                    location, expectedSize))
+        linuxLoaderFolder(job, client, entryPath, user);
 }
 
 // A PINBALL TABLE (#812), its whole folder (wholeFolder): the table's one
@@ -571,10 +616,12 @@ static void pinballFolder(LaunchJob& job, romm::Client& client, const int id,
     finish(job, client, user);
 }
 
-// A WINDOWS ARCADE GAME (#762), its whole folder (wholeFolder). The game is
-// the `<gameid>.windowsloader` file at the top of the folder or one folder
-// down (arcadematch::windowsLoaderFile), which windowsarcadeloader is handed,
-// confirmed by its id against the loader's lists. Then the game's Windows
+// A TEKNOPARROT GAME (#762, #840), its whole folder (wholeFolder). A Windows
+// arcade game is the `<gameid>.windowsloader` file at the top of the folder
+// or one folder down (arcadematch::windowsLoaderFile), which
+// windowsarcadeloader is handed, confirmed by its id against the loader's
+// lists; a game with no such file is Linux Loader's, or none
+// (linuxLoaderFolder). Then a Windows game's Windows
 // setup is built, once, from the Windows files the firmware step brought
 // down (standalone.h, windowsSetup), with words of its own on the page while
 // it is.
@@ -587,9 +634,9 @@ static void windowsFolder(LaunchJob& job, romm::Client& client, const int id,
         return;
     const std::string file = arcadematch::windowsLoaderFile(entryPath);
     if (file.empty()) {
-        std::fprintf(stderr, "[arcade] %s: no .windowsloader file\n", entryPath.c_str());
-        job.message = "Not supported";
-        job.stage = LaunchJob::Stage::Failed;
+        std::fprintf(stderr, "[arcade] %s: no .windowsloader file; asking Linux Loader\n",
+                     entryPath.c_str());
+        linuxLoaderFolder(job, client, entryPath, user);
         return;
     }
     const std::string gameId = arcadematch::windowsGameId(file);
@@ -1106,13 +1153,15 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
     }
 
     // A LINDBERGH GAME (Linux Loader's), its whole folder (lindberghFolder).
-    if (emu && std::strcmp(emu->core, "linuxloader") == 0) {
+    if (emu && std::strcmp(emu->core, "linuxloader") == 0 &&
+        !arcadematch::isWindowsSlug(job.platformSlug)) {
         lindberghFolder(job, client, id, fsName, entryPath, location, expectedSize, user);
         return;
     }
-    // A WINDOWS ARCADE GAME (windowsarcadeloader's), its whole folder too
-    // (windowsFolder).
-    if (emu && std::strcmp(emu->core, "windowsarcadeloader") == 0) {
+    // A TEKNOPARROT GAME (windowsarcadeloader's or Linux Loader's), its whole
+    // folder too (windowsFolder).
+    if (emu && (std::strcmp(emu->core, "windowsarcadeloader") == 0 ||
+                std::strcmp(emu->core, "linuxloader") == 0)) {
         windowsFolder(job, client, id, fsName, entryPath, location, expectedSize, user);
         return;
     }

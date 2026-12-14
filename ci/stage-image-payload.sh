@@ -16,7 +16,8 @@
 # None of these are built here. They are big, they are slow, and they come from
 # somewhere that already builds them properly:
 #
-#   the frontend   .github/workflows/build-frontend.yml (and the Wii bridge)
+#   the frontend   .github/workflows/build-frontend.yml (and the Wii bridge,
+#                  LinkUp and the normal-priority library)
 #   the cores      .github/workflows/build-core.yml, each pinned to an exact
 #                  commit and each asserting that commit back out of the
 #                  finished .so
@@ -49,6 +50,9 @@
 #   bin/cabinetos-frontend
 #   bin/cabinetos-wii-bridge      the Wii Remotes' bridge (#200, wiibridge/)
 #   bin/cabinetos-linkup          LinkUp's own program (#654, linkup/)
+#   normalpriority/{lib,lib64}/libcabinetos-normal-priority.so   Linux Loader's
+#                                 games at normal priority, 32- and 64-bit
+#                                 (#840, normalpriority/)
 #   cores/<core>_libretro.so      x25
 #                                 and, in a folder of its own beside them,
 #                                 FinalBurn Neo's list of high scores
@@ -92,6 +96,7 @@ if [ $# -ge 1 ]; then
     FRONTEND="$SRC/bin/cabinetos-frontend"
     BRIDGE="$SRC/bin/cabinetos-wii-bridge"
     LINKUP="$SRC/bin/cabinetos-linkup"
+    NORMALPRIORITY="$SRC/normalpriority"
     CORES="$SRC/cores"
     SYSTEM="$SRC/system"
     CEMUSRC="$SRC/cemu"
@@ -105,6 +110,7 @@ else
     FRONTEND="$ROOT/frontend/build/cabinetos-frontend"
     BRIDGE="$ROOT/wiibridge/cabinetos-wii-bridge"
     LINKUP="$ROOT/linkup/cabinetos-linkup"
+    NORMALPRIORITY="$ROOT/normalpriority"
     CORES="$ROOT/cores/build"
     SYSTEM="$ROOT/cores/system"
     CEMUSRC="$ROOT/cores/build/cemu"
@@ -151,6 +157,19 @@ install -m 0755 "$BRIDGE" "$OUT/bin/cabinetos-wii-bridge"
 # LinkUp's program, built beside them. Without it the switch in Settings starts nothing.
 [ -f "$LINKUP" ] || { echo "no LinkUp program at $LINKUP" >&2; exit 1; }
 install -m 0755 "$LINKUP" "$OUT/bin/cabinetos-linkup"
+# The normal-priority library, built beside them, each half in the folder
+# named as ld.so names "$LIB" for it. Without it Raw Thrills games end a
+# second after their start (normalpriority/normalpriority.c).
+for half in "lib:ELF 32-bit LSB shared object, Intel" "lib64:ELF 64-bit LSB shared object, x86-64"; do
+    dir=${half%%:*}
+    so="$NORMALPRIORITY/$dir/libcabinetos-normal-priority.so"
+    [ -f "$so" ] || { echo "no normal-priority library at $so" >&2; exit 1; }
+    install -D -m 0755 "$so" "$OUT/normalpriority/$dir/libcabinetos-normal-priority.so"
+    case "$(file -b "$so")" in
+        "${half#*:}"*) ;;
+        *) echo "$so is not a ${half#*:}: $(file -b "$so")" >&2; exit 1 ;;
+    esac
+done
 
 # It has to be an x86-64 executable this machine's kernel will run, not a
 # script, an empty file, a build for another processor, or — the one that has

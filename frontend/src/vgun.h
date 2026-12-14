@@ -95,6 +95,8 @@ void releaseAll();
 std::string name(int n);       // "CabinetOS light gun 1"
 std::string phys(int n);       // "cabinetos-light-gun-1"
 unsigned product(int n);       // 0xcab2, 0xcab3
+// Gun `n`'s event node (`/dev/input/eventN`) while it is open, else empty.
+std::string eventNode(int n);
 constexpr unsigned kVendor = 0x1209;
 // The evdev code each of a gun's buttons is on (lightgun::Button), in
 // `layout`; 0 for one it has none for.

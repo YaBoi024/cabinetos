@@ -212,7 +212,8 @@ struct Emulator {
     // OWN (an arcade board runs until it is switched off), so an end nobody
     // asked for is never the player's: in the first minute the game could not
     // be started (a `.windowsloader` file that names the wrong program opens
-    // and closes), after it the game crashed (windowsarcadeloader, #762).
+    // and closes, a game missing a library), after it the game crashed
+    // (windowsarcadeloader, #762; Linux Loader, #840).
     bool neverQuits;
     // HOW ITS LIGHT-GUN GAMES ARE HANDED THE GUNS (Guns, above): sm2-emu,
     // xemu-chihiro and windowsarcadeloader read the virtual guns; Supermodel
@@ -236,6 +237,13 @@ bool takesGuns(const std::string& core);
 // The codes its virtual guns send their buttons on (vgun.h): RPCS3's Move's
 // for RPCS3, Batocera's layout for every other.
 vgun::Layout gunLayout(const Emulator& e);
+
+// HOW A GAME'S GUNS REACH ITS EMULATOR: the emulator's own way
+// (Emulator::guns), but for Linux Loader on a board other than Sega's
+// Lindbergh, a game of RomM's TeknoParrot platform (#840), whose Raw Thrills
+// and Unity code reads guns from evdev and no pad: there as the virtual guns
+// (lindberghBoard).
+Guns gunsFor(const Emulator& e, const std::string& platformSlug);
 
 // WHERE A PROGRAM THAT TAKES EACH GUN ON A STICK (Guns::Stick) DRAWS THE
 // GAME, as a share of the screen, worked out as the program works it out from
@@ -358,10 +366,13 @@ bool installGame(const Emulator& e, const std::string& entryPath,
 //
 // `romId`: the game's RomM id, for a choice kept per game on this console
 // (a pinball table's Score row, vpxScoreOn).
+//
+// `platformSlug`: the game's platform in RomM, which says which board Linux
+// Loader plays (lindberghBoard).
 bool prepare(const Emulator& e, const std::string& entryPath, const std::string& romPath,
              const std::string& saveDir, const std::string& player, const std::string& title,
-             int romId, int players, quality::Level level, bool guns, bool* missingKeys,
-             std::string* err);
+             int romId, int players, quality::Level level, bool guns,
+             const std::string& platformSlug, bool* missingKeys, std::string* err);
 
 // Where, inside `saveDir`, the game's own save folders are: the root of what
 // travels to RomM as a zip, whose top-level folders are one per game. For
@@ -407,13 +418,24 @@ WindowsSetup windowsSetup(const std::string& gameId, const std::atomic<bool>& ca
 // everything it needs.
 WindowsSetup windowsSetupReady(const std::string& gameId, std::string* detail);
 
-// Whether `entryPath` is the folder a Windows arcade game is mounted from
-// now: its layer (fuse-overlayfs) at `game/` in the loader's home, whose
-// lower folder is a link to it, as one left by a console that went down
-// mid-game stays until the next Windows game's start lets go of it. False
-// for every other folder. No other emulator mounts a game's folder outside
-// its own sandbox, and no launch starts while an emulator of its own runs
-// (App::launchById).
+// THE LIBRARIES A LINUX LOADER GAME LOADS THAT ONLY THE LIBRARY'S OWNER CAN
+// GIVE (#840): PhysX's and FMOD's, in `linux-arcade-files.tar` in RomM's
+// firmware for the TeknoParrot platform (standalone_lindbergh.cpp). Unpacks
+// the file in bios/ when it is new, then reads what `program` asks for, and
+// names in the log every library it asks for that the console has nowhere.
+//   Ready   it can start (what is missing, if anything, is in the log)
+//   NoFile  it asks for one of the file's libraries, `*missing`, and there
+//           is no file
+enum class LinuxFiles { Ready, NoFile };
+LinuxFiles linuxArcadeFiles(const std::string& program, std::string* missing);
+
+// Whether `entryPath` is the folder a TeknoParrot game is mounted from now,
+// in windowsarcadeloader or Linux Loader: its layer (fuse-overlayfs) at
+// `game/` in the loader's home, whose lower folder is a link to it, as one
+// left by a console that went down mid-game stays until that loader's next
+// start lets go of it. False for every other folder. No other emulator
+// mounts a game's folder outside its own sandbox, and no launch starts while
+// an emulator of its own runs (App::launchById).
 bool gameFolderMounted(const std::string& entryPath);
 
 // A pinball table's `.vpx` files (#812): those at the top of its folder, else
@@ -518,12 +540,14 @@ std::string switchKeys();
 // last one never got its saves zipped, and the whole folder is sent then.
 // Xenia's profile is written too, named `player` (x360profile.h).
 //
-// windowsarcadeloader: the game's folder is mounted under this person's layer
+// windowsarcadeloader, and Linux Loader for a TeknoParrot game
+// (`platformSlug`): the game's folder is mounted under this person's layer
 // before the start and let go of after the end (standalone_windows.cpp).
 //
 // Nothing for the others.
 bool beforeStart(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
-                 const std::string& player, const std::string& note, std::string* err);
+                 const std::string& player, const std::string& note,
+                 const std::string& platformSlug, std::string* err);
 bool afterEnd(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
               std::string* err);
 void finished(const Emulator& e, const std::string& saveDir);

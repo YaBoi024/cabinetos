@@ -126,6 +126,10 @@ bool open(int players, bool motion, bool dualsense, bool onlyPlayerOneTilts, boo
           bool dpadOnStick, bool arcadePad);
 void close();
 int count();
+// Player `player`'s plain controller's event node (`/dev/input/eventN`), as a
+// program that names devices by their node is told it: empty for a player
+// with none, or while the stand-in DualSenses are open.
+std::string eventNode(int player);
 // True while player `player`'s controller is a stand-in DualSense carrying
 // its pad's tilt: Eden's motion lines and Cemu's profile then turn motion on
 // for that player.
