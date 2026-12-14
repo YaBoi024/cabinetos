@@ -510,7 +510,7 @@ bool lindberghBoard(const std::string& platformSlug) {
 //
 // IN A LIGHT-GUN GAME each player's virtual gun (vgun.h, Batocera's layout),
 // as the loader's Raw Thrills and Unity code reads a gun
-// (docs/rawthrills-input.md in its source): the aim on ANALOGUE_1 and 2
+// (its Raw Thrills input page, in the fork's docs): the aim on ANALOGUE_1 and 2
 // (gun 2 on 3 and 4), the trigger on BUTTON_1, the pump on BUTTON_2, the
 // front right on BUTTON_3 (Aliens Armageddon's grenade), the rear buttons on
 // Start and Coin, the D-pad on the menu's directions. In any game each

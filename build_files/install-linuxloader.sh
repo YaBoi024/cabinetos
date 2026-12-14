@@ -349,8 +349,8 @@ fi
 # WHAT THE GAMES LOAD THAT FEDORA HAS NOT, in the folders on their library path
 # (standalone_lindbergh.cpp): OpenSSL 1.0 and libiw 30 (above); libcsv under the plain
 # name the loader's patched copies of the games ask for; and libesd, a sound
-# library of 2009 two games name and never call (aderumier's
-# docs/ghostbusters.md), answered by glibc's libdl, empty since glibc 2.34.
+# library of 2009 two games name and never call (aderumier's Ghostbusters
+# page, in his fork's docs), answered by glibc's libdl, empty since glibc 2.34.
 # A Debian package's files, its data.tar unpacked into $2 (no dpkg here).
 deb_data() {
     mkdir -p "$2"
