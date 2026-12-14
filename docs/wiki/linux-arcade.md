@@ -1,102 +1,129 @@
 # Linux arcade games
 
 Sega Lindbergh games, and games from other arcade boards that ran Linux,
-Raw Thrills' and a few other makers', play in Linux Loader. CabinetOS runs
-them with [aderumier's version of Linux Loader](https://github.com/aderumier/linuxloader),
-a separate project, and each game works or not according to it.
+Raw Thrills' and a few other makers', play in aderumier's version of
+[Linux Loader](https://github.com/aderumier/linuxloader), a separate
+project, and each game works or not according to it. Its page lists every
+game it knows and what each one needs.
 
-These are not like the other systems. Each of these games was built for a
-computer of its own, with its own controls and quirks, so they are less
-steady than games on a console: most play well, and some run into problems.
+**Linux arcade games are experimental.** Each of these games was built for
+a computer of its own, with its own controls and quirks, so they are less
+steady than games on a console. Most play well, and some run into
+problems. CabinetOS cannot fix a game that doesn't work in the loader.
 
-## Setting them up, for the library's owner
+## Setting it up, for the library's owner
 
-1. **Lindbergh games go in your `lindbergh` folder**, each as a zip or 7z
-   of its folder (the folder itself plays too). Take `drv/nvidia` out of a
-   TeknoParrot copy first. A DVD image (`.iso`, `.chd`) does not play.
-2. **Raw Thrills and the other Linux games go in the folder RomM knows as
-   TeknoParrot**, the same way: a folder named `teknoparrot`, or any folder
-   you map to TeknoParrot in RomM (**Library management**, then **Folder
-   mappings**). Windows Arcade games share it. Don't run the Windows Arcade
-   script on these: a game without a `.windowsloader` file is the one Linux
-   Loader looks at.
-3. **If you have a game that needs PhysX or FMOD**, Terminator Salvation,
-   Jurassic Park and Halo: Fireteam Raven among them, make
-   `linux-arcade-files.tar` once and add it to RomM ([below](#the-physx-and-fmod-file)).
-   Without it, those games show *Needs linux-arcade-files.tar on the
-   server*.
-4. **Scan** the platforms in RomM.
+Lindbergh games need nothing but their files. Some Raw Thrills and other
+Linux games, Terminator Salvation, Jurassic Park and Halo: Fireteam Raven
+among them, also need PhysX or FMOD: eight libraries CabinetOS is not
+allowed to ship. A script of CabinetOS's packs them into one file,
+`linux-arcade-files.tar`, on your own computer. A Mac, Linux or Windows all
+work. It installs nothing on your computer. Without that file, those games
+show *Needs linux-arcade-files.tar on the server*. If you have none of
+them, start at step 6.
 
-Some copies lack something only the game's own files can carry, such as
-Unity's Linux player for a Unity game, and show *Not supported* until it is
-added. CabinetOS never adds to or changes a game's files. Linux Loader's own
-notes for the game say what it needs.
+**First, open a terminal:**
 
-### The PhysX and FMOD file
+- **Mac:** open the Terminal app.
+- **Linux:** open a terminal.
+- **Windows:** open PowerShell as administrator, type `wsl --install`,
+  restart, then open **Ubuntu** from the Start menu. Type everything below
+  in that Ubuntu window.
 
-`linux-arcade-files.tar` holds eight libraries that CabinetOS is not allowed
-to ship:
+**Once, on your computer:**
 
-- 32-bit, for games such as Terminator Salvation and Jurassic Park:
-  `libPhysXLoader.so.1`, `libPhysXCore.so`, `libNxCooking.so`,
-  `libNxCharacter.so.1`, `libfmod.so.7` and `libfmodstudio.so.7`.
-- 64-bit, FMOD 1.10, for games such as Halo: Fireteam Raven: `libfmod.so.10`
-  and `libfmodstudio.so.10`.
-
-CabinetOS's script makes it on your own computer. A Mac, Linux or Windows
-all work.
-
-1. Open a terminal. On a Mac, open the Terminal app. On Windows, open
-   PowerShell as administrator, type `wsl --install`, restart, then open
-   **Ubuntu** from the Start menu and type everything below in that window.
-2. Download the script, and make it runnable:
+1. Download the script. It is the same one Windows Arcade uses:
    `curl -LO https://raw.githubusercontent.com/MMagTech/cabinetos/main/tools/windows-arcade-admin.sh`
-   then `chmod +x windows-arcade-admin.sh`
-3. Put the six 32-bit libraries in one folder.
-4. For the 64-bit two, sign in at [FMOD's downloads](https://www.fmod.com/download),
-   open **FMOD Engine**, choose **Older**, then version **1.10.20**, and
-   download it for **Linux**. Keep the file as it is.
-5. Run `./windows-arcade-admin.sh linux-files --fmod <the FMOD file> <the folder>`.
-   Leave out `--fmod` and its file if you have no game that needs FMOD 1.10.
-6. Add `linux-arcade-files.tar` to the TeknoParrot platform's firmware in
-   RomM, beside `windows-arcade-files.tar` if you have it.
+2. Make it runnable: `chmod +x windows-arcade-admin.sh`
+3. Put the six 32-bit libraries, from your own TeknoParrot folder, in one
+   folder: `libPhysXLoader.so.1`, `libPhysXCore.so`, `libNxCooking.so`,
+   `libNxCharacter.so.1`, `libfmod.so.7` and `libfmodstudio.so.7`.
+4. For the two 64-bit ones, FMOD 1.10, which Halo: Fireteam Raven needs:
+   sign in at [FMOD's downloads](https://www.fmod.com/download), open
+   **FMOD Engine**, choose **Older**, then version **1.10.20**, and download
+   it for **Linux**. Keep the file as it is.
+5. Make the file: `./windows-arcade-admin.sh linux-files --fmod <the FMOD file> <the folder>`.
+   Leave out `--fmod` and its file if you have no game that needs FMOD
+   1.10. It makes `linux-arcade-files.tar`.
 
-**Never share this file**, here or anywhere: everyone makes their own.
+**For each game:**
+
+6. **A Lindbergh game** goes in your `lindbergh` folder, as a zip or 7z of
+   its folder (the folder itself plays too). Take `drv/nvidia` out of a
+   TeknoParrot copy first. A DVD image (`.iso`, `.chd`) does not play.
+7. **A Raw Thrills or other Linux game** goes, as it is (folder, zip or
+   7z), in the folder RomM knows as TeknoParrot, beside your other arcade
+   folders: a folder named `teknoparrot`, or any folder you map to
+   TeknoParrot in RomM (**Library management**, then **Folder mappings**).
+   Make the folder the first time. Windows Arcade games share it
+   ([Windows Arcade](windows-arcade.md)). Don't run the script's `games`
+   step on these: a game without a `.windowsloader` file is the one Linux
+   Loader plays.
+
+**Once, in RomM:**
+
+8. Add `linux-arcade-files.tar` to the TeknoParrot platform's firmware, as
+   you do for the other arcade BIOS files, beside `windows-arcade-files.tar`
+   if you have it.
+9. Scan the platforms.
+
+After that, each new game is step 6 or 7, then step 9.
+
+**Never share `linux-arcade-files.tar`**, here or anywhere: everyone makes
+their own.
+
+**If a game needs something added to its own files.** Some copies lack
+something only the game's own files can carry, such as Unity's Linux player
+for a Unity game, and show *Not supported* until it is added. CabinetOS
+never adds to or changes a game's files. Linux Loader's notes for the game
+say what it needs.
+
+**If a big game shows *Not supported*.** During a scan, RomM reads inside
+each zip, and gives up on one that takes longer than three minutes. A game
+it gave up on shows *Not supported* on the console. In RomM's container
+settings, raise `SEVEN_ZIP_TIMEOUT` (RomM calls it the 7-Zip timeout, and
+it covers zips too), then scan the platform again with the **Hashes** scan.
+A Quick scan does not read the zip again.
 
 ## What plays
 
-- **Lindbergh:** pad games such as Hummer, OutRun 2 SP SDX, Initial D,
-  Virtua Fighter 5 and After Burner Climax, and with a Sinden light gun
-  plugged in the gun games, such as The House of the Dead 4, Ghost Squad
-  Evolution, Rambo, Too Spicy and Let's Go Jungle.
-- **Raw Thrills and the others:** the versions Linux Loader knows, such as
-  Aliens Armageddon and The Walking Dead, which play with a Sinden light gun
-  plugged in, and pad games of the same boards.
+The games Linux Loader marks as working play on a controller, such as
+Lindbergh's Hummer, OutRun 2 SP SDX, Initial D, Virtua Fighter 5 and After
+Burner Climax. Gun games play with a Sinden light gun plugged in, such as
+Lindbergh's The House of the Dead 4, Ghost Squad Evolution, Rambo and Let's
+Go Jungle, and Raw Thrills' Aliens Armageddon and The Walking Dead, and show
+*Needs a light gun* without one. Games it does not mark as working, versions
+it does not know, and games made for anything but a controller (a mahjong
+panel, a quiz machine) show *Not supported*.
 
-Without a gun, a gun game shows *Needs a light gun*. Mahjong and quiz games,
-a version Linux Loader doesn't know, and a game it marks as not working show
-*Not supported*.
+RomM looks for their covers as arcade games; a cover comes only for a game
+RomM's sources list, so add any other by hand in RomM.
 
 ## Playing
 
 - **The first start is slow:** the whole game downloads and unpacks, and
   needs room for the download and all it unpacks to at once; a zip unpacks
   to more than its own size.
-- **On a controller:** Select puts in a coin and Start starts. **A**, **B**,
-  **X** and **Y** are the cabinet's buttons and the d-pad moves. Lindbergh's
+- **On a controller:** Select puts in a coin, Start starts. **A**, **B**,
+  **X** and **Y** are the cabinet's buttons, and the D-pad moves. Lindbergh's
   driving games: the left stick steers, the triggers accelerate and brake,
   **A** boosts, the shoulders change gear, **Y** changes the view. After
   Burner: the left stick flies, the triggers set the speed, **A** fires the
-  gun, **B** the missiles, **Y** the Climax.
-- **With a light gun in a Lindbergh game:** the trigger shoots, the pump
-  reloads, and so does aiming off the screen; the front right is the gun's
-  own button, the rear left is Start and the game's Action button too, and
-  the D-pad's left and right are the pedals. Select puts in a coin.
-- **With a light gun in a Raw Thrills or other Linux game:** the trigger
-  shoots, the pump is the gun's second button and the front right its third;
-  the rear left is Start, and a tap on the rear right puts in a coin.
-- **Leave by the pause menu**, Exit to Home. There are no save states, and
-  holding Start does nothing. What a game remembers (scores, settings) is
-  your save and goes to RomM.
-- **If a game stops on an error** (Hummer's *Error 1011*), choose Exit to
-  Home and start it again.
+  gun, **B** the missiles, **Y** the Climax. Holding Start does not open
+  settings here.
+- **With a light gun:** the trigger shoots, the rear left is Start, and a
+  tap on the rear right puts in a coin. In a Lindbergh game the pump
+  reloads, and so does shooting off the screen; the front right is the
+  gun's own button, the rear left the game's Action button too, and the
+  gun's D-pad left and right are the pedals. In a Raw Thrills or other
+  Linux game the pump is the gun's second button and the front right its
+  third.
+- **Saves:** what a game keeps, its scores and its settings, is each
+  person's own save, and goes to RomM when you leave, so your other
+  consoles have it too. There are no save states and no RetroAchievements.
+- **Leave by the pause menu**, Exit to Home.
+
+## If a game stops
+
+If a game stops on an error, such as Hummer's *Error 1011*, choose Exit to
+Home in the pause menu and start it again.

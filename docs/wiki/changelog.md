@@ -18,7 +18,7 @@ one you install, so you only ever install the newest.
   owner adds `linux-arcade-files.tar` to the TeknoParrot platform's firmware
   in RomM, made with CabinetOS's script. Without it they say *Needs
   linux-arcade-files.tar on the server*. See
-  [Linux arcade games](linux-arcade.md#the-physx-and-fmod-file) (#840).
+  [Linux arcade games](linux-arcade.md#setting-it-up-for-the-librarys-owner) (#840).
 - **Changed:** Lindbergh games run on a newer Linux Loader, the one these
   games need. They should play as before (#840).
 - **Fixed:** a Lindbergh or Linux arcade game that could not start went
