@@ -38,13 +38,15 @@
 // is not the game saving.
 //
 // AN ARCADE BOARD WHOSE MEMORY IS A FILE THE EMULATOR WRITES AS THE BOARD RUNS
-// (Lindbergh in Linux Loader, Chihiro in xemu-chihiro;
+// (Lindbergh and the TeknoParrot games in Linux Loader, Chihiro in
+// xemu-chihiro, the Windows arcade boards in windowsarcadeloader;
 // catalog::SaveForm::boardMemory) is the other way round: the file changes
 // with nobody saving, as the board counts its coins and its clock. The House
 // of the Dead 4 writes it every 2.0 s in its attract mode, so two looks
 // agreed and a 4K picture was asked of gamescope every 2 s for as long as the
 // game ran, 7 MB written to the drive each time (measured on the reference
-// console, 2026-11-29). No change in play is a moment of saving there, so
+// console, 2026-11-29); every Windows arcade game did the same every 4 to
+// 36 s (the reference console's logs, 2026-12-14). No change in play is a moment of saving there, so
 // the watch does not look while such a game plays, and its picture is the
 // one taken as the game is left, when the memory changed in the sitting
 // (docs/decisions/2026-11-29-an-arcade-boards-save-picture-as-it-is-left.md).
