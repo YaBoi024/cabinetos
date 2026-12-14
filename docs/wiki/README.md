@@ -35,6 +35,8 @@ New here? Flip through the [instruction booklet](booklet.pdf) first.
 
 - [Systems, formats and BIOS](systems.md): what plays, which files, which BIOS.
 - [Arcade](arcade.md): arcade folders in RomM, and what each arcade game gets.
+- [Linux arcade games](linux-arcade.md): Sega Lindbergh, Raw Thrills and other Linux boards: setting them up, and playing.
+- [Windows Arcade](windows-arcade.md): games from Windows-based arcade boards: setting them up, and playing.
 - [Pinball](pinball.md): Visual Pinball X tables: playing them, and setting them out in RomM.
 - [Games on several discs](discs.md): one folder in RomM, Insert or Insert and restart.
 - [Game updates and DLC](game-updates-and-dlc.md): Switch, PS3 and Xbox 360 updates and DLC from RomM.

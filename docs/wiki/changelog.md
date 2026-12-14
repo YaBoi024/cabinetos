@@ -12,13 +12,13 @@ one you install, so you only ever install the newest.
   games go, but without running the Windows Arcade script on it. Gun games
   play with a Sinden light gun plugged in; leave by the pause menu, and what
   the game remembers is your save. A Unity game needs Unity's player added
-  to its folder first. See [Arcade](arcade.md#raw-thrills-and-other-linux-arcade-games) (#840).
+  to its folder first. See [Linux arcade games](linux-arcade.md) (#840).
 - **New:** Linux arcade games that need PhysX or FMOD, such as Terminator
   Salvation, Jurassic Park and Halo: Fireteam Raven, play once the library's
   owner adds `linux-arcade-files.tar` to the TeknoParrot platform's firmware
   in RomM, made with CabinetOS's script. Without it they say *Needs
   linux-arcade-files.tar on the server*. See
-  [Arcade](arcade.md#the-physx-and-fmod-file-for-the-librarys-owner) (#840).
+  [Linux arcade games](linux-arcade.md#the-physx-and-fmod-file) (#840).
 - **Changed:** Lindbergh games run on a newer Linux Loader, the one these
   games need. They should play as before (#840).
 - **Fixed:** a Lindbergh or Linux arcade game that could not start went
@@ -344,7 +344,7 @@ one you install, so you only ever install the newest.
   Windows on the console, which takes a few minutes. Select puts in a coin,
   Start starts, and holding **R3** opens a game's operator settings where it
   has them. On a pad a game's buttons are on **A**, **B**, **X** and **Y** as
-  in the other arcade games, unless the game has a pad layout of its own. See [Arcade](arcade.md#windows-arcade).
+  in the other arcade games, unless the game has a pad layout of its own. See [Windows Arcade](windows-arcade.md).
   ([#762](https://github.com/MMagTech/cabinetos/issues/762))
 - **Fixed:** on a console whose drive was full of games, a system's first
   start could say its BIOS or firmware was not on the server when it was.
@@ -362,7 +362,7 @@ one you install, so you only ever install the newest.
 ## 2026.11.26.4 {#v2026-11-26-4}
 
 - **New:** Sega Lindbergh arcade games, as an experiment: Hummer, Initial D,
-  Virtua Fighter 5, OutRun 2 SP and more. See [Arcade](arcade.md#lindbergh).
+  Virtua Fighter 5, OutRun 2 SP and more. See [Linux arcade games](linux-arcade.md).
   ([#620](https://github.com/MMagTech/cabinetos/issues/620))
 
 ## 2026.11.26.3 {#v2026-11-26-3}
