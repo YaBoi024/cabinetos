@@ -38,6 +38,8 @@
   pages:
     - { file: systems.md, title: "Systems, formats and BIOS" }
     - { file: arcade.md, title: Arcade }
+    - { file: linux-arcade.md, title: Linux arcade games }
+    - { file: windows-arcade.md, title: Windows Arcade }
     - { file: pinball.md, title: Pinball }
     - { file: discs.md, title: Games on several discs }
     - { file: game-updates-and-dlc.md, title: Game updates and DLC }
