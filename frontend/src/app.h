@@ -2341,6 +2341,9 @@ struct App {
     static constexpr float kKeyboardSlide = 0.300f;
     design::Animated keyboardSlide;
     bool snapTaken = false;
+    // Search's keyboard, opened in place back from a game's page, arriving
+    // with the results rather than ahead of them (drawKeyboardAndDissolve).
+    bool searchKeysWithContent = false;
     int pendingDest = -1;
     design::Animated tabDissolve;
     void transitionTo(int d);
@@ -2520,6 +2523,7 @@ struct App {
     void drawHome(float dt, float sc);
     // nav.cpp
     void tickScreens(float dt, screens::Ctx& ctx);
+    float tabContentShown(bool gameUp) const;
     void applyTabContentFade(bool gameUp);
     void drawScreen(float sc);
     void drawScreenGlass(bool gameUp, float sc);
