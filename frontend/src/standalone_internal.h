@@ -208,8 +208,8 @@ GunPicture lindberghGunPictureOf(int nw, int nh, int lines, int sw, int sh);
 std::string lindberghControls(bool guns);
 // Run::start's arguments for Linux Loader, as for xeniaArgs: the sandbox's
 // own /var/tmp before bwrap's "--", the environment entries before the
-// program, then the folder holding the game's program (`romPath`) and its
-// three files.
+// program, then the folder holding the game's program (`romPath`), its
+// three files and, when `romPath` is a program, its bare name.
 void lindberghArgs(std::vector<std::string>& full, const Emulator& e, const std::string& romPath,
                    const std::string& entryPath);
 // A TeknoParrot game's folder under this person's layer, `game/` in their

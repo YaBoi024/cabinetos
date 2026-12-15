@@ -39,9 +39,9 @@ namespace cab::standalone::detail {
 // (arcadematch.h), each gun on its player's virtual controller (below).
 //
 // HOW IT RUNS A GAME. The loader is given the folder holding the game's
-// program (`-g`), finds the program there by its own list of names, and
-// starts it through the shell as a child of its own, with its library loaded
-// into it, which plays the board around the game. So a pause, a quit and a
+// program (`-g`) and the program's own name (lindberghArgs), and starts it
+// through the shell as a child of its own, with its library loaded into it,
+// which plays the board around the game. So a pause, a quit and a
 // kill reach the game only through the loader's whole process group
 // (standalone.h, `gameIsChild`), and the quit is the loader's own (below).
 //
@@ -685,6 +685,20 @@ void lindberghArgs(std::vector<std::string>& full, const Emulator& e,
     full.insert(full.end(), {"-g", game.substr(0, game.find_last_of('/')), "-c",
                              run + "/linuxloader.ini", "-o", run + "/controls.ini", "-d",
                              run + "/gamecontrollerdb.txt"});
+    // AND THE PROGRAM ITSELF, BY ITS BARE NAME, when the game is one: the one
+    // the console chose by its fingerprint (arcadematch.h,
+    // linuxLoaderVersion). Given only the folder, the loader takes the first
+    // name of its own list there is a file of, script or not: Initial D
+    // Arcade Stage 5's folder holds the cabinet's 751-byte start script
+    // `drive.elf`, which comes before `id5.elf`, and the game went back to
+    // Home at once (2026-12-14). A name with no slash after -g is the program
+    // in that folder (mainShared.c, commandOnlyElf; asserted by
+    // cores/arcade-sets.sh). A Unity game is its data folder, not a program,
+    // and is left to the loader; the 64-bit loader it hands such a game, or a
+    // g7 game, to reads no name (linuxloader64.c).
+    struct stat st;
+    if (::stat(romPath.c_str(), &st) == 0 && S_ISREG(st.st_mode))
+        full.insert(full.end(), game.substr(game.find_last_of('/') + 1));
 }
 
 }  // namespace cab::standalone::detail

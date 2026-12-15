@@ -209,6 +209,7 @@ One line per file, under the area it belongs to, in the form `- [name](file.md):
 - [the-console-never-alters-the-library](2026-11-20-the-console-never-alters-the-library.md): the console asks RomM for no write access to the library and never for `me.write`; it changes only a person's own data.
 - [a-library-outside-romms-docs](2026-11-25-a-library-outside-romms-docs.md): a library laid out outside RomM's documentation is not accounted for; RomM's own mark on a file settles what it is.
 - [resume-from-the-newest-state](2026-11-26-resume-from-the-newest-state.md): Resume starts a game from its newest state, on CabinetOS and Cabinet Go alike.
+- [file-names-read-as-utf-8](2026-12-14-file-names-read-as-utf-8.md): the whole program reads file names as UTF-8 (LC_CTYPE alone), so every archive's names outside ASCII unpack, and nothing else of the locale changes.
 
 ### Screens and settings
 

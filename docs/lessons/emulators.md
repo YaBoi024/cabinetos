@@ -532,9 +532,16 @@ code.
   showed once the console's own zips marked such names, which RomM needs to
   hash them as the console does (#346). Found by restoring the pushed save
   on a second console, not by the push, which RomM had accepted. **A save
-  that went up is proven by bringing it down somewhere else.** Zips are read
-  under `cab::Utf8Names`, and an entry libarchive cannot step to is said,
-  never taken for the end (`dirsave.cpp`).
+  that went up is proven by bringing it down somewhere else.** An entry
+  libarchive cannot step to is said, never taken for the end
+  (`dirsave.cpp`). The fix then was a UTF-8 locale for the save code's own
+  threads only, and the same fault came back for a game's archive on
+  2026-12-14: Initial D Arcade Stage 8 Infinity, with two Japanese names,
+  unpacked 1,643 of its 5,913 files and was marked whole, and the game said
+  Not supported. **A fix for one caller of a library is a fix for none of
+  the others.** Since then the program reads every name as UTF-8 from its
+  start (`main.cpp`, LC_CTYPE alone), and every unpacking loop fails on a
+  warning or error rather than stopping quietly (`romfile.cpp`).
 
 - **ASKED TO WRITE EVERY ZIP NAME AS UTF-8, LIBARCHIVE GARBLED ONE THAT WAS
   NOT.** With `hdrcharset=UTF-8` a Shift-JIS file name (a Japanese GameCube

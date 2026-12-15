@@ -1201,7 +1201,7 @@ int test() {
               "mj2 n - =SBHC:mj2\n"
               "questofd n -\n"),
         parse("# linuxloader\n"
-              "!programs a.elf abc game gsevo hod4M.elf hummer_Master.elf mj4 vsg\n"
+              "!programs a.elf abc drive.elf game gsevo hod4M.elf hummer_Master.elf id5.elf mj4 vsg\n"
               "a.elf w -\n"
               "abc w -\n"
               "game w ?\n"
@@ -1541,6 +1541,18 @@ int test() {
               "and a third header that is never run has none");
         for (const char* f : {"/vsg", "/elf/a.elf", "/elf/hummer_Master.elf", "/data/rwe", "/data/rw"})
             ::unlink((top + f).c_str());
+        // Initial D Arcade Stage 5's folder (2026-12-14): the cabinet's start
+        // script `drive.elf`, a name the loader's list has before `id5.elf`,
+        // beside the program. The program is the one found, which the loader
+        // is then handed by name (standalone_lindbergh.cpp, lindberghArgs).
+        const std::string script(751, '#');
+        const bool id5 = touch(top + "/elf/drive.elf",
+                               std::vector<unsigned char>(script.begin(), script.end())) &&
+                         touch(top + "/elf/id5.elf", elf);
+        check(id5 && programIn(cats[6].programs, top) == top + "/elf/id5.elf",
+              "a start script named as a program before the game's is passed over for it");
+        ::unlink((top + "/elf/drive.elf").c_str());
+        ::unlink((top + "/elf/id5.elf").c_str());
         // A zip that held the game's own folder: the program two folders down.
         ::mkdir((top + "/Hummer").c_str(), 0755);
         ::mkdir((top + "/Hummer/elf").c_str(), 0755);

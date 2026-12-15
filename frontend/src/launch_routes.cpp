@@ -526,8 +526,8 @@ static void programsExecutable(const std::string& dir) {
 }
 
 // A GAME LINUX LOADER PLAYS, in its whole folder on the disk (#620, #840):
-// what the loader will start in it, found as the loader finds it
-// (arcadematch.h, linuxLoaderGame). A Unity game is checked by its data
+// what the loader will start in it (arcadematch.h, linuxLoaderGame), a
+// program then named to the loader (standalone_lindbergh.cpp, lindberghArgs). A Unity game is checked by its data
 // folder's name, and handed as that folder, its game's folder being the one
 // it is in; a program by its version, its code's fingerprint or its whole
 // file's (linuxLoaderVersion). Every program beside either is made

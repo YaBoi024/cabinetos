@@ -115,6 +115,24 @@ bool isContainer(Kind k) {
            k == Kind::Tar || k == Kind::Gzip;
 }
 
+namespace {
+
+// WHY AN ARCHIVE STOPPED BEFORE ITS END, after `files` of its files: a
+// header libarchive answered with an error, or with a warning, which every
+// loop here takes for a failure. A warning on a header is a member that
+// cannot be written as the archive holds it, a name it could not convert
+// above all: in the C locale, a name the zip marks as UTF-8 outside ASCII
+// (main.cpp now reads names as UTF-8). Before 2026-12-14 these loops ran
+// while each header was ARCHIVE_OK, so Initial D Arcade Stage 8 Infinity
+// stopped at 1,643 of its 5,913 files, said nothing, and was noted whole.
+std::string ended(struct archive* a, size_t files) {
+    const char* why = archive_error_string(a);
+    return "the archive stopped after " + std::to_string(files) +
+           (files == 1 ? " file: " : " files: ") + (why ? why : "an entry could not be read");
+}
+
+}  // namespace
+
 bool extractAll(const std::vector<uint8_t>& in, std::vector<Member>* out,
                 std::string* err) {
     out->clear();
@@ -132,7 +150,8 @@ bool extractAll(const std::vector<uint8_t>& in, std::vector<Member>* out,
     }
 
     struct archive_entry* entry = nullptr;
-    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    int next;
+    while ((next = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (archive_entry_filetype(entry) != AE_IFREG) continue;   // skip directories
         const char* name = archive_entry_pathname(entry);
         Member m;
@@ -153,6 +172,13 @@ bool extractAll(const std::vector<uint8_t>& in, std::vector<Member>* out,
             m.bytes.insert(m.bytes.end(), buf, buf + n);
         }
         out->push_back(std::move(m));
+    }
+    // An archive that ends before its end, on a warning as on an error, is
+    // a failure, never the members read so far (ended).
+    if (next != ARCHIVE_EOF) {
+        if (err) *err = ended(a, out->size());
+        archive_read_free(a);
+        return false;
     }
 
     archive_read_free(a);
@@ -224,7 +250,9 @@ std::string eachMember(const std::string& path, Kind k, const std::string& outDi
         names.insert(folded(path.substr(outDir.size() + 1)));
 
     struct archive_entry* entry = nullptr;
-    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    size_t files = 0;
+    int next;
+    while ((next = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (archive_entry_filetype(entry) != AE_IFREG) continue;
         const char* raw = archive_entry_pathname(entry);
         if (!raw) continue;
@@ -265,12 +293,18 @@ std::string eachMember(const std::string& path, Kind k, const std::string& outDi
             return {};
         }
         any = true;
+        ++files;
 
         // By the file's own name: a dot in a folder's name is not an extension.
         if (best.empty() &&
             coreAccepts(validExtensions, extensionOf(rel.substr(rel.find_last_of('/') + 1))))
             best = out;
         if (size > biggestSize) { biggestSize = size; biggest = out; }
+    }
+    if (next != ARCHIVE_EOF) {
+        if (err) *err = ended(a, files);
+        archive_read_free(a);
+        return {};
     }
     archive_read_free(a);
 
@@ -303,7 +337,8 @@ int64_t unpackedSize(const std::string& path, const std::string& validExtensions
     // and costs a seek rather than a decompression.
     int64_t total = 0;
     struct archive_entry* entry = nullptr;
-    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    int next;
+    while ((next = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (archive_entry_filetype(entry) != AE_IFREG) continue;
         // A format that streams may not declare a size. Zero then means "I do
         // not know" rather than "empty", and the honest answer is to say so
@@ -316,7 +351,9 @@ int64_t unpackedSize(const std::string& path, const std::string& validExtensions
         total += archive_entry_size(entry);
     }
     archive_read_free(a);
-    return total;
+    // An index read only in part says nothing of the whole: "I do not know"
+    // too, and the unpacking that follows fails on the same entry (ended).
+    return next == ARCHIVE_EOF ? total : 0;
 }
 
 bool prepareFile(const std::string& downloadedPath, const std::string& outDir,
