@@ -4,6 +4,13 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **Changed:** going back from a game's page to Search, after looking or
+  after playing, brings the keyboard back with what you typed, and leaves you
+  on the game you opened. Before, the keyboard stayed away until you pressed
+  Down.
+
 ## 2026.12.15 {#v2026-12-15}
 
 - **Fixed:** a Windows Arcade game took a picture for its save every few

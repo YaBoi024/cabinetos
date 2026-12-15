@@ -84,6 +84,8 @@ Type on the on-screen keyboard and results appear as you go. **Start** (or
 **done**) moves into the results; **B** goes back to Home. A game its
 system's grid shows greyed is found too, greyed last and saying why, and opens
 the same page.
+Back from a game's page, whether you played or not, Search is as you left
+it: the results on that game, and the keyboard below with what you typed.
 
 ## Offline
 
