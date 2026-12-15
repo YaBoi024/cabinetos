@@ -666,9 +666,10 @@ static void windowsFolder(LaunchJob& job, romm::Client& client, const int id,
 // The copies are const, as the lambda's were.
 // WHAT A FOLDER GAME STARTS, of its files `mine` (name, size) in `entry`: a
 // disc's sheet (.cue, .gdi) over its tracks, then a file the emulator lists,
-// then the largest. AN ARCADE GAME STARTS ITS ZIP, never the largest file,
-// which is its CHD: the archive named after the game first, then the first
-// by name; or a Chihiro game's converted image, which is all of it. Empty
+// then the largest. AN ARCADE GAME ITS FILES PICK FOR (`arcade`) STARTS ITS
+// ZIP, never the largest file, which is its CHD: the archive named after the
+// game first, then the first by name; or a Chihiro game's converted image,
+// which is all of it. A Triforce game is a disc like any other. Empty
 // when there is none. Known from RomM's list before a byte comes down, so the
 // room asked first counts what it unpacks to (#767).
 static std::string bootIn(const std::vector<std::pair<std::string, int64_t>>& mine,
@@ -900,6 +901,25 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         job.total = 0;
     }
     if (cancelled(job)) return;
+
+    // A TRIFORCE GAME WITH NO SEGABOOT ENDS HERE (#618), before it comes
+    // down, as a Chihiro board with none does: the Dolphin core starts the
+    // game anyway, and the Mario Karts then stop at "CAMERA ERROR" for ever.
+    // By the name and size the core opens, which the firmware step placed
+    // (catalog::firmwareAliases), from the server or from an earlier start.
+    if (slug == "triforce") {
+        const catalog::FirmwareAliases fa = catalog::firmwareAliases(slug, fsSlug);
+        const std::string boot = storage::biosDir() + "/" + fa.names.front();
+        struct stat st;
+        if (::stat(boot.c_str(), &st) != 0 || st.st_size != fa.sizeBytes) {
+            std::fprintf(stderr, "[firmware] no %s of %lld bytes in bios/\n", fa.names.front(),
+                         static_cast<long long>(fa.sizeBytes));
+            job.message = job.biosMissing.load() ? "No " + job.systemName + " BIOS on the server"
+                                                 : std::string("Couldn't start this game");
+            job.stage = LaunchJob::Stage::Failed;
+            return;
+        }
+    }
 
     // A GAME ON SEVERAL DISCS (#162): every disc fetched by its file id,
     // not as the zip RomM makes of the folder (which carries manuals,
@@ -1267,7 +1287,7 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
             // lists nothing inside an archive in a folder, so what it holds
             // is taken as its own size again (cache::roomToUnpack), and asked
             // once more by its own index once it is down, below.
-            online = bootIn(mine, entry, job.arcade, fsName, validExts);
+            online = bootIn(mine, entry, job.arcade && !job.arcadePicked, fsName, validExts);
             int64_t unpacks = 0;
             for (const auto& [n, size] : mine) {
                 std::string here;
@@ -1348,7 +1368,9 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         // Flycast look, `<game>/<set>/`, linked to the copies at the top,
         // which are what the cache keeps and counts.
         const std::string boot =
-            online.empty() ? bootIn(mine, entry, job.arcade, fsName, validExts) : online;
+            online.empty() ? bootIn(mine, entry, job.arcade && !job.arcadePicked, fsName,
+                                   validExts)
+                           : online;
         if (job.arcade && !boot.empty()) {
             const std::string set = baseName(boot).substr(0, baseName(boot).find_last_of('.'));
             for (const auto& [n, size] : mine) {
@@ -1403,7 +1425,8 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
     // lists what a loose zip or 7z holds, and the game's record keeps that
     // list for a launch with no server, so a set whose files fit no emulator
     // says so before any download. With neither, finish reads the archive.
-    if (job.arcade) {
+    // Not a game its folder already picked for (arcadematch::playsByFolder).
+    if (job.arcade && !job.arcadePicked) {
         std::vector<romm::ArchiveMember> members;
         std::vector<romm::RomFile> files;
         std::string lerr;

@@ -653,10 +653,12 @@ bool isArcadeSlug(const std::string& slug) {
     for (const char* s : {"arcade", "mame", "mame-advmame", "fbneo", "fba", "naomi", "naomi2",
                           "naomigd", "atomiswave", "gaelco", "cps1", "cps2", "cps3", "neogeomvs",
                           "neogeoaes", "stv", "model2", "model3", "chihiro", "lindbergh",
-                          "teknoparrot"})
+                          "teknoparrot", "triforce"})
         if (slug == s) return true;
     return false;
 }
+
+bool playsByFolder(const std::string& slug) { return slug == "triforce"; }
 
 bool isWindowsSlug(const std::string& slug) { return slug == "teknoparrot"; }
 
@@ -1452,7 +1454,11 @@ int test() {
               !isWindowsSlug("windows-arcade"),
           "the Windows arcade games known by RomM's label for them, and no other label taken "
           "for it");
-    check(!isArcadeSlug("triforce") && !isArcadeSlug("dc"),
+    check(isArcadeSlug("triforce"), "and RomM's own label for Triforce's folder (#618)");
+    check(playsByFolder("triforce") && !playsByFolder("arcade") && !playsByFolder("chihiro") &&
+              !playsByFolder("lindbergh"),
+          "Triforce's games play by their folder, and no other arcade folder's");
+    check(!isArcadeSlug("hikaru") && !isArcadeSlug("dc"),
           "a board no emulator here plays is not, nor is Dreamcast");
 
     // LINDBERGH: a game's folder, known by its program, never by a name.

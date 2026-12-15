@@ -4,6 +4,16 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **New:** Triforce arcade games play, in the Arcade tile: Mario Kart Arcade
+  GP, Mario Kart Arcade GP 2 and F-Zero AX were tried. Put each game's disc
+  in RomM's `triforce` folder, and `segaboot.gcm` as that folder's firmware.
+  Both Mario Karts start with no camera error and no wait for linked
+  cabinets, and a player's card is part of your save. Hold Start for a
+  second for the board's test menu. See
+  [Triforce](arcade.md#triforce) (#618).
+
 ## 2026.12.15.4 {#v2026-12-15-4}
 
 - **Fixed:** a Lindbergh game whose folder also holds the cabinet's start

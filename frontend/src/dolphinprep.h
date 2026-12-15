@@ -1,7 +1,7 @@
-// What Dolphin needs before a GameCube or Wii game boots: its configuration,
-// a path it will open, and one shader cache per console; and the RetroArch
-// cheat files it once wrote, removed at start-up. Moved out of main.cpp in the
-// restructure (#398).
+// What Dolphin needs before a GameCube, Wii or Triforce game boots: its
+// configuration, a path it will open, one shader cache per console, and a
+// Triforce board's BIOS and patch codes; and the RetroArch cheat files it once
+// wrote, removed at start-up. Moved out of main.cpp in the restructure (#398).
 
 #pragma once
 
@@ -11,3 +11,4 @@ void shareDolphinCache(const std::string& saveDir);
 void clearDolphinCheats();
 std::string dolphinReadablePath(const std::string& romPath, int romId);
 void writeDolphinConfig(const std::string& saveDir);
+void prepareTriforce(const std::string& saveDir);

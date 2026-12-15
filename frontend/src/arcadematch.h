@@ -78,7 +78,8 @@
 
 namespace arcadematch {
 
-// The RomM platform slugs whose games are arcade games, all picked here:
+// The RomM platform slugs whose games are arcade games, all picked here but
+// Triforce's (playsByFolder):
 // `arcade`, `cps1`, `cps2`, `cps3`, `neogeomvs`, `neogeoaes`, `stv`, `model2`,
 // `model3`, and the labels RomM gives each emulator's folder from
 // rommapp/romm#5273 on: `mame`, `mame-advmame`, `fbneo`, `fba`, `naomi`,
@@ -87,10 +88,17 @@ namespace arcadematch {
 // games xemu-chihiro plays, `lindbergh` (RomM 5.5.0-alpha.1 on;
 // rommapp/romm#5273), whose games Linux Loader plays, and `teknoparrot`,
 // RomM's label for games from Windows-based arcade boards (#762), whose games
-// windowsarcadeloader plays. RomM's other new boards (Triforce, Hikaru and the
-// like) have no emulator here, so get no tile.
+// windowsarcadeloader plays, and `triforce` (RomM 5.5; rommapp/romm#5273),
+// whose games the Dolphin core plays (#618). RomM's other new boards (Hikaru
+// and the like) have no emulator here, so get no tile.
 // Dreamcast's folder is not one, though a zip in it is asked about Flycast.
 bool isArcadeSlug(const std::string& slug);
+// Whether an arcade platform's games all play in one emulator, named by the
+// platform and never by a file: Triforce's, whose games are GameCube-style
+// discs with no set name, in the Dolphin core (catalog.cpp's `triforce` row).
+// Nothing in this file is asked about them, and Play does not open them to
+// pick an emulator (launch_routes.cpp, finish).
+bool playsByFolder(const std::string& slug);
 // Whether a platform is the Windows arcade games': RomM's label
 // `teknoparrot`, one of its arcade platforms (its `ARCADE_PLATFORMS`, RomM
 // 5.5), for which it looks covers up as arcade games. The folder may have any

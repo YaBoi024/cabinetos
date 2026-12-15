@@ -69,6 +69,11 @@ namespace catalog {
 // memory sizes AnyBOR learns (`Saves/.obor_peak_*`), nor its unpacking in
 // `AnyBOR-cache/` beside the root. A game renamed on RomM is another folder
 // to AnyBOR, so it starts that game's saves afresh.
+//
+// TRIFORCE TOO (#618): `User/Triforce/` in Dolphin's user directory, where
+// the core keeps a player's cards and the board's memory by the game's id,
+// of which the save takes those (inDirectorySave) in RomM's arcade form
+// (SaveForm::aloneAsItIs).
 const char* directorySaveRoot(const char* core, const std::string& platformSlug,
                               const std::string& titleId);
 
@@ -82,7 +87,8 @@ const char* gameCubeRegion(const std::string& titleId);
 // Whether a file under that root is part of the save, by its path relative
 // to the root. Everything is, for PSP. For GameCube, the `.gci` files only;
 // for MAME 0.289, the board's memory and its high scores only; for OpenBOR,
-// each `<game>/<build>/Saves/` folder without AnyBOR's own files.
+// each `<game>/<build>/Saves/` folder without AnyBOR's own files; for
+// Triforce, the cards, the board's backup and the media board's memory.
 bool inDirectorySave(const char* core, const std::string& platformSlug,
                      const std::string& titleId, const std::string& relPath);
 
@@ -309,12 +315,16 @@ struct FirmwareAliases {
 };
 
 // THE SYSTEMS THAT CANNOT START WITHOUT THEIR OWN BIOS: 3DO, Saturn, Sega
-// CD, PlayStation 2 and TurboGrafx-CD (#90). Every other system either needs
+// CD, PlayStation 2 and TurboGrafx-CD (#90), and Triforce, whose Mario Karts
+// stop at a camera error for ever without segaboot.gcm (#618). Every other
+// system either needs
 // none or its core carries a stand-in (PlayStation, Dreamcast, GBA, DS,
 // GameCube). Arcade is not here on purpose: this console expects non-merged
 // sets, which carry each board's BIOS inside the game's own zip (MMagTech,
 // 2026-09-27; Metal Slug 2's zip holds the whole Neo Geo BIOS). Used only
-// to word a failure, never to refuse a launch.
+// to word a failure, never to refuse a launch, but Triforce's: its core
+// starts with none, so a start with no segaboot.gcm ends before the game
+// comes down (launch_routes.cpp).
 bool needsBios(const std::string& slug);
 
 // What to copy where, for this platform, or nothing for the platforms whose
@@ -455,7 +465,8 @@ struct SaveForm {
     // several as a zip with no folders, as RomM takes an arcade save
     // (docs/decisions/2026-11-25-arcade-saves-in-romms-form.md): xemu-chihiro's
     // folder holds only the emulator's own files, no folder in it (saves.cpp,
-    // aloneInFolder). Other folder saves always travel as a zip.
+    // aloneInFolder), as Linux Loader's and Triforce's in the Dolphin core
+    // do. Other folder saves always travel as a zip.
     bool aloneAsItIs = false;
     // AN ARCADE BOARD'S OWN MEMORY, WHICH THE EMULATOR WRITES AS THE BOARD
     // RUNS, nobody saving: the board keeps its counts and its clock there. The

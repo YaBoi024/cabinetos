@@ -235,7 +235,8 @@ bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
     job.arcade = cov.arcade;
     job.startedByGun = false;
     job.startedByPad = 0;
-    job.arcadePicked = false;
+    // A Triforce game's emulator is its folder's, never asked of its file.
+    job.arcadePicked = arcadematch::playsByFolder(game.platformSlug);
     job.lightGunGame = false;
     job.homeGun = {};
     job.fourPlayerAdapter.clear();
@@ -946,6 +947,9 @@ void App::restoreBeforeLoad(LaunchContext& c) {
         copyMiisInto(launchJob.miiSaves, launchJob.platformFsSlug, launchJob.coreName,
                      c.saveDir);
     if (launchJob.coreName == "dolphin") shareDolphinCache(c.saveDir);
+    // A Triforce board's BIOS and the Mario Karts' patch codes (#618).
+    if (launchJob.platformSlug == "triforce" && launchJob.coreName == "dolphin")
+        prepareTriforce(c.saveDir);
     const std::string cores = launchJob.corePath.substr(0, launchJob.corePath.find_last_of('/'));
     // MAME 0.289's plugins, the ini that starts its high scores, and this
     // person's scores for the game (mamehome.h).

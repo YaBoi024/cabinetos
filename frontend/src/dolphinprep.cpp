@@ -1,5 +1,6 @@
 #include "dolphinprep.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -8,6 +9,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -145,4 +147,59 @@ void writeDolphinConfig(const std::string& saveDir) {
         std::fprintf(stderr, "[save] could not write %s - an old GameCube card will not be "
                      "read into the save folder\n", path.c_str());
     }
+}
+
+// A TRIFORCE GAME'S BOARD (#618), before the core boots, in this person's
+// Dolphin user directory for the game.
+//
+// SEGABOOT.GCM, A WRITABLE COPY at `User/Triforce/`, where the core reads it
+// at our pin: it opens it with "rb+" (AMMediaboard.cpp), so a link to the
+// read-only image or to `bios/` would fail ("Failed to read") and leave the
+// board's test menu off. Copied from `bios/`, where the firmware step put it
+// under the core's name (catalog::firmwareAliases), whenever the two differ.
+// The start refuses a game with none (launch_routes.cpp). libretro/dolphin
+// #502, after our pin, reads it from the system folder first;
+// cores/build-core.sh stops when the path moves.
+//
+// THE PATCH CODES THE MARIO KARTS NEED, laid over `User/GameSettings/` at
+// every start: one file per game id, as the image carries them
+// (frontend/data/triforce-game-settings/), each its OnFrame patches turned
+// on. The core applies those with its cheat option off (PatchEngine.cpp,
+// LoadPatches, at our pin; cores/build-core.sh stops when that changes).
+// Only the copies tested have a file; any other plays without (docs/
+// decisions/2026-12-15-triforce-patch-codes.md). CABINETOS_TRIFORCE_SETTINGS
+// names another folder, for a build tried outside the image.
+void prepareTriforce(const std::string& saveDir) {
+    const std::string board = saveDir + "/User/Triforce";
+    storage::makeDirs(board);
+    const std::vector<uint8_t> boot = cab::readBytes(storage::biosDir() + "/segaboot.gcm");
+    const std::string copy = board + "/segaboot.gcm";
+    if (!boot.empty() && cab::readBytes(copy) != boot) {
+        if (cab::writeBytes(copy, boot, 0644))
+            std::fprintf(stderr, "[triforce] segaboot.gcm (%zu bytes) copied to %s\n",
+                         boot.size(), copy.c_str());
+        else
+            std::fprintf(stderr, "[triforce] could not copy segaboot.gcm to %s\n", copy.c_str());
+    }
+
+    const char* env = std::getenv("CABINETOS_TRIFORCE_SETTINGS");
+    const std::string from =
+        env && *env ? env : "/usr/share/cabinetos/triforce-game-settings";
+    const std::string to = saveDir + "/User/GameSettings";
+    DIR* d = ::opendir(from.c_str());
+    if (!d) {
+        std::fprintf(stderr, "[triforce] no game settings at %s: %s\n", from.c_str(),
+                     std::strerror(errno));
+        return;
+    }
+    storage::makeDirs(to);
+    while (const dirent* e = ::readdir(d)) {
+        const std::string name = e->d_name;
+        if (name.size() <= 4 || name.compare(name.size() - 4, 4, ".ini") != 0) continue;
+        const std::vector<uint8_t> bytes = cab::readBytes(from + "/" + name);
+        if (bytes.empty() || cab::readBytes(to + "/" + name) == bytes) continue;
+        if (!cab::writeBytes(to + "/" + name, bytes))
+            std::fprintf(stderr, "[triforce] could not write %s/%s\n", to.c_str(), name.c_str());
+    }
+    ::closedir(d);
 }

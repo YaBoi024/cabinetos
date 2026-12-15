@@ -129,7 +129,9 @@ struct LaunchJob {
     std::string corePath;
     // AN ARCADE GAME (catalog::Coverage::arcade): its emulator was named at
     // the press by its zip's name, and the worker asks again of its files
-    // (arcadematch.h). `arcadePicked` once it has; `coreChanged` when the
+    // (arcadematch.h). `arcadePicked` once it has, and from the press for a
+    // game its folder names the emulator of (arcadematch::playsByFolder,
+    // Triforce's), whose files are never asked; `coreChanged` when the
     // files named another emulator, `coreName` and `corePath` then being
     // that one's, which the frame thread loads behind the curtain
     // (pumpLaunch). Written by the worker before Ready, as `romPath` is.

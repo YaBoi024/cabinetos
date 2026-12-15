@@ -389,6 +389,11 @@ SaveForm saveForm(const char* core, const std::string& slug) {
     // a zip with no folders (SaveForm::aloneAsItIs); each is the board's own
     // memory, written as the board runs (SaveForm::boardMemory).
     if (name == "xemu-chihiro" || name == "linuxloader") f.aloneAsItIs = f.boardMemory = true;
+    // Triforce's in the Dolphin core the same way (#618): the board's backup
+    // is written at each byte the game changes (EXI_DeviceBaseboard.cpp at
+    // our pin), its credits and settings among them. Sigil has no row for
+    // Triforce; the core's name goes as it does for GameCube.
+    if (name == "dolphin" && slug == "triforce") f.aloneAsItIs = f.boardMemory = true;
     // A TeknoParrot game's in Linux Loader holds folders (`game/`): a zip,
     // as a Windows arcade game's.
     if (name == "linuxloader" && arcadematch::isWindowsSlug(slug)) f.aloneAsItIs = false;
@@ -469,6 +474,7 @@ const char* directorySaveRoot(const char* core, const std::string& platformSlug,
     if (manifestName(core) == "anybor") return "AnyBOR";
     if (manifestName(core) == "dolphin" && platformSlug == "wii")
         return wii::isMiiChannel(titleId) ? "User/Wii" : "User/Wii/title";
+    if (manifestName(core) == "dolphin" && platformSlug == "triforce") return "User/Triforce";
     if (manifestName(core) == "dolphin" && platformSlug == "ngc") {
         const char* region = gameCubeRegion(titleId);
         if (!region) return nullptr;
@@ -510,6 +516,24 @@ bool inDirectorySave(const char* core, const std::string& platformSlug,
             return false;
         const std::string file = relPath.substr(relPath.find_last_of('/') + 1);
         return !file.empty() && file.compare(0, 11, ".obor_peak_") != 0;
+    }
+    // Triforce (#618): a player's cards, the board's backup and the media
+    // board's memory, as the Dolphin core names them after the game's id
+    // (`tricard_GNLE82.bin`, `tricard_<id>_slot1.bin`, `tribackup_<id>.bin`,
+    // `tridimm_<id>.bin`), at the folder's top. Not the network settings and
+    // the media check every game shares (`trinetcfg.bin`, `trinetctrl.bin`,
+    // `triextra.bin`), the media board's `backup_<id>.bin`, which it writes
+    // and never reads, the stand-in backup it writes when the real one will
+    // not open (`tribackup_tmp_<random><id>.bin`), nor the BIOS
+    // (dolphinprep.cpp, prepareTriforce). The core's names are checked as it
+    // builds (cores/build-core.sh, dolphin).
+    if (core && manifestName(core) == "dolphin" && platformSlug == "triforce") {
+        auto starts = [&](const char* b) { return relPath.compare(0, std::strlen(b), b) == 0; };
+        const std::string bin = ".bin";
+        return relPath.find('/') == std::string::npos && relPath.size() > bin.size() &&
+               relPath.compare(relPath.size() - bin.size(), bin.size(), bin) == 0 &&
+               (starts("tricard_") || (starts("tribackup_") && !starts("tribackup_tmp_")) ||
+                starts("tridimm_"));
     }
     // Chihiro: the board's backup, the media board's and a player's card, as
     // xemu-chihiro names them, and not the temporary file it writes each
@@ -574,7 +598,7 @@ const SaveFile* bareFile(const std::vector<SaveFile>& files, const std::string& 
 
 bool needsBios(const std::string& slug) {
     return slug == "3do" || slug == "saturn" || slug == "segacd" || slug == "ps2" ||
-           slug == "turbografx-cd";
+           slug == "turbografx-cd" || slug == "triforce";
 }
 
 FirmwareAliases firmwareAliases(const std::string& slug, const std::string& fsSlug) {
@@ -616,6 +640,13 @@ FirmwareAliases firmwareAliases(const std::string& slug, const std::string& fsSl
     // RomM sent and what anyone looking would expect to find.
     if (slug == "dc")
         return {2097152, {"dc_boot.bin"}, "dc"};
+
+    // Triforce: the board's BIOS, `segaboot.gcm`, 2 MB, under the one name
+    // the Dolphin core opens (#618). It reads it from the person's own
+    // `User/Triforce/`, so the start copies it on from `bios/`
+    // (dolphinprep.cpp, prepareTriforce).
+    if (slug == "triforce")
+        return {2097152, {"segaboot.gcm"}, nullptr};
 
     return {};
 }

@@ -2,7 +2,7 @@
 
 Arcade games come in two kinds here. Most play from MAME's sets: put each in
 its folder, add a BIOS where one is needed, and it plays. That is this page,
-with Sega Chihiro. The rest come from arcade boards that were PCs running
+with Sega Chihiro and Triforce. The rest come from arcade boards that were PCs running
 Linux or Windows, and each kind needs setting up once, on a page of its own:
 
 - [Linux Arcade](linux-arcade.md): Sega Lindbergh, Raw Thrills and other
@@ -21,6 +21,7 @@ Linux or Windows, and each kind needs setting up once, on a page of its own:
 | `stv` | Sega ST-V |
 | `model2`, `model3` | Sega Model 2 and Model 3 |
 | `chihiro` | Sega Chihiro ([below](#chihiro)) |
+| `triforce` | Triforce ([below](#triforce)) |
 | `lindbergh` | Sega Lindbergh ([Linux Arcade](linux-arcade.md)) |
 | `teknoparrot` | Games from Windows-based boards ([Windows Arcade](windows-arcade.md)) and from Linux-based boards such as Raw Thrills' ([Linux Arcade](linux-arcade.md)) |
 | `fbneo`, `fba` | FinalBurn Neo sets |
@@ -48,7 +49,8 @@ it.
 4. **Add the BIOS:** Naomi, Naomi 2, Naomi GD-ROM and Atomiswave need their
    BIOS zips as RomM firmware for that folder: `naomi.zip`, `naomi2.zip`,
    `naomigd.zip` and `awbios.zip`. Other arcade games carry theirs inside
-   each zip, apart from Chihiro ([below](#chihiro)).
+   each zip, apart from Chihiro ([below](#chihiro)) and Triforce
+   ([below](#triforce)).
 
 **CPS3:** a CD set, a small zip and a CHD, installs the game into the board
 the first time each person plays it, about 22 minutes: choose *Rewrite the
@@ -89,6 +91,35 @@ A zip whose files do not match its set says so when you press Play.
 - **A player's card** is made the first time you put one in, and is part of
   your save from then on.
 
+## Triforce
+
+- **Each game is its disc**, as RomM has it, for example `F-Zero AX (Japan)
+  (Rev E).iso`, in the `triforce` folder. RomM 5.5 or newer files that
+  folder as Triforce. If your RomM's `config.yml` binds it to `arcade`,
+  remove that binding and scan the folder again, or its games play nowhere.
+- **BIOS:** `segaboot.gcm`, 2 MB, as RomM firmware for the Triforce folder.
+  Without it, a game says *No Triforce BIOS on the server*.
+- **What plays:** Mario Kart Arcade GP, Mario Kart Arcade GP 2 (the US
+  release) and F-Zero AX were tried: each reaches a race, and both Mario
+  Karts save a card and read it back. The other Triforce games are
+  untried. The Key of Avalon was made for a touchscreen and linked
+  cabinets.
+- **The two Mario Karts start straight away:** CabinetOS turns on fixes for
+  the US Mario Kart Arcade GP 2 and for Mario Kart Arcade GP, so they start
+  with no camera error and no wait for linked cabinets. Another release of
+  either, the Japanese Mario Kart Arcade GP 2 among them, gets none of them,
+  and is untried.
+- **Controls:** steer with the left stick; the right trigger accelerates and
+  the left brakes; **A** is Mario Kart's item and F-Zero AX's boost. Select
+  puts in a coin, Start starts.
+- **F-Zero AX's first start** asks you to set up the wheel: move the left
+  stick fully left and right, pull both triggers all the way, then press
+  Start. It is kept with your save, so it is asked once.
+- **A player's card**, the Mario card or the F-Zero licence, is made the
+  first time a game asks if you have one, and is part of your save from then
+  on.
+- **Two players** in Virtua Striker are untried.
+
 ## Playing
 
 - **Greyed:** a game no emulator here plays, one its emulator marks as not
@@ -110,26 +141,27 @@ A zip whose files do not match its set says so when you press Play.
   lives and the rest. Up and down move, left and right change a setting. If
   the menu ends with **Return to Game**, **B** chooses and **A** goes back;
   if it ends with **Close Menu**, **A** chooses and **B** goes back. Hold
-  Start again, or choose that last row, to play on. In a FinalBurn Neo, Naomi
-  or Atomiswave game it opens the board's own test menu, where the board has
-  one. Some games have none, Final Fight among them: holding Start does
+  Start again, or choose that last row, to play on. In a FinalBurn Neo,
+  Naomi, Atomiswave or Triforce game it opens the board's own test menu,
+  where the board has one. Some games have none, Final Fight among them: holding Start does
   nothing there. What you change in a MAME's menu is kept on this console,
   for you; in a board's test menu it is part of the game's save.
 - **Buttons:** the 8BitDo Arcade Stick plays arcade games with the cabinet's
   layout ([Fight sticks](controllers.md#fight-sticks)), and **Controls** in
   the pause menu moves a game's buttons for any controller
-  ([Controls](pause-menu.md#controls)). Chihiro, Linux Arcade and Windows
-  Arcade games have no Controls.
+  ([Controls](pause-menu.md#controls)). Chihiro, Triforce, Linux Arcade and
+  Windows Arcade games have no Controls.
 - **Model 2, Model 3 and Chihiro games** run as
   [programs of their own](systems.md#programs-of-their-own), so they have
   less: no save states, and holding Start does nothing. In a light-gun game
   the white border goes over the outer edge of the picture instead of
   shrinking it. A button moved in **Controls** in a Model 2 or Model 3 game
   works from the game's next start.
+- **Triforce games** have no save states either.
 - **High scores are part of the game's save**, yours alone, and go to RomM
   with it when you leave, so your other consoles have them too. So does all a
-  board remembers, and a player's card in a Naomi, Chihiro or Lindbergh game
-  that uses one. A FinalBurn Neo game keeps its scores when FinalBurn Neo's
+  board remembers, and a player's card in a Naomi, Chihiro, Triforce or
+  Lindbergh game that uses one. A FinalBurn Neo game keeps its scores when FinalBurn Neo's
   own list has the game, as it has nearly all of CPS1 and CPS2 and most
   others, or when its board keeps them, as Neo Geo boards do. Two things stay
   on the console: what you set in a MAME's menu, and what a MAME game writes

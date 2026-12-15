@@ -1096,6 +1096,44 @@ if [ "$CORE" = flycast ]; then
     echo "checked: Flycast's board memory, button order, Test and Service"
 fi
 
+if [ "$CORE" = dolphin ]; then
+    # NOT A PATCH, CHECKS (#618). A Triforce game leans on four things here,
+    # each a row in docs/reference/other-projects.md: the files the core
+    # writes for the board in `User/Triforce/`, `tricard_<id>.bin`,
+    # `tricard_<id>_slot<n>.bin`, `tribackup_<id>.bin` and `tridimm_<id>.bin`,
+    # which are the save (frontend/src/savetable.cpp, inDirectorySave);
+    # segaboot.gcm read from that folder (frontend/src/dolphinprep.cpp,
+    # prepareTriforce; libretro/dolphin #502 moves it to the system folder
+    # after our pin); `[OnFrame]` patches in a game settings file loaded with
+    # no cheat option (LoadPatches), which the Mario Karts' codes are; and
+    # Test on L, Service on L3 and R3 together, Coin on Select, which the
+    # console keeps from the board and presses Test with when Start is held
+    # (frontend/src/arcadesettings.h). A pin where any reads otherwise stops
+    # here, so the console is put right in the same change.
+    DOL="$SRC/Source/Core"
+    if ! { grep -q '#define TRI_USER_DIR "Triforce"' "$DOL/Common/CommonPaths.h" &&
+        grep -q '#define GAMESETTINGS_DIR "GameSettings"' "$DOL/Common/CommonPaths.h" &&
+        grep -qF 'card_name = fmt::format("tricard_{}.bin", SConfig::GetInstance().GetGameID());' "$DOL/Core/HW/SI/SI_DeviceAMBaseboard.cpp" &&
+        grep -qF 'fmt::format("{}tricard_{}_{}.bin", File::GetUserPath(D_TRIUSER_IDX),' "$DOL/Core/HW/Triforce/ICCardReader.cpp" &&
+        grep -qF 'std::string backup_filename(fmt::format("{}tribackup_{}.bin", File::GetUserPath(D_TRIUSER_IDX),' "$DOL/Core/HW/EXI/EXI_DeviceBaseboard.cpp" &&
+        grep -qF 's_dimm = OpenOrCreateFile(base_path + "tridimm_" + SConfig::GetInstance().GetGameID() + ".bin");' "$DOL/Core/HW/DVD/AMMediaboard.cpp" &&
+        grep -qF 'const std::string sega_boot_filename = base_path + "segaboot.gcm";' "$DOL/Core/HW/DVD/AMMediaboard.cpp"; }; then
+        echo "dolphin: a Triforce board's files are no longer where savetable.cpp and dolphinprep.cpp put them; check inDirectorySave and prepareTriforce" >&2
+        exit 1
+    fi
+    if ! sed -n '/^void LoadPatches()/,/^}/p' "$DOL/Core/PatchEngine.cpp" | grep -qF 'LoadPatchSection("OnFrame", &s_on_frame, globalIni, localIni);'; then
+        echo "dolphin: OnFrame patches no longer load as a game starts; the Triforce Mario Karts' codes (frontend/data/triforce-game-settings) would do nothing" >&2
+        exit 1
+    fi
+    if ! { grep -qF 'gcTriforce->SetControlExpression(0, "L");  // Test' "$DOL/DolphinLibretro/Input.cpp" &&
+        grep -qF 'gcTriforce->SetControlExpression(1, "L3&R3"); // Service' "$DOL/DolphinLibretro/Input.cpp" &&
+        grep -qF 'gcTriforce->SetControlExpression(2, "Select"); // Coin' "$DOL/DolphinLibretro/Input.cpp"; }; then
+        echo "dolphin: a Triforce board's Test, Service or Coin moved; check arcadesettings.cpp" >&2
+        exit 1
+    fi
+    echo "checked: Dolphin's Triforce files, segaboot, OnFrame patches, Test, Service and Coin"
+fi
+
 if [ "$CORE" = anybor ]; then
     # NOT A PATCH, CHECKS (#819). The console leans on three things AnyBOR
     # does not promise, each a row in docs/reference/other-projects.md; a

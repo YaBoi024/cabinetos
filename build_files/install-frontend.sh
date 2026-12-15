@@ -224,6 +224,12 @@ log "installed the home light-gun list ($(grep -vc '^#' /usr/share/cabinetos/lig
 # tried on the console).
 install -D -m 0644 /ctx/frontend-data/four-player-games.txt /usr/share/cabinetos/four-player-games.txt
 log "installed the four-player list ($(grep -vc '^#' /usr/share/cabinetos/four-player-games.txt) games)"
+# The patch codes two Triforce games need, one Dolphin game settings file per
+# game id, which a start lays over the player's own (#618;
+# frontend/src/dolphinprep.cpp, prepareTriforce).
+install -d -m 0755 /usr/share/cabinetos/triforce-game-settings
+install -m 0644 /ctx/frontend-data/triforce-game-settings/*.ini /usr/share/cabinetos/triforce-game-settings/
+log "installed the Triforce game settings ($(find /usr/share/cabinetos/triforce-game-settings -name '*.ini' | wc -l) games)"
 # FinalBurn Neo's list of where each game keeps its high scores (#608), beside
 # its core, where a launch links it from (frontend/src/launch.cpp). In this
 # small layer and not the cores': adding it there would have every console
