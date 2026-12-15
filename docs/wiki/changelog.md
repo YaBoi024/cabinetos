@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## Next
+## 2026.12.15.2 {#v2026-12-15-2}
 
 - **Changed:** going back from a game's page to Search, after looking or
   after playing, brings the keyboard back with what you typed, and leaves you
