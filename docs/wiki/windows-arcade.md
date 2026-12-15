@@ -30,7 +30,7 @@ Windows all work. It installs nothing on your computer.
 
 **Once, on your computer:**
 
-1. Download the script. It is the same one Linux arcade games use:
+1. Download the script. It is the same one Linux Arcade uses:
    `curl -LO https://raw.githubusercontent.com/MMagTech/cabinetos/main/tools/windows-arcade-admin.sh`
 2. Make it runnable: `chmod +x windows-arcade-admin.sh`
 3. Make the file: `./windows-arcade-admin.sh files`. It downloads the
@@ -55,7 +55,7 @@ Windows all work. It installs nothing on your computer.
    TeknoParrot, beside your other arcade folders: a folder named
    `teknoparrot`, or any folder you map to TeknoParrot in RomM (**Library
    management**, then **Folder mappings**). Make the folder the first time.
-   Linux arcade games share it ([Linux arcade games](linux-arcade.md)).
+   Linux Arcade games share it ([Linux Arcade](linux-arcade.md)).
 
 **Once, in RomM:**
 
@@ -89,10 +89,10 @@ as Mario Kart Arcade GP DX, Daytona Championship USA, Wangan Midnight
 Maximum Tune 6 and Tetris The Grand Master 3. Gun games play with a Sinden
 light gun plugged in, such as Men in Black, The House of the Dead: Scarlet
 Dawn, Transformers: Human Alliance, Silent Hill: The Arcade and Let's Go
-Island, and show *Needs a light gun* without one. Games it does not mark as working, games made for anything
-but a controller (a touch screen, a trackball, a mahjong panel, a medal
-machine), and a game without its `.windowsloader` file show *Not
-supported*.
+Island, and show *Needs a light gun* without one. Games it does not mark
+as working, games made for anything but a controller (a touch screen, a
+trackball, a mahjong panel, a medal machine), and a game without its
+`.windowsloader` file show *Not supported*.
 
 RomM looks for their covers as arcade games; a cover comes only for a game
 RomM's sources list, so add any other by hand in RomM.
@@ -122,7 +122,9 @@ RomM's sources list, so add any other by hand in RomM.
   leave, so your other consoles have it too. There are no save states and
   no RetroAchievements.
 - **Picture** is in the pause menu only for a game that offers a picture
-  size; the others draw at their own size.
+  size; the others draw at their own size
+  ([Display and Sound](picture.md#picture-level)).
+- **Controls** is not in the pause menu: the buttons are as above.
 - **Leave by the pause menu**, Exit to Home.
 
 ## If a game stops

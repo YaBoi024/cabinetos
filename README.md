@@ -3,7 +3,7 @@
 <h1 align="center">CabinetOS</h1>
 
 <p align="center"><b>Your whole game library, on the TV, as a console.</b><br>
-35 systems, from the Atari 2600 to the Switch, played from your own
+38 systems, from the Atari 2600 to the Switch, played from your own
 <a href="https://github.com/rommapp/romm">RomM</a> server, up to four players at once.</p>
 
 <p align="center">
@@ -29,7 +29,7 @@ the second seat on your couch.
   [cabinet-linkup](https://github.com/MMagTech/cabinet-linkup), and it is off
   until you turn it on. A friend with no console can join from a Mac or a
   Windows PC with [2P Start](https://github.com/MMagTech/cabinet-linkup-guest).
-- **Every system tuned.** An emulator chosen and set up for each of 35 systems,
+- **Every system tuned.** An emulator chosen and set up for each of 38 systems,
   rendering up to 4K, with one pause menu in every game.
 - **Make it look right.** CRT and LCD looks per system, and sixteen colours for
   the menus, bright ones included.

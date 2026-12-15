@@ -1,12 +1,12 @@
 # Arcade
 
 Arcade games come in two kinds here. Most play from MAME's sets: put each in
-its folder, add a BIOS where one is needed, and it plays. That is this page.
-The rest come from arcade machines that were whole computers, and each kind
-needs setting up once, on a page of its own:
+its folder, add a BIOS where one is needed, and it plays. That is this page,
+with Sega Chihiro. The rest come from arcade boards that were PCs running
+Linux or Windows, and each kind needs setting up once, on a page of its own:
 
-- [Linux arcade games](linux-arcade.md): Sega Lindbergh, Raw Thrills and
-  other boards that ran Linux.
+- [Linux Arcade](linux-arcade.md): Sega Lindbergh, Raw Thrills and other
+  boards that ran Linux.
 - [Windows Arcade](windows-arcade.md): games from boards that ran Windows.
 
 ## Where each game goes
@@ -16,16 +16,16 @@ needs setting up once, on a page of its own:
 | Folder | Games |
 |---|---|
 | `cps1`, `cps2`, `cps3` | Capcom CPS1, CPS2 and CPS3 |
-| `neogeomvs` | Neo Geo |
+| `neogeomvs`, `neogeoaes` | Neo Geo |
 | `naomi`, `naomi2`, `naomigd`, `atomiswave` | Sega Naomi, Naomi 2 and Naomi GD-ROM, and Sammy Atomiswave |
 | `stv` | Sega ST-V |
 | `model2`, `model3` | Sega Model 2 and Model 3 |
 | `chihiro` | Sega Chihiro ([below](#chihiro)) |
-| `lindbergh` | Sega Lindbergh ([Linux arcade games](linux-arcade.md)) |
-| `teknoparrot` | Games from Windows-based boards ([Windows Arcade](windows-arcade.md)) and from Linux-based boards such as Raw Thrills' ([Linux arcade games](linux-arcade.md)) |
-| `fbneo` | FinalBurn Neo sets |
+| `lindbergh` | Sega Lindbergh ([Linux Arcade](linux-arcade.md)) |
+| `teknoparrot` | Games from Windows-based boards ([Windows Arcade](windows-arcade.md)) and from Linux-based boards such as Raw Thrills' ([Linux Arcade](linux-arcade.md)) |
+| `fbneo`, `fba` | FinalBurn Neo sets |
 | `gaelco` | Gaelco |
-| `arcade` or `mame` | everything else |
+| `arcade`, `mame` or `mame-advmame` | everything else |
 
 All of them are one Library tile, **Arcade**, in RomM's title order. The line
 beside its heading names the focused game's folder: *Metal Slug ·
@@ -99,10 +99,11 @@ A zip whose files do not match its set says so when you press Play.
   MAME 2003-Plus, MAME 0.289 and Flycast (Naomi and Atomiswave) play start,
   and Model 2's (Virtua Cop, Virtua Cop 2, The House of the Dead), Model 3's
   The Lost World, Chihiro's (The House of the Dead III, Virtua Cop 3, Ghost
-  Squad), Lindbergh's and Windows Arcade's, each gun its player's ([Sinden
-  light guns](light-guns.md)). Shoot off the picture to reload. The pump or
-  the front left button is a game's second button: a grenade, or in Time
-  Crisis the foot pedal, held.
+  Squad), and Linux Arcade's and Windows Arcade's, each gun its player's
+  ([Sinden light guns](light-guns.md)). Shoot off the picture to reload. The
+  pump (the front left button) is a game's second button: a grenade, or in
+  Time Crisis the foot pedal, held. Linux Arcade and Windows Arcade games
+  lay out the gun's buttons on their own pages.
 - **Hold Start for a second for the game's own settings**, or the rear left
   button of player 1's Sinden light gun in a light-gun game. In a MAME game
   this opens MAME's menu, where **Dip Switches** has the difficulty, the
@@ -117,14 +118,14 @@ A zip whose files do not match its set says so when you press Play.
 - **Buttons:** the 8BitDo Arcade Stick plays arcade games with the cabinet's
   layout ([Fight sticks](controllers.md#fight-sticks)), and **Controls** in
   the pause menu moves a game's buttons for any controller
-  ([Controls](pause-menu.md#controls)).
-- **Model 2, Model 3, Chihiro, Lindbergh, Windows Arcade and Raw Thrills
-  games** run in emulators of their own, so they have less: their pause menu
-  has no save states and holding Start does nothing. In a light-gun game the
-  white border goes over the outer edge of the picture instead of shrinking
-  it; a Windows Arcade game shrinks its picture inside the border. A button
-  moved in **Controls** in a Model 2 or Model 3 game works from the game's
-  next start.
+  ([Controls](pause-menu.md#controls)). Chihiro, Linux Arcade and Windows
+  Arcade games have no Controls.
+- **Model 2, Model 3 and Chihiro games** run as
+  [programs of their own](systems.md#programs-of-their-own), so they have
+  less: no save states, and holding Start does nothing. In a light-gun game
+  the white border goes over the outer edge of the picture instead of
+  shrinking it. A button moved in **Controls** in a Model 2 or Model 3 game
+  works from the game's next start.
 - **High scores are part of the game's save**, yours alone, and go to RomM
   with it when you leave, so your other consoles have them too. So does all a
   board remembers, and a player's card in a Naomi, Chihiro or Lindbergh game

@@ -35,7 +35,7 @@ New here? Flip through the [instruction booklet](booklet.pdf) first.
 
 - [Systems, formats and BIOS](systems.md): what plays, which files, which BIOS.
 - [Arcade](arcade.md): arcade folders in RomM, and what each arcade game gets.
-- [Linux arcade games](linux-arcade.md): Sega Lindbergh, Raw Thrills and other Linux boards: setting them up, and playing.
+- [Linux Arcade](linux-arcade.md): Sega Lindbergh, Raw Thrills and other Linux boards: setting them up, and playing.
 - [Windows Arcade](windows-arcade.md): games from Windows-based arcade boards: setting them up, and playing.
 - [Pinball](pinball.md): Visual Pinball X tables: playing them, and setting them out in RomM.
 - [Games on several discs](discs.md): one folder in RomM, Insert or Insert and restart.
@@ -59,7 +59,7 @@ New here? Flip through the [instruction booklet](booklet.pdf) first.
 ## In one paragraph
 
 CabinetOS is a console operating system for a small PC under the TV. It starts
-straight into its own menus, plays 35 systems with emulators chosen and set up
+straight into its own menus, plays 38 systems with emulators chosen and set up
 for each, and takes every game, cover, BIOS and save from your own
 [RomM](https://github.com/rommapp/romm) server. A controller does everything
 after the first run. It is built on [Bazzite](https://bazzite.gg) and updates

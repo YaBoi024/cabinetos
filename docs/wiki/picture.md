@@ -38,7 +38,8 @@ start on Performance; **Picture** raises them.
 | Dreamcast, Naomi and Atomiswave | 1x, 640x480 | 2.25x, 1440x1080 | 4.5x, 2880x2160 |
 | Model 2 | 1x, 496x384 | 3x, 1488x1152 | 6x, 2976x2304 |
 | Model 3, at most the TV's | 720p | 1080p | 4K |
-| Xbox | 1x, 640x480 | 2x, 1280x960 | 4x, 2560x1920 |
+| Xbox, and Chihiro | 1x, 640x480 | 2x, 1280x960 | 4x, 2560x1920 |
+| Linux Arcade | the game's own size | 1080 lines | 2160 lines |
 | Pinball, at most the TV's | 1080p | 1440p | 1440p |
 
 Sizes are for each system's usual picture. A game drawn at another size scales
@@ -53,7 +54,8 @@ most. The other Windows Arcade games draw at their own size and have no
 These systems look the same at every level, so their pause menu has no
 **Picture**: Xbox 360 at 720p, Wii U at the game's own resolution, 3DO at
 640x480, Vectrex and the vector arcade games drawn sharp, and PlayStation,
-Saturn, the 2D systems and the other arcade boards at their own resolution.
+Saturn, the 2D systems and the arcade boards not in the table above at their
+own resolution.
 
 On GameCube, Wii, Switch and PS Vita, Balanced and Quality also build shaders in
 the background. At Performance they are built when first needed, which can
@@ -87,14 +89,15 @@ behind the menu as you choose, and the choice is kept for that system.
 
 | Systems | Looks | Starts on |
 |---|---|---|
-| NES, SNES, Genesis, Master System, Sega CD, 32X, TurboGrafx-16 and CD, Atari 2600 and 7800, PlayStation, Saturn, and every arcade folder, which share one choice | Plain, Sharp, CRT easymode, CRT easymode halation, CRT lottes, CRT geom, CRT zfast, CRT aperture, CRT guest | CRT easymode |
+| NES, SNES, Genesis, Master System, Sega CD, 32X, TurboGrafx-16 and CD, Atari 2600 and 7800, PlayStation, Saturn, Philips CD-i, OpenBOR, and every arcade folder, which share one choice | Plain, Sharp, CRT easymode, CRT easymode halation, CRT lottes, CRT geom, CRT zfast, CRT aperture, CRT guest | CRT easymode |
 | Nintendo 64, Dreamcast, 3DO | Plain, Sharp, CRT easymode, CRT lottes, CRT aperture | CRT easymode |
 | Game Boy Advance, Game Gear, Neo Geo Pocket Color | Plain, Sharp, LCD 3x, LCD grid, LCD zfast | LCD 3x |
 | Game Boy | as above, plus Dot matrix and Dot matrix Pocket | LCD 3x |
 | Game Boy Color | as above, plus Dot matrix | LCD 3x |
 
-The looks are RetroArch's own shaders. PS2 and newer, DS, PSP, Virtual Boy and
-Vectrex have no Look row.
+The looks are RetroArch's own shaders. PS2 and newer, DS, PSP, Virtual Boy,
+Vectrex and the games that run as
+[programs of their own](systems.md#programs-of-their-own) have no Look row.
 
 In a light-gun game played with a [Sinden light gun](light-guns.md#plugging-in),
 a look that curves the picture (CRT geom, CRT lottes) is drawn flat: its scanlines stay, its bulge and rounded corners go, so a shot lands

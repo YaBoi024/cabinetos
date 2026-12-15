@@ -100,7 +100,7 @@ usually plays best.
 - **On Home, the rear left is Start,** so it opens the Power menu, just as
   Start does on a controller.
 - **The game's own settings** (rear left held on gun 1) don't open in Model
-  2, Model 3, Chihiro, Lindbergh or Windows Arcade games.
+  2, Model 3, Chihiro, Linux Arcade or Windows Arcade games.
 - **In a game that isn't a gun game,** the gun only opens the pause menu.
 - Some old guns had fewer buttons, so a few buttons do nothing on some
   consoles. See [Which games take a gun](#which-games-take-a-gun).
@@ -143,7 +143,7 @@ matter.
 
 | Console | For example | Good to know |
 |---|---|---|
-| Arcade | Operation Wolf, Virtua Cop, The House of the Dead 2 to 4, Scarlet Dawn | Needs a gun plugged in to start. Tap rear right for a coin, then rear left to start. |
+| Arcade | Operation Wolf, Virtua Cop, The House of the Dead 2 to 4, Scarlet Dawn | Needs a gun plugged in to start. Tap rear right for a coin, then rear left to start. [Linux Arcade](linux-arcade.md#playing) and [Windows Arcade](windows-arcade.md#playing) games say what their other buttons do. |
 | NES | Duck Hunt, Hogan's Alley | The pump is B, the front right is A. |
 | Master System | Operation Wolf, Wanted | Player 2's gun joins only when you pull its trigger in the game. Once it joins, it takes over the extra button on gun 1's pump, so in a one-player game leave gun 2's trigger alone. |
 | Genesis | Body Count, T2: The Arcade Game | Start the game with the gun's trigger. |

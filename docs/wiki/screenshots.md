@@ -13,5 +13,5 @@ sent to **your own gallery in RomM** for that game (the console sends it again
 later if the server is away). There is no gallery on the console itself: look
 at them in RomM, or copy them off with [File access](file-access.md).
 
-The shortcut works in the built-in emulators. In the separate ones (Switch,
-PS3, Xbox, Xbox 360, Wii U, PS Vita, Model 2, Model 3, Chihiro, Lindbergh and Windows Arcade), use the pause menu.
+The shortcut works in the built-in emulators. In the games that run as
+[programs of their own](systems.md#programs-of-their-own), use the pause menu.
