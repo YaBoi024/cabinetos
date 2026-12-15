@@ -561,7 +561,9 @@ The snapshot goes up on the upload queue's thread (`savepush::send`), into
 the channel the save it was made from is in, naming the snapshot this
 console holds as the current it builds on (`savemirror::Held`), or into the
 person's channel named "default" when the console holds none, wherever it
-is among the game's files; a push names its channel's own file, and only a
+is among the game's files, and into the person's own of the same name when
+RomM refuses the one held as on none of them, its file changed in RomM (#841);
+a push names its channel's own file, and only a
 channel it makes the file RomM names for new ones. When RomM
 answers that the channel moved on, it has already kept the push beside the
 channel's current; the console puts it on top with a second push that sends

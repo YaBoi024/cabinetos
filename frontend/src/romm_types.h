@@ -550,6 +550,10 @@ struct PushAnswer {
     // manifest names (RomM's `ContentMismatch`): that part, "save" or
     // "state:<core>:<slot>". Empty for any other refusal.
     std::string unhashed;
+    // Refused with 422 because the channel is not on the file the push names
+    // (RomM's `FileMismatch`, under `rom_file_id`): on another file of the
+    // game, or on none since the game's file changed in RomM (#841).
+    bool wrongFile = false;
 };
 
 // A game read back from a record written in RomM's own field names (plus a

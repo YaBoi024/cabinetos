@@ -15,6 +15,13 @@ one you install, so you only ever install the newest.
   unpacks, and a game that cannot be unpacked whole says "Couldn't open
   this game's file" rather than half starting.
 
+## 2026.12.15.3 {#v2026-12-15-3}
+
+- **Fixed:** after a game's file changed in RomM, such as an updated
+  pinball table or a better copy of a game, its saves stayed on the console
+  and never reached RomM again, with nothing said. They now go into a new
+  save channel for the new file, carrying on from where you were (#841).
+
 ## 2026.12.15.2 {#v2026-12-15-2}
 
 - **Changed:** going back from a game's page to Search, after looking or
