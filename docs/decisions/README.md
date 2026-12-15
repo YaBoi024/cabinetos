@@ -232,6 +232,7 @@ One line per file, under the area it belongs to, in the form `- [name](file.md):
 - [dark-turns-every-surface-down](2026-12-04-dark-turns-every-surface-down.md): in Dark every white surface on every screen is drawn at 55% of its Standard strength by one rule; text, covers, the focus rim and the boxes on panels keep theirs.
 - [focus-fades-out-keys-snap](2026-12-04-focus-fades-out-keys-snap.md): what focus leaves fades out on every screen, the PIN pad's and keyboard's keys snap, and the top bar's selected pill is white 40%.
 - [every-list-glides-as-it-scrolls](2026-12-05-every-list-glides-as-it-scrolls.md): every list longer than its window glides a row as focus moves and is cut at its window's ends; the pop-up panels, Downloads and first-time setup's lists no longer jump.
+- [a-focused-tile-grows-as-it-is](2026-12-15-a-focused-tile-grows-as-it-is.md): a tile or cover growing on focus keeps its words' layout from rest and grows them smoothly, made at the focused size and shrunk on the way.
 
 ### The image and updates
 
