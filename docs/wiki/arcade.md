@@ -117,7 +117,8 @@ A zip whose files do not match its set says so when you press Play.
   Start. It is kept with your save, so it is asked once.
 - **A player's card**, the Mario card or the F-Zero licence, is made the
   first time a game asks if you have one, and is part of your save from then
-  on.
+  on. The game writes it when a game ends, as the cabinet does, so leaving
+  in the middle of a race keeps the card as it was before that game.
 - **Two players** in Virtua Striker are untried.
 
 ## Playing
