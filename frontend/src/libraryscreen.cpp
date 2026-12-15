@@ -494,25 +494,39 @@ void LibraryScreen::draw(Ctx& c) {
         // "Arcade (FinalBurn Neo)" and "Arcade (MAME 2003-Plus)" — the two
         // this console goes to some trouble to tell apart — both came out as
         // "Arcade (...". A tile nobody can identify is not a tile.
-        const float textW = artW > 0 ? (artX - x - pad - design::kTileArtGap)
-                                     : (w - pad * 2.0f);
+        //
+        // LAID OUT ONCE, AT THE TILE'S RESTING SIZE, THEN DRAWN AS BIG AS THE
+        // TILE IS. The break used to come from the grown width, so a name
+        // that took two lines at rest fitted on one partway through focus:
+        // "Sega Master System" jumped to one line and the game count under
+        // it moved up. Focus makes the same tile bigger, and nothing in it
+        // reflows. The words are drawn at the bigger size rather than
+        // stretched, so they stay sharp (text.h): they grow in whole-pixel
+        // steps.
+        const float restArtW = artW / s;
+        const float restTextW = restArtW > 0
+            ? tw - design::kTilePadding * 2.0f - restArtW - design::kTileArtGap
+            : tw - design::kTilePadding * 2.0f;
         const std::vector<std::string> titleLines =
-            wrapTwoLines(c.text, t.title, ui::TextStyle::Title3, c.sc, textW);
-        const float titleH = c.text.lineHeight(ui::TextStyle::Title3, c.sc) *
-                             static_cast<float>(titleLines.size());
-        const float labelH = titleH + c.text.lineHeight(ui::TextStyle::Footnote, c.sc);
+            wrapTwoLines(c.text, t.title, ui::TextStyle::Title3, c.sc, restTextW);
+        const std::string detail =
+            c.text.truncate(t.detail, ui::TextStyle::Footnote, c.sc, restTextW);
+        const float titleLine = c.text.lineHeight(ui::TextStyle::Title3, c.sc);
+        const float labelH = titleLine * static_cast<float>(titleLines.size()) +
+                             c.text.lineHeight(ui::TextStyle::Footnote, c.sc);
         // Centred against the artwork rather than pinned to the top, so a
         // one-line tile and a two-line tile both sit square in the row.
-        float baseline = y + (h - labelH) * 0.5f +
+        // Resting points down from the tile's top, scaled where drawn.
+        float baseline = (design::kTileHeight - labelH) * 0.5f +
                          c.text.ascent(ui::TextStyle::Title3, c.sc);
+        const float textScale = c.sc * s;
         for (const std::string& line : titleLines) {
-            c.text.draw(c.r, line, x + pad, baseline, ui::TextStyle::Title3,
-                        ui::Color::white(t.enterable ? 1.0f : 0.60f), c.sc);
-            baseline += c.text.lineHeight(ui::TextStyle::Title3, c.sc);
+            c.text.draw(c.r, line, x + pad, y + baseline * s, ui::TextStyle::Title3,
+                        ui::Color::white(t.enterable ? 1.0f : 0.60f), textScale);
+            baseline += titleLine;
         }
-        c.text.draw(c.r, c.text.truncate(t.detail, ui::TextStyle::Footnote, c.sc, textW),
-                    x + pad, baseline, ui::TextStyle::Footnote,
-                    ui::Color::white(0.60f), c.sc);
+        c.text.draw(c.r, detail, x + pad, y + baseline * s, ui::TextStyle::Footnote,
+                    ui::Color::white(0.60f), textScale);
     };
 
     // What left the list fades out where it was, under what moves over it.
