@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## Next
+## 2026.12.15.6 {#v2026-12-15-6}
 
 - **New:** Triforce arcade games play, in the Arcade tile: Mario Kart Arcade
   GP, Mario Kart Arcade GP 2 and F-Zero AX were tried. Put each game's disc
