@@ -6,14 +6,13 @@ one you install, so you only ever install the newest.
 
 ## Next
 
-- **Fixed:** a Lindbergh game whose folder holds a start script from the
-  cabinet beside the game, such as Initial D Arcade Stage 5, went back to
-  Home at once. Linux Loader is now told which program to start.
-- **Fixed:** a game whose files include a name in Japanese or another
-  language outside plain English letters, such as Initial D Arcade Stage 8
-  Infinity, unpacked only in part and said Not supported. Every name now
-  unpacks, and a game that cannot be unpacked whole says "Couldn't open
-  this game's file" rather than half starting.
+- **Fixed:** a Lindbergh game whose folder also holds the cabinet's start
+  script went back to Home at once. Linux Loader is now told which program
+  to start.
+- **Fixed:** a game whose files include names in Japanese or another
+  language outside plain English letters unpacked only in part and said Not
+  supported. Every name now unpacks, and a game that cannot be unpacked
+  whole says "Couldn't open this game's file" rather than half starting.
 
 ## 2026.12.15.3 {#v2026-12-15-3}
 
