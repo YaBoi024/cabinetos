@@ -62,7 +62,15 @@
 // a CHD) while the channel stays where it was made. So the person's channels
 // are listed on every game file of the game, as a start lists them, and
 // RomM's file for new channels (`channel_file_id`) is named only for a
-// channel the push makes (romm::ChannelFiles).
+// channel the push makes (romm::ChannelFiles). A CHANNEL ON NO FILE OF THE
+// GAME IS LEFT (#841): RomM keys a channel to its file's content, so a file
+// changed in RomM's library leaves the channels made on it on no file of the
+// game, and RomM refuses every push into them (422 under `rom_file_id`).
+// The push goes once more, into the person's own channel under the same
+// name, as from a console that holds nothing, made when there is none, as
+// for a channel deleted on RomM's website, and as RomM's web player starts a
+// session. The game's files are asked afresh first, so a channel on a file
+// added since this console last asked is found where it is.
 //
 // WHEN RomM SAYS THE CHANNEL MOVED ON (409), it has already kept the push
 // beside the channel's current, as a branch. If this console's save was made
