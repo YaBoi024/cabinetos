@@ -4,6 +4,14 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **Fixed:** in Library, moving onto a platform or collection could make its
+  name jump to one line (Master System, Game Boy Advance) and the game count
+  under it move up. A tile now grows as it is, name and count included,
+  smoothly. A game without a cover, on Home, in a grid or in Search, grows
+  the same way with its name on it.
+
 ## 2026.12.15.6 {#v2026-12-15-6}
 
 - **New:** Triforce arcade games play, in the Arcade tile: Mario Kart Arcade
