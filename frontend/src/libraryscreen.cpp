@@ -500,9 +500,8 @@ void LibraryScreen::draw(Ctx& c) {
         // that took two lines at rest fitted on one partway through focus:
         // "Sega Master System" jumped to one line and the game count under
         // it moved up. Focus makes the same tile bigger, and nothing in it
-        // reflows. The words are drawn at the bigger size rather than
-        // stretched, so they stay sharp (text.h): they grow in whole-pixel
-        // steps.
+        // reflows. The words grow with it as one piece (TextRenderer::
+        // drawZoomed), sharp at rest and once the tile is up.
         const float restArtW = artW / s;
         const float restTextW = restArtW > 0
             ? tw - design::kTilePadding * 2.0f - restArtW - design::kTileArtGap
@@ -519,14 +518,14 @@ void LibraryScreen::draw(Ctx& c) {
         // Resting points down from the tile's top, scaled where drawn.
         float baseline = (design::kTileHeight - labelH) * 0.5f +
                          c.text.ascent(ui::TextStyle::Title3, c.sc);
-        const float textScale = c.sc * s;
         for (const std::string& line : titleLines) {
-            c.text.draw(c.r, line, x + pad, y + baseline * s, ui::TextStyle::Title3,
-                        ui::Color::white(t.enterable ? 1.0f : 0.60f), textScale);
+            c.text.drawZoomed(c.r, line, x + pad, y + baseline * s, ui::TextStyle::Title3,
+                              ui::Color::white(t.enterable ? 1.0f : 0.60f), c.sc, s,
+                              design::kFocusScale);
             baseline += titleLine;
         }
-        c.text.draw(c.r, detail, x + pad, y + baseline * s, ui::TextStyle::Footnote,
-                    ui::Color::white(0.60f), textScale);
+        c.text.drawZoomed(c.r, detail, x + pad, y + baseline * s, ui::TextStyle::Footnote,
+                          ui::Color::white(0.60f), c.sc, s, design::kFocusScale);
     };
 
     // What left the list fades out where it was, under what moves over it.

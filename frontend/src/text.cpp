@@ -274,14 +274,37 @@ std::string TextRenderer::truncate(std::string_view utf8, TextStyle style, float
 void TextRenderer::draw(Renderer& r, std::string_view utf8, float x, float baselineY,
                         TextStyle style, const Color& color, float scale) {
     const int px = std::max(1, static_cast<int>(std::lround(styleSize(style) * scale)));
-    const Weight w = styleWeight(style);
-
     // Snap the origin to a device pixel. A baseline landing on a half pixel
     // makes every glyph in the line slightly soft, which on a television reads
     // as cheap rather than as antialiasing.
-    float penDevice = std::round(x * scale);
-    const float baseDevice = std::round(baselineY * scale);
+    drawRun(r, utf8, std::round(x * scale), std::round(baselineY * scale), styleWeight(style),
+            px, 1.0f, color, scale);
+}
 
+void TextRenderer::drawZoomed(Renderer& r, std::string_view utf8, float x, float baselineY,
+                              TextStyle style, const Color& color, float scale, float zoom,
+                              float zoomTo) {
+    if (zoom <= 1.0f + 1e-4f) {
+        draw(r, utf8, x, baselineY, style, color, scale);
+        return;
+    }
+    // The letters as they are at the end of the zoom, sharp at that size.
+    const int px = std::max(1, static_cast<int>(std::lround(styleSize(style) * scale * zoomTo)));
+    if (zoom >= zoomTo - 1e-4f) {
+        drawRun(r, utf8, std::round(x * scale), std::round(baselineY * scale),
+                styleWeight(style), px, 1.0f, color, scale);
+        return;
+    }
+    // On the way, the same letters shrunk. The origin is not snapped: a word
+    // moving by whole pixels while it grows would jitter, and nothing on the
+    // way is still for long enough to look soft.
+    drawRun(r, utf8, x * scale, baselineY * scale, styleWeight(style), px, zoom / zoomTo,
+            color, scale);
+}
+
+void TextRenderer::drawRun(Renderer& r, std::string_view utf8, float penDevice,
+                           float baseDevice, Weight w, int px, float k, const Color& color,
+                           float scale) {
     size_t i = 0;
     while (i < utf8.size()) {
         uint32_t cp = nextCodepoint(utf8, i);
@@ -290,13 +313,13 @@ void TextRenderer::draw(Renderer& r, std::string_view utf8, float x, float basel
         if (g.valid && g.w > 0 && g.h > 0) {
             // Device pixels back into design points, so the caller's layout
             // stays in one coordinate system throughout.
-            const float gx = (penDevice + static_cast<float>(g.bearingX)) / scale;
-            const float gy = (baseDevice - static_cast<float>(g.bearingY)) / scale;
-            r.drawTextured(gx, gy, static_cast<float>(g.w) / scale,
-                           static_cast<float>(g.h) / scale, atlas_, g.u0, g.v0, g.u1,
+            const float gx = (penDevice + static_cast<float>(g.bearingX) * k) / scale;
+            const float gy = (baseDevice - static_cast<float>(g.bearingY) * k) / scale;
+            r.drawTextured(gx, gy, static_cast<float>(g.w) * k / scale,
+                           static_cast<float>(g.h) * k / scale, atlas_, g.u0, g.v0, g.u1,
                            g.v1, color);
         }
-        penDevice += g.advance;
+        penDevice += g.advance * k;
     }
 }
 

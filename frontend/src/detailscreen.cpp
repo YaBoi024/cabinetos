@@ -366,7 +366,8 @@ void DetailScreen::draw(Ctx& c) {
     if (c.cards && game_.cardIndex >= 0 &&
         game_.cardIndex < static_cast<int>(c.cards->size())) {
         drawCover(c, (*c.cards)[game_.cardIndex], coverX, coverY, coverW, coverH,
-                  design::kDetailRadius, /*f=*/1.0f, /*rim=*/false, /*large=*/true);
+                  design::kDetailRadius, /*f=*/1.0f, /*zoom=*/1.0f, /*rim=*/false,
+                  /*large=*/true);
     } else {
         c.r.draw(ui::Rect{coverX, coverY, coverW, coverH, design::kDetailRadius, game_.art});
     }

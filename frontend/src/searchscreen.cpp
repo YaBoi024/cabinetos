@@ -230,7 +230,7 @@ void SearchScreen::draw(Ctx& c) {
         if (bx + cw < -pitch || bx > ui::kCanvasWidth + pitch) continue;
         c.r.setContentAlpha(whole * glide_.leavingAlpha());
         drawCover(c, (*c.cards)[static_cast<size_t>(idx)], bx, coversTop, cw, ch,
-                  design::kGridCoverRadius, 0.0f, /*rim=*/true);
+                  design::kGridCoverRadius, 0.0f, 1.0f, /*rim=*/true);
     }
     c.r.setContentAlpha(whole);
     if (results_.empty()) return;
@@ -252,7 +252,7 @@ void SearchScreen::draw(Ctx& c) {
             const float s = 1.0f + f * (design::kFocusScale - 1.0f);
             const float w = cw * s, h = ch * s;
             drawCover(c, card, bx - (w - cw) * 0.5f, coversTop - (h - ch) * 0.5f, w, h,
-                      design::kGridCoverRadius * s, f, /*rim=*/true);
+                      design::kGridCoverRadius * s, f, s, /*rim=*/true);
         }
     }
     // WHERE THE ROW IS HEADING: the six covers past the margin asked for

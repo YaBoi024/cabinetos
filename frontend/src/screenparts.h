@@ -29,8 +29,10 @@ void applyArtworkFocus(ui::Rect& rect, float f, bool rim);
 void drawKeptMark(Ctx& c, const design::Card& card, float x, float y, float w, float radius,
                   float f);
 void drawTick(Ctx& c, float x, float cy, float size, bool on, float a);
+// `zoom` is how much bigger than at rest the caller drew it (focus and press),
+// so a made-up cover's name grows with it rather than being laid out again.
 void drawCover(Ctx& c, const design::Card& card, float x, float y, float w, float h,
-               float radius, float f, bool rim, bool large = false);
+               float radius, float f, float zoom, bool rim, bool large = false);
 // A card's cover asked for before it is on the screen, where a scroll is
 // heading (ui::Want::Ahead): loaded after what is shown, dropped if the
 // scroll turns back.

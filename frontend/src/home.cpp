@@ -419,7 +419,8 @@ void App::drawHome(float dt, float sc) {
                           float f, float alpha) {
             const float whole = renderer.contentAlpha();
             renderer.setContentAlpha(whole * alpha);
-            screens::drawCover(coverCtx, card, x, y, w, h, kCoverRadius * scale, f, /*rim=*/true);
+            screens::drawCover(coverCtx, card, x, y, w, h, kCoverRadius * scale, f, scale,
+                               /*rim=*/true);
             renderer.setContentAlpha(whole);
         };
         // What left the row as RomM changed fades out where it was, under what
