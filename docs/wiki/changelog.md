@@ -4,6 +4,13 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **Changed:** opening a game from Search, and going back, is one smooth
+  fade, as from Home. The keyboard no longer disappears at once as the game's
+  page opens, or slides up as you come back: it fades with the rest of
+  Search.
+
 ## 2026.12.15.3 {#v2026-12-15-3}
 
 - **Fixed:** after a game's file changed in RomM, such as an updated

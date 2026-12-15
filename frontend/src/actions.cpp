@@ -88,12 +88,8 @@ void App::apply(const screens::Result& res) {
         case screens::Action::OpenGame:
             // Inviting: a press on a game chooses it rather than opening it.
             if (linkupPickedGame(res.value)) break;
-            // A GAME OPENED FROM SEARCH'S RESULTS CLOSES ITS KEYBOARD. Up
-            // from the keys leaves them open below the results, so typing
-            // can go on; opening a game left them open over its page,
-            // taking every press until B (MMagTech on the TV, 2026-10-06).
-            // B from the page brings them back (takePendingSwitch).
-            if (here() == Screen::Search && keyboard.isOpen()) keyboard.cancel();
+            // From Search's results the keyboard stays up until the page
+            // is (openDetail), so Search fades into the page whole.
             // Opening a game's page, Play and a state are choices like any
             // other, and were silent (#389).
             sound::play(sound::Cue::Activate);

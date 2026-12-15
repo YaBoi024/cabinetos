@@ -101,8 +101,8 @@ void App::runSearch(const std::string& q) {
 
 // Search's keyboard, docked under the results, holding what was typed:
 // nothing on arriving (goToDestination clears it first), the last search
-// when it comes back (raiseSearchKeyboard). That is searchTyped itself, so
-// pumpSearch sees nothing new and asks nothing.
+// when it comes back (raiseSearchKeyboard, takePendingSwitch). That is
+// searchTyped itself, so pumpSearch sees nothing new and asks nothing.
 void App::openSearchKeyboard() {
     ui::Keyboard::Config cfg;
     cfg.title = "Search";
@@ -126,9 +126,9 @@ void App::openSearchKeyboard() {
 }
 
 // Search's keyboard sliding up from below, opened first if it was put
-// away: on arriving at Search (takePendingSwitch), Down from the results
-// after Done or Start (apply, FocusKeyboard), and back from a game's page
-// opened from the results (takePendingSwitch).
+// away: on arriving at Search (takePendingSwitch) and Down from the
+// results after Done or Start (apply, FocusKeyboard). Back from a game's
+// page it is opened in place instead, under the page's fading copy.
 void App::raiseSearchKeyboard() {
     if (!keyboard.isOpen()) openSearchKeyboard();
     keyboardSlide.from = keyboardSlide.to = 1.0f;
