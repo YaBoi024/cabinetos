@@ -1294,11 +1294,38 @@ Sent sendOne(const Server& server, const storage::User& who, int romId, std::str
                 continue;
             }
         }
+        // A CHANNEL NOT ON THE FILE THE PUSH NAMED (422 under `rom_file_id`;
+        // #841): RomM keys a channel to its file's content, so a file
+        // changed in RomM's library leaves the channels made on it on no
+        // file of the game, and RomM refuses every push into them. The
+        // game's files are asked afresh first, when this push has not, so a
+        // channel on a file added since this console last asked goes on
+        // there, naming that file.
+        const bool wrongFile = answer.status == 422 && answer.wrongFile &&
+                               !push.channelId.empty() && !retargeted && !beside;
+        if (wrongFile && !askedFiles) {
+            askedFiles = true;
+            romm::ChannelFiles fresh;
+            bool gone = false;
+            if (!server.files(romId, true, &fresh, &err)) return unasked();
+            if (fresh.files.empty())
+                return stop(Sent::Refused, "RomM lists no file of this game for its channels");
+            if (!server.channels(fresh.files, &channels, &err, &gone)) return unasked();
+            files = fresh;
+            if (byId(channels, push.channelId)) continue;
+        }
+        if (wrongFile)
+            std::fprintf(stderr, "[save] game %d: RomM's channel %s is on no file of the game "
+                                 "now; the save goes into the person's own \"%s\"\n",
+                         romId, push.channelId.c_str(), push.label.c_str());
         // REFUSED. A channel or a snapshot the marker names that RomM no
         // longer has (404; a channel deleted on RomM's website takes its
-        // older snapshots with it) is asked once more as a save of its own,
-        // into the person's channel of that name. Anything else stays owed.
-        if (answer.status == 404 && !retargeted && !beside) {
+        // older snapshots with it), or a channel on no file of the game now
+        // (above), is asked once more as a save of its own, into the
+        // person's channel of that name, as a console that holds nothing of
+        // the game aims (RomM's web player starts a session the same way).
+        // Anything else stays owed.
+        if ((answer.status == 404 || wrongFile) && !retargeted && !beside) {
             retargeted = true;
             const romm::Channel* again = named(channels, push.label);
             push.channelId = again && !again->hardcore ? again->id : std::string();

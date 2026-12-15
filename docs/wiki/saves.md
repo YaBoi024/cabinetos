@@ -23,6 +23,11 @@ app. When you leave the game, its save goes up once, if it changed.
 - **Which save wins:** a save on the console that has not reached the server
   yet; otherwise the newest on the server, by when it was made, not when it
   arrived. A blank memory card never replaces one with saves on it.
+- **A game whose file you change in RomM** (an updated pinball table, a
+  better copy of a game): RomM keeps saves with the exact file they were
+  made on, so the saves from before stay on RomM with the old file. The
+  console carries on from its own save and sends it into a new save channel
+  for the new file.
 - Every way out of a game sends the save: **Exit to Home**, the Power menu
   (Sleep, Restart, Power off), and a separate emulator closing, even if it
   crashed.

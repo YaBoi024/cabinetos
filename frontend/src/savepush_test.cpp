@@ -182,11 +182,13 @@ struct Stand {
                         std::string* err) {
             pushes.push_back(push);
             // As RomM: a push into a channel names that channel's file, or
-            // nothing is written (422, `endpoints/snapshots.py`, FileMismatch).
+            // nothing is written (422, FileMismatch, RomM 5.5.2's
+            // `handler/snapshots/write.py`), as for a channel on no file.
             for (const romm::Channel& c : channels)
                 if (c.id == push.channelId && c.romFileId != push.romFileId) {
                     *answer = answerOf(romm::PushAnswer::Kind::Refused, 422,
-                                       "the ROM file does not match the channel's");
+                                       "the channel belongs to another game");
+                    answer->wrongFile = true;
                     return true;
                 }
             if (duringPush) duringPush();
@@ -1813,6 +1815,75 @@ int test() {
                   romm.pushes[0].channelId.empty() &&
                   romm.pushes[0].label == kSoftcoreChannel && romm.pushes[0].romFileId == 4507,
               "with no \"softcore\" yet: RomM makes it, on the file it names for new channels");
+    }
+    // A FILE CHANGED IN THE LIBRARY (#841): RomM keys a channel to its file's
+    // content, so the person's "default" from before the change is on no
+    // file of the game now (RomM keeps it, on no file: romFileId 0, listed
+    // on none) and refuses every push into it (422 under `rom_file_id`).
+    const char kNewId[] = "01937a3c-0000-7000-8000-0000000000dd";
+    auto onNoFile = [&](const romm::Snapshot& current) {
+        romm::Channel c = channel(kChannel, kDefaultChannel, current);
+        c.romFileId = 0;
+        return c;
+    };
+    {
+        const int g = owe([&](GameSession& s) { hold(s.romId, kChannel, 160); });
+        Stand romm;
+        romm.known = romm.files;
+        romm.channels = {onNoFile(snapshot(160, kChannel, hashOlder, romTime(-3600)))};
+        romm.answers = {made(snapshot(161, kNewId, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g, &why) == Sent::Landed && romm.pushes.size() == 2 &&
+                  romm.pushes[0].channelId == kChannel && romm.pushes[0].expectedCurrentId == 160 &&
+                  romm.pushes[1].channelId.empty() &&
+                  romm.pushes[1].label == kDefaultChannel && romm.pushes[1].romFileId == kFile &&
+                  romm.pushes[1].expectedCurrentId == 0 && romm.pushes[1].parentId == 0 &&
+                  romm.pushes[1].hasSave && romm.pushes[1].save.bytes == one &&
+                  romm.fileAsks == 1 && !cache::isPushOwed(u, g) &&
+                  savemirror::getHeld(u, g, &held) && held.channelId == kNewId &&
+                  held.snapshotId == 161,
+              "the game's file changed in RomM after the console's channel was made: RomM "
+              "refuses the push into that channel, the files are asked afresh once, and the "
+              "save goes again into a \"default\" RomM makes on the file it names; the console "
+              "holds the new channel");
+        const int g2 = owe([&](GameSession& s) { hold(s.romId, kChannel, 160); });
+        romm.channels.push_back(
+            channel(kNewId, kDefaultChannel, snapshot(162, kNewId, hashOlder, romTime(-60))));
+        romm.pushes.clear();
+        romm.answers = {made(snapshot(163, kNewId, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g2, &why) == Sent::Landed && romm.pushes.size() == 2 &&
+                  romm.pushes[1].channelId == kNewId && romm.pushes[1].romFileId == kFile &&
+                  romm.pushes[1].expectedCurrentId == 0 && romm.pushes[1].parentId == 0,
+              "and with a \"default\" already on the new file (another device saved there "
+              "first): into that one, by its id, expecting no current, so RomM's answer "
+              "settles which save goes on top");
+        const int g3 = owe([&](GameSession& s) { hold(s.romId, kChannel, 160); });
+        romm.channels = {onNoFile(snapshot(160, kChannel, hashOlder, romTime(-3600))),
+                         channel(kNewId, kDefaultChannel,
+                                 snapshot(164, kNewId, hashOlder, romTime(-60)), true)};
+        romm.pushes.clear();
+        romm.answers = {made(snapshot(165, kSoftId, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g3, &why) == Sent::Landed && romm.pushes.size() == 2 &&
+                  romm.pushes[1].channelId.empty() &&
+                  romm.pushes[1].label == kSoftcoreChannel && romm.pushes[1].romFileId == kFile,
+              "and with that \"default\" hardcore: never into it, into \"softcore\"");
+    }
+    {
+        const int g = owe([&](GameSession& s) { hold(s.romId, kChannel, 170); });
+        Stand romm;
+        romm.files = {4600, {kFile, 4600}};
+        romm.known = {kFile, {kFile}};
+        romm::Channel onAdded = channel(kChannel, kDefaultChannel,
+                                        snapshot(170, kChannel, hashOlder, romTime(-3600)));
+        onAdded.romFileId = 4600;
+        romm.channels = {onAdded};
+        romm.answers = {made(snapshot(171, kChannel, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g, &why) == Sent::Landed && romm.pushes.size() == 2 &&
+                  romm.pushes[1].channelId == kChannel && romm.pushes[1].romFileId == 4600 &&
+                  romm.pushes[1].expectedCurrentId == 170 && romm.fileAsks == 1 &&
+                  savemirror::getHeld(u, g, &held) && held.channelId == kChannel,
+              "the channel on a file added since this console last asked for the game's "
+              "files: asked afresh, the push goes again into that channel on its own file, "
+              "not into a new one");
     }
     {   // The save's file gone; a newer save marked while this one was sent.
         const int g = owe();
