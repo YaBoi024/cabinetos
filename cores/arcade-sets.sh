@@ -875,7 +875,8 @@ elif core == "linuxloader":
     # WHAT THE CONSOLE LEANS ON, besides the tables
     # (docs/reference/other-projects.md): the fingerprint as the console takes
     # it (arcadematch.cpp, lindberghFingerprint), the game started through
-    # the shell as the loader's child (standalone_lindbergh.cpp), and the
+    # the shell as the loader's child, the program named to it by its bare
+    # name after -g (standalone_lindbergh.cpp, lindberghArgs), and the
     # graphics chip's maker read from OpenGL, which the image's Mesa answers
     # "AMD" on the reference console.
     for what, text, needle in (
@@ -884,6 +885,10 @@ elif core == "linuxloader":
             ("mainL.c", hook, "info->dlpi_phdr[2].p_vaddr + 10), 0x4000)"),
             ("mainL.c", hook, "(info->dlpi_phdr[2].p_flags & PF_X)"),
             ("mainShared.c", main, "calculateCRC32inChunks(elfName, &elfCrc)"),
+            ("mainShared.c", main,
+             "bool commandOnlyElf = useForceCommandPath && "
+             "strchr(forcedGamePath, PATH_SEPARATOR) == NULL;"),
+            ("mainShared.c", main, "strncpy(gameELF, forcedGamePath, MAX_PATH_LENGTH);"),
             ("linuxExe.c", exe, "game64Find"),
             ("game64.c", text_of["game64.c"], "globalgamemanagers"),
             ("g7_rt.c", text_of["g7_rt.c"], "return exe ? (uintptr_t)exe->l_ld : 0;"),

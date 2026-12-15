@@ -133,7 +133,8 @@ bool installFirmware(const std::string& homeDir, const std::string& zip) {
     int placed = 0;
     bool ok = archive_read_open_filename(a, zip.c_str(), 1 << 16) == ARCHIVE_OK;
     archive_entry* entry = nullptr;
-    while (ok && archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    int next = ARCHIVE_EOF;
+    while (ok && (next = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (archive_entry_filetype(entry) != AE_IFREG) continue;
         std::string name = archive_entry_pathname(entry);
         name = name.substr(name.find_last_of('/') + 1);
@@ -151,10 +152,13 @@ bool installFirmware(const std::string& homeDir, const std::string& zip) {
         if (r != ARCHIVE_EOF) { ok = false; break; }
         ++placed;
     }
+    // A zip that ends before its end, on a warning as on an error, has not
+    // placed every file: never noted done (romfile.cpp, ended).
+    if (ok && next != ARCHIVE_EOF) ok = false;
     archive_read_free(a);
     if (!ok || placed == 0) {
         std::fprintf(stderr, "[standalone] firmware from %s: %s\n", zip.c_str(),
-                     placed == 0 ? "no .nca files in it" : "could not unpack it");
+                     ok ? "no .nca files in it" : "could not unpack it");
         return false;
     }
     writeDoneNote(note, stamp);

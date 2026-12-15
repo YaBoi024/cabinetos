@@ -95,16 +95,6 @@ bool looksLikeZip(const std::vector<uint8_t>& d) {
     return d.size() >= 4 && d[0] == 'P' && d[1] == 'K' && d[2] == 0x03 && d[3] == 0x04;
 }
 
-Utf8Names::Utf8Names()
-    : utf8_(newlocale(LC_CTYPE_MASK, "C.UTF-8", static_cast<locale_t>(nullptr))),
-      was_(utf8_ ? uselocale(utf8_) : static_cast<locale_t>(nullptr)) {}
-
-Utf8Names::~Utf8Names() {
-    if (!utf8_) return;
-    uselocale(was_);
-    freelocale(utf8_);
-}
-
 namespace {
 
 // Whether `s` is UTF-8 as Python's strict decoder takes it, which is how RomM
@@ -258,16 +248,15 @@ bool zipFiles(const std::vector<ZipFile>& files, std::vector<uint8_t>* out, std:
 
 namespace {
 
-// One archive being read from memory, its names as UTF-8 (Utf8Names): a name
-// a zip marks as UTF-8, as this console's own zips and Python's do, cannot
-// be read in the C locale the program runs in, and the entry carrying it
+// One archive being read from memory, its names as UTF-8 (main.cpp sets
+// LC_CTYPE so): a name a zip marks as UTF-8, as this console's own zips and
+// Python's do, cannot be read in the C locale, and the entry carrying it was
 // read as the end of the archive, so a save folder with an accent in a file
 // name came back as "no files". `next` steps to the next entry: false at the
 // end, and false with `failed` set when libarchive could not go on, which is
 // said and never taken for the end. A name libarchive only warned about is
 // still an entry.
 struct ZipIn {
-    Utf8Names names;
     struct archive* a = nullptr;
     bool failed = false;
 

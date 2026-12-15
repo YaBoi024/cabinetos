@@ -134,13 +134,12 @@ std::string fromCp437(const std::string& bytes) {
 // central directory does not hold. A name is what RomM's zipfile makes of
 // it: the zip's bytes as UTF-8 when the zip marks the name so, and as CP437
 // when it does not (a Shift-JIS name, say), whatever libarchive would make
-// of them. libarchive gives each name as the bytes the zip holds
-// (cab::Utf8Names), and the central directory says which were marked
-// (cab::zipNameMarks).
+// of them. libarchive gives each name as the bytes the zip holds (the
+// program reads names as UTF-8, main.cpp), and the central directory says
+// which were marked (cab::zipNameMarks).
 bool zipHash(const std::vector<uint8_t>& bytes, std::string* out) {
     std::map<std::string, bool> marks;
     if (!cab::zipNameMarks(bytes, &marks)) return false;
-    const cab::Utf8Names names;
     struct archive* a = archive_read_new();
     if (!a) return false;
     archive_read_support_format_zip(a);

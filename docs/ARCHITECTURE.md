@@ -79,8 +79,10 @@ is in the file named for its feature, and
    frontend inside it. When the machine has no Vulkan device gamescope
    accepts, it falls back to cage (software rendered), and last to a headless
    gamescope so the session stays alive.
-3. The frontend's `main()` (`frontend/src/main.cpp`) builds the App and calls
-   `App::run`.
+3. The frontend's `main()` (`frontend/src/main.cpp`) sets LC_CTYPE alone to
+   C.UTF-8, so file names outside ASCII are read as UTF-8
+   (`docs/decisions/2026-12-14-file-names-read-as-utf-8.md`), then builds
+   the App and calls `App::run`.
 
 ## 2. What each part owns, and must never do
 
@@ -418,7 +420,8 @@ thread, once a frame (`App::followLibrary`, `libraryrefresh.cpp`):
    is down, for the game partition it is cut to (`standalone::installRoom`,
    #768). An archive the core does not open itself is unpacked beside it
    (`romfile.cpp`, `prepareFile`), each file stamped with the archive's own
-   time. A download (`fetchToFile`) or an unpacking whose write, flush or
+   time; an archive that stops before its end, on a warning as on an error,
+   fails the unpacking and is never noted whole. A download (`fetchToFile`) or an unpacking whose write, flush or
    close the drive refuses for want of room (ENOSPC or EDQUOT, `cab::noRoom`,
    the error the write itself got) says "Not enough space", in every route
    and the firmware step; any other failure "Couldn't download this game" or
