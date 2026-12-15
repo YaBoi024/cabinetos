@@ -1,12 +1,12 @@
-# Linux arcade games
+# Linux Arcade
 
-Sega Lindbergh games, and games from other arcade boards that ran Linux,
-Raw Thrills' and a few other makers', play in aderumier's version of
+Linux Arcade is the console's name for games from arcade boards that ran
+Linux: Sega Lindbergh, Raw Thrills and a few other makers'. They play in aderumier's version of
 [Linux Loader](https://github.com/aderumier/linuxloader), a separate
 project, and each game works or not according to it. Its page lists every
 game it knows and what each one needs.
 
-**Linux arcade games are experimental.** Each of these games was built for
+**Linux Arcade is experimental.** Each of these games was built for
 a computer of its own, with its own controls and quirks, so they are less
 steady than games on a console. Most play well, and some run into
 problems. CabinetOS cannot fix a game that doesn't work in the loader.
@@ -32,7 +32,8 @@ them, start at step 6.
 
 **Once, on your computer:**
 
-1. Download the script. It is the same one Windows Arcade uses:
+1. Download the script. It is the same one Windows Arcade uses, which is
+   why its name says Windows:
    `curl -LO https://raw.githubusercontent.com/MMagTech/cabinetos/main/tools/windows-arcade-admin.sh`
 2. Make it runnable: `chmod +x windows-arcade-admin.sh`
 3. Put the six 32-bit libraries, from your own TeknoParrot folder, in one
@@ -44,7 +45,8 @@ them, start at step 6.
    it for **Linux**. Keep the file as it is.
 5. Make the file: `./windows-arcade-admin.sh linux-files --fmod <the FMOD file> <the folder>`.
    Leave out `--fmod` and its file if you have no game that needs FMOD
-   1.10. It makes `linux-arcade-files.tar`.
+   1.10. It makes `linux-arcade-files.tar`. If it says it needs a program
+   it does not find, install that program and run it again.
 
 **For each game:**
 
@@ -121,6 +123,10 @@ RomM's sources list, so add any other by hand in RomM.
 - **Saves:** what a game keeps, its scores and its settings, is each
   person's own save, and goes to RomM when you leave, so your other
   consoles have it too. There are no save states and no RetroAchievements.
+- **Picture** in the pause menu sets the game's size: Performance is the
+  game's own, Balanced 1080 lines and Quality 2160
+  ([Display and Sound](picture.md#picture-level)).
+- **Controls** is not in the pause menu: the buttons are as above.
 - **Leave by the pause menu**, Exit to Home.
 
 ## If a game stops

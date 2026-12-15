@@ -1,6 +1,6 @@
 # Systems, formats and BIOS
 
-CabinetOS plays **35 systems**, from the Atari 2600 to the Xbox 360, Switch,
+CabinetOS plays **38 systems**, from the Atari 2600 to the Xbox 360, Switch,
 PS3, Wii U and PS Vita. Everything comes from your RomM server: games, BIOS, firmware
 and keys. CabinetOS ships none of them.
 
@@ -58,8 +58,8 @@ downloads anything new into the console's shared BIOS folder.
 | 3DO | `3do` | Opera | iso, bin, chd, cue | **Required:** `panafz10.bin` (1 MB, any name) |
 | Arcade | `arcade`, `mame`, `mame-advmame`, `fbneo`, `fba`, `cps1`, `cps2`, `cps3`, `neogeomvs`, `neogeoaes`, `naomi`, `naomi2`, `naomigd`, `atomiswave`, `gaelco`, `stv`, `model2`, `model3` | FinalBurn Neo, MAME 2003-Plus, MAME 0.289, Flycast, sm2-emu, Supermodel | zip, 7z | Naomi and Atomiswave: their BIOS zips. See [Arcade](arcade.md) |
 | Arcade: Sega Chihiro | `chihiro`, or any arcade folder above | xemu-chihiro | bin, one converted file per game | **Required:** `chihiro.zip` and `seganetw.zip`. See [Arcade](arcade.md#chihiro) |
-| Arcade: Sega Lindbergh (experimental) | `lindbergh` | Linux Loader | each game's hard drive folder as a zip or 7z (or as the folder) | None. See [Linux arcade games](linux-arcade.md) |
-| Arcade: Raw Thrills and other Linux boards (experimental) | `teknoparrot` | Linux Loader | each game's folder as a zip or 7z (or as the folder), with no `.windowsloader` file | For games that need PhysX or FMOD: `linux-arcade-files.tar`, which CabinetOS's script makes, as TeknoParrot's firmware. See [Linux arcade games](linux-arcade.md) |
+| Arcade: Linux Arcade, Sega Lindbergh (experimental) | `lindbergh` | Linux Loader | each game's hard drive folder as a zip or 7z (or as the folder) | None. See [Linux Arcade](linux-arcade.md) |
+| Arcade: Linux Arcade, Raw Thrills and other boards (experimental) | `teknoparrot` | Linux Loader | each game's folder as a zip or 7z (or as the folder), with no `.windowsloader` file | For games that need PhysX or FMOD: `linux-arcade-files.tar`, which CabinetOS's script makes, as TeknoParrot's firmware. See [Linux Arcade](linux-arcade.md) |
 | Arcade: Windows Arcade (very experimental) | `teknoparrot` | windowsarcadeloader | each game's folder as a zip or 7z (or as the folder), with its `.windowsloader` file | **Required:** `windows-arcade-files.tar`, which CabinetOS's script makes, as TeknoParrot's firmware. See [Windows Arcade](windows-arcade.md) |
 | Atari 2600 | `atari2600` | Stella 2014 | a26, bin | None |
 | Atari 7800 | `atari7800` | ProSystem | a78, bin | None |
@@ -241,6 +241,19 @@ A game that came only as a `.spk` can't be played.
 | OpenBOR | States and fast forward; no rewind | Yes | No |
 | Philips CD-i | Yes | Yes | No |
 | Arcade, in the built-in emulators | Yes | Yes | Where FinalBurn Neo or Flycast plays the game |
-| Switch, PS3, Xbox, Xbox 360, Wii U, PS Vita, Model 2, Model 3, Chihiro, Lindbergh, Windows Arcade and pinball | No | No | No |
+| [Programs of their own](#programs-of-their-own) | No | No | No |
 
 Saves sync for every system. See [Saves, states and sync](saves.md).
+
+## Programs of their own
+
+**Switch, PS3, Xbox, Xbox 360, Wii U, PS Vita, Model 2, Model 3, Chihiro,
+Linux Arcade, Windows Arcade and pinball** run in emulators that are whole
+programs of their own, not built into the console. Every other system plays
+in the console's built-in emulators. In these games:
+
+- There are no save states, rewind or fast forward, no screen looks and no
+  achievements.
+- A USB keyboard does not reach the [pause menu](pause-menu.md): use a pad.
+- Of the [in-game shortcuts](navigation.md#in-game-shortcuts), only the tap
+  works: use the pause menu for a screenshot.

@@ -4,7 +4,7 @@ Everything CabinetOS plays comes from [RomM](https://github.com/rommapp/romm):
 games, covers, BIOS, firmware and keys. Your saves, states, screenshots and play
 time go back to it. CabinetOS ships none of them.
 
-- **RomM 5.5 or newer.** Tested with 5.5.0-beta.3.
+- **RomM 5.5 or newer.** Tested with 5.5.2.
 - One server per console. Every person on the console is a user on that server.
 
 ## Setting RomM up for the console
@@ -23,10 +23,16 @@ your library. These things matter to CabinetOS:
    system. The exact files are in [Systems, formats and BIOS](systems.md).
 4. **Games on several discs.** Every disc of a game in one folder, so RomM
    lists them as one game. See [Games on several discs](discs.md).
-5. **Manuals.** A game's manual in RomM, found by the ScreenScraper scraper or
+5. **Systems with more to set up.** Some keep more than a game file on the
+   server: [Pinball](pinball.md) (a folder for each table),
+   [Linux Arcade](linux-arcade.md) and [Windows Arcade](windows-arcade.md)
+   (a file you make once, as firmware), [OpenBOR](systems.md#openbor)
+   (each game as one zip), and Switch, PS3 and Xbox 360 games with their
+   [updates and DLC](game-updates-and-dlc.md) (`update` and `dlc` folders).
+6. **Manuals.** A game's manual in RomM, found by the ScreenScraper scraper or
    uploaded on the game's page, shows as a book on the console. PDF only;
    other files in a game's `manual` folder are not read.
-6. **File names.** Tags in brackets, named as in
+7. **File names.** Tags in brackets, named as in
    [RomM's folder structure](https://docs.romm.app/latest/getting-started/folder-structure/)
    (`(USA)`, `(Rev 1)`, `(Beta)`), are what tell two games of the same name
    apart on the console.

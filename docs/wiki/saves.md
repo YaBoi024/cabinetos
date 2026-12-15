@@ -30,10 +30,10 @@ app. When you leave the game, its save goes up once, if it changed.
   had already made is kept and sent when the console next starts, on the
   systems whose emulator writes the save while you play: DS, Dreamcast, PS2,
   PSP, 3DS, GameCube, Wii, a Saturn game's backup cartridge, a MAME 0.289
-  game's high scores, and the systems
-  run as separate programs (Switch, PS3, Wii U, Xbox, Xbox 360, Vita, Model 2,
-  Model 3, Chihiro, Lindbergh, Windows Arcade). The other systems keep the save inside the emulator until you
-  leave, so what was saved in that session is lost.
+  game's high scores, Switch, PS3, Wii U, Xbox, Xbox 360, PS Vita, Model 2,
+  Model 3, Chihiro and Windows Arcade. The other systems, Linux Arcade among
+  them, keep the save inside the emulator until you leave, so what was saved
+  in that session is lost.
 - The game's page shows when it was last saved: *Saved today, 8:17 PM*.
 - On RomM's website a save from the console shows a picture of the game from
   the moment it saved. Sega CD, Neo Geo Pocket Color, 3DO, Xbox and most

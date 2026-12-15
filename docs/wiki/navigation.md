@@ -74,10 +74,12 @@ The Home (Guide) button is never passed to a game.
 
 | System | Button | Does |
 |---|---|---|
-| Arcade | Hold **Start** for a second | The game's own settings (not in Model 2, Model 3, Chihiro, Linux arcade and Windows Arcade games), see [Arcade](arcade.md) |
+| Arcade | Hold **Start** for a second | The game's own settings (not in Model 2, Model 3, Chihiro, Linux Arcade and Windows Arcade games), see [Arcade](arcade.md) |
 | Windows Arcade | Hold **R3** or **L3** | The cabinet's Test switch on R3, which opens a game's operator settings where it has them, and its Service switch on L3, see [Windows Arcade](windows-arcade.md) |
 | Nintendo DS | Right stick, **R3**, **L3**, **R2** | The right stick moves a pointer on the touch screen; **R3** (press the stick) touches; click **L3** for the top screen alone, again for the bottom screen alone, and again for both; hold **R2** to close the lid, for the few games that ask for it |
 | Nintendo 3DS | Right stick, **R3**, **L3** | The right stick moves a pointer on the touch screen, and is the C-stick too; **R3** touches; click **L3** for the top screen alone, again for the bottom screen alone, and again for both |
+| Philips CD-i | D-pad or left stick, **A**, **B**, **X**, **RB**, **LB** | The pointer moves; **A** is button 1, **B** button 2 and **X** both; hold **RB** for a faster pointer, and **LB** steps through the CD-i pad's three speeds |
+| Pinball | **L2** and **R2** (or **L1** and **R1**), **A**, right stick, left stick | The flippers; **A** launches the ball; the right stick pulls the plunger on tables that have one; the left stick nudges. See [Pinball](pinball.md) |
 | PlayStation (PS1) | **L1 + R1 + Select** | The DualShock's ANALOG button, for the few games that need it pressed |
 | PlayStation Vita | Hold **L3**, the sticks, **L2**, **R2** | Hold L3 for half a second to show two dots on the touch screen, and again to hide them. With them showing, the left stick moves the white dot and **L2** touches with it (hold to drag); the right stick brings a red dot that **R2** touches with. A quick click of L3 is still the game's |
 
@@ -109,8 +111,9 @@ use them, and L3+R3 is the pause menu.
 | Hold it + **X** (left face button) | Screenshot, also with the pause menu open |
 
 State, rewind, fast forward and screenshot shortcuts work in the built-in
-emulators (3DS: no rewind). In Switch, PS3, Xbox, Xbox 360, Wii U, PS Vita,
-Model 2, Model 3, Chihiro, Lindbergh and Windows Arcade games, only the tap works; use the pause menu for the rest.
+emulators (3DS: no rewind). In the games that run as
+[programs of their own](systems.md#programs-of-their-own), only the tap works; use the pause
+menu for the rest.
 
 ## The on-screen keyboard
 
@@ -141,7 +144,7 @@ field.
 | Arrows | D-pad |
 | Return, Space | **A** |
 | Backspace | **B** |
-| Escape | Back; the Power menu at the top; the pause menu in a game (built-in emulators except PS2); cancels a download in progress |
+| Escape | Back; the Power menu at the top; the pause menu in a game (built-in emulators except PS2, not the [programs of their own](systems.md#programs-of-their-own)); cancels a download in progress |
 | `[` and `]` | **L1** and **R1** (not in Search, where they are typed) |
 | `,` and `.` | **L2** and **R2** (letter or person jump) |
 | In a game: Z, X, Return, Right Shift | The bottom and right face buttons, Start and Select (built-in emulators except PS2) |

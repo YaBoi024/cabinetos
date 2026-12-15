@@ -23,8 +23,13 @@ The system's name in a message is RomM's name for the platform.
 | *Disc can't be read* | A PS2 disc image that would not start. It may be damaged, or be a CD image made from a DVD. Replace it in RomM with a CHD or ISO made from the original disc. |
 | *Couldn't download this game* | The console could not fetch the game. Check that the server answers (the top bar says *Offline* when it does not) and try again. |
 | *Needs a controller* | Only Wii Remotes are on, and this is not a Wii game. Turn on a pad, or see [Wii Remotes](controllers.md#wii-remotes). |
-| *Not supported* (an arcade game) | No emulator here plays it. See [Arcade](arcade.md). |
-| *Needs a light gun* (an arcade game) | The game is made for a light gun. Plug in a Sinden light gun: FinalBurn Neo's, MAME 2003-Plus's, MAME 0.289's, Flycast's (Naomi and Atomiswave), Model 2's, Model 3's, Chihiro's, Lindbergh's and Windows Arcade's gun games then play. See [Sinden light guns](light-guns.md#which-games-take-a-gun). |
+| *No Chihiro BIOS on the server* | Add `chihiro.zip` and `seganetw.zip` as firmware for the Chihiro folder. See [Chihiro](arcade.md#chihiro). |
+| *... doesn't match its set* (an arcade game) | The zip, or a Chihiro `.bin`, is not the game its name says. Use the set MAME 0.289 lists, under its own name. See [Arcade](arcade.md#setting-out-the-sets). |
+| *Not supported* (an arcade game) | No emulator here plays it, its emulator marks it as not working, or it was made for something other than a controller. A big Linux Arcade or Windows Arcade game can also show it when RomM gave up reading its zip: see [Linux Arcade](linux-arcade.md#setting-it-up-for-the-librarys-owner) or [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
+| *Needs a light gun* (an arcade game) | The game is made for a light gun. Plug in a Sinden light gun: FinalBurn Neo's, MAME 2003-Plus's, MAME 0.289's, Flycast's (Naomi and Atomiswave), Model 2's, Model 3's, Chihiro's, Linux Arcade's and Windows Arcade's gun games then play. See [Sinden light guns](light-guns.md#which-games-take-a-gun). |
+| *Needs linux-arcade-files.tar on the server* | The game needs PhysX or FMOD. Make the file and add it to RomM: see [Linux Arcade](linux-arcade.md#setting-it-up-for-the-librarys-owner). |
+| *No Windows files on the server* | Add `windows-arcade-files.tar` to RomM: see [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
+| *The Windows files on the server are out of date* | Download the script again, make the file again, and put it in RomM in place of the old one. See [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
 | *Can't connect* (changing the RomM server's address) | Nothing answered at that address. Check the address and its port. |
 
 ## A game crashes, freezes or looks wrong
@@ -62,9 +67,9 @@ graphics under Linux:
   cover, not the 1 and 2 buttons.
 - **A Sinden light gun misses, stops or does not aim.** See
   [Sinden light guns](light-guns.md#when-something-is-wrong).
-- **No pause menu with the keyboard.** In PS2 games, and in Switch, PS3, Xbox,
-  Xbox 360, Wii U, PS Vita, Model 2, Model 3, Chihiro, Lindbergh and Windows Arcade games, use a pad: both sticks
-  pressed together.
+- **No pause menu with the keyboard.** In PS2 games, and in the games that
+  run as [programs of their own](systems.md#programs-of-their-own), use a pad: both
+  sticks pressed together.
 
 ## The screen
 
