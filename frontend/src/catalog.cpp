@@ -85,6 +85,12 @@ const Entry kTable[] = {
     {"neo-geo-pocket-color", Support::Playable, "beetle_ngp",      nullptr},
     {"nes",                  Support::Playable, "fceumm",          nullptr},
     {"ngc",                  Support::Playable, "dolphin",         nullptr},
+    // Triforce, the arcade board made from a GameCube, in the same Dolphin
+    // core (#618): an arcade folder (arcadematch::isArcadeSlug) whose games
+    // are discs, all of them Dolphin's by this row and never by a file
+    // (arcadematch::playsByFolder). Its BIOS, segaboot.gcm, comes from the
+    // platform's firmware (needsBios; dolphinprep.cpp, prepareTriforce).
+    {"triforce",             Support::Playable, "dolphin",         nullptr},
     // Philips CD-i in OpenCDi (#821): a disc's .chd or .cue, several as the
     // console's own .m3u, changed through the pause menu (disc.cpp). The
     // firmware is the CD-i's own, cdimono1.zip, or cdi220b.rom with
@@ -152,7 +158,8 @@ bool eq(const char* a, const std::string& b) { return b == a; }
 namespace {
 
 // The table's row for a platform. An arcade slug has several, one per arcade
-// emulator, and is answered before it gets here (coverageFor).
+// emulator, and is answered before it gets here (coverageFor), but Triforce's,
+// whose one row is asked here (arcadeGame).
 const Entry* lookup(const std::string& slug) {
     for (const Entry& e : kTable)
         if (eq(e.slug, slug)) return &e;
@@ -312,6 +319,13 @@ Coverage needsGun(const char* core) {
 // launch read) is asked of its files when they fit, so a game offline names
 // the emulator it plays on, and the save tags it is mirrored under.
 Coverage arcadeGame(const romm::Game& g, bool dreamcast) {
+    // A TRIFORCE GAME by its folder's row, the Dolphin core, whatever its
+    // file (arcadematch::playsByFolder).
+    if (arcadematch::playsByFolder(g.platformSlug)) {
+        Coverage c = answer(lookup(g.platformSlug));
+        c.arcade = true;
+        return c;
+    }
     // A LINDBERGH GAME by the program its files name, and A TEKNOPARROT GAME
     // by the id of the .windowsloader file among them, else by what Linux
     // Loader starts in it (arcadematch.h, teknoParrotNamed), as RomM listed

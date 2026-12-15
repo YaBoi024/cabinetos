@@ -5,8 +5,8 @@
   light-gun game, on player 1's light gun (its rear left button, #575),
   opens the emulator's own menu:
   MAME's menu in MAME 2003-Plus and MAME 0.289, the DIP switches among the
-  rest, and the board's test menu in FinalBurn Neo, Naomi and Atomiswave
-  games where the board has one. The console draws no
+  rest, and the board's test menu in FinalBurn Neo, Naomi, Atomiswave and
+  Triforce games where the board has one. The console draws no
   settings screen of its own and adds no pause-menu row, and a game with no
   menu of its own gets nothing. Model 2, Model 3, Chihiro and Lindbergh
   games, which run in programs of their own (sm2-emu, Supermodel,
@@ -19,7 +19,8 @@
   the board's memory, which is the game's save and goes to RomM
   ([arcade-saves-in-romms-form](2026-11-25-arcade-saves-in-romms-form.md)).
 - **Date:** 2026-10-24, the rest settled 2026-10-25; Model 2 and Model 3
-  on 2026-10-30; Chihiro on 2026-11-25; Lindbergh on 2026-11-26.
+  on 2026-10-30; Chihiro on 2026-11-25; Lindbergh on 2026-11-26; Triforce
+  on 2026-12-13.
 - **Why:** Start is on every pad and on the stick, and in arcade games it is
   only ever tapped. A held game button such as R1 is normal play, a shortcut
   works only with In-game shortcuts on, and the pause menu should not keep
@@ -39,6 +40,7 @@
   "Arcade: Sega Model 2 games play in sm2-emu"; #616, "Arcade: Sega Model 3
   games play in Supermodel"; #619, "Sega Chihiro: Virtua Cop 3 and The House
   of the Dead III in the xemu fork"; #620, "Sega Lindbergh: The House of the
-  Dead 4 and more with Linux Loader"; #575, "Sinden light guns: plug in and
-  play gun games".
+  Dead 4 and more with Linux Loader"; #618, "Triforce: Mario Kart Arcade GP,
+  F-Zero AX and Virtua Striker in our Dolphin core"; #575, "Sinden light
+  guns: plug in and play gun games".
 - **Replaces:** none.

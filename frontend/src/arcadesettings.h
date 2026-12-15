@@ -3,8 +3,9 @@
 //
 // THE CONSOLE DRAWS NOTHING. It opens what each emulator already has: MAME's
 // own menu in MAME 2003-Plus and MAME 0.289 (the DIP switches, among the
-// rest), and on FinalBurn Neo and on a Naomi or Atomiswave board in Flycast
-// the board's own test menu. A game that has neither gets nothing.
+// rest), and on FinalBurn Neo, on a Naomi or Atomiswave board in Flycast and
+// on a Triforce board in Dolphin the board's own test menu. A game that has
+// neither gets nothing.
 //
 // PLAYER 1'S LIGHT GUN HOLDS START TOO (#575 rule 10): in a light-gun arcade
 // game, the rear left button of gun 1, player 1's gun, is player 1's Start
@@ -51,6 +52,14 @@
 //     pause menu's pair opens no test menu and takes no credit.
 // The core's build stops when the maps move (cores/build-core.sh, its flycast
 // block).
+//
+// THE DOLPHIN CORE HAS A TRIFORCE BOARD'S TEST ON L AND SERVICE ON L3 AND R3
+// TOGETHER (its Input.cpp at our pin), in the arcade game Dolphin plays
+// (#618). The same rule: a hold presses Test, L, for player 1, and every
+// player's L, L3 and R3 never reach the board, so a shoulder press opens no
+// test menu mid-race and the pause menu's pair takes no credit. Its
+// GameCube games are no arcade games and keep all three. The core's build
+// stops when the map moves (cores/build-core.sh, its dolphin block).
 
 #pragma once
 
@@ -86,7 +95,8 @@ struct Hold {
 bool step(Hold& h, const std::string& core, uint32_t& buttons, uint64_t frame, bool gunStart);
 
 // The same for every other player: their L3 and R3 kept from a Naomi or
-// Atomiswave board, and nothing changed for any other game.
+// Atomiswave board, their L, L3 and R3 from a Triforce board, and nothing
+// changed for any other game.
 void keepClicks(const std::string& core, uint32_t& buttons);
 
 // --arcade-settings-test: the rule above, with no core and no pad.

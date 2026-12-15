@@ -32,6 +32,9 @@ constexpr Credit kCredits[] = {
     {"PPSSPP", "PSP \xC2\xB7 GPL v2+"},
     {"PCSX2", "PlayStation 2 \xC2\xB7 GPL v3+"},
     {"Dolphin", "GameCube \xC2\xB7 GPL v2+"},
+    // The Mario Karts' fan-made codes (#618): crediar's are GPL, the forum
+    // posters' state no licence (docs/LICENCES.md).
+    {"Triforce patch codes", "crediar, mamefan2018, ducon2016 \xC2\xB7 GPL v2, none stated"},
     {"mupen64plus-next", "Nintendo 64 \xC2\xB7 GPL v2"},
     {"PCSX ReARMed", "PlayStation \xC2\xB7 GPL v2+"},
     {"Beetle Saturn", "Saturn \xC2\xB7 GPL v2+"},

@@ -1255,6 +1255,7 @@ int arcadeTileTest() {
         platform(66, "neogeomvs", "NeoGeoMVS", "Neo Geo MVS"),
         platform(62, "model3", "Model3", "Sega Model 3"),
         platform(70, "teknoparrot", "TeknoParrot", "TeknoParrot"),
+        platform(69, "triforce", "Triforce", "Triforce"),
     };
     const auto groups = tileGroups(server);
     check(groups.size() == 2 + 1, "every arcade folder is one tile, every other platform its own");
@@ -1262,9 +1263,9 @@ int arcadeTileTest() {
     for (const auto& g : groups)
         if (g.size() > 1)
             for (const romm::Platform& p : g) arcade.push_back(p.id);
-    check(arcade == std::vector<int>({45, 55, 58, 62, 66, 70}),
-          "the Arcade tile holds every arcade label, RomM's and the boards', and the Windows "
-          "arcade games' folder, in id order");
+    check(arcade == std::vector<int>({45, 55, 58, 62, 66, 69, 70}),
+          "the Arcade tile holds every arcade label, RomM's and the boards', Triforce's, and "
+          "the Windows arcade games' folder, in id order");
     bool alone = true;
     for (const auto& g : groups)
         if (g.size() == 1 && arcadematch::isArcadeSlug(g[0].slug)) alone = false;
@@ -1277,7 +1278,8 @@ int arcadeTileTest() {
     check(platformsQuery({5}) == "platform_ids=5", "and any other tile's is its one platform");
     check(catalog::displayName(server[2]) == "Arcade" &&
               catalog::displayName(server[1]) == "Arcade" &&
-              catalog::displayName(server[7]) == "Arcade",
+              catalog::displayName(server[7]) == "Arcade" &&
+              catalog::displayName(server[8]) == "Arcade",
           "every arcade folder is called Arcade, whatever RomM names it");
     check(catalog::displayName(server[0]) == "Super Nintendo Entertainment System",
           "any other platform keeps RomM's name");
@@ -1350,6 +1352,21 @@ int arcadeTileTest() {
     check(wolfAgain == wolfCard && lib.cards[static_cast<size_t>(wolfCard)].lightGun &&
               lib.cards[static_cast<size_t>(wolfCard)].unavailable.empty(),
           "and with a gun in, playable, it still is one");
+
+    // A TRIFORCE GAME (#618) is the Dolphin core's by its folder, an arcade
+    // game whatever its file, never asked of a catalogue.
+    romm::Game kart = mvs;
+    kart.id = 4;
+    kart.name = "Mario Kart Arcade GP 2";
+    kart.fsName = "Mario Kart Arcade GP 2 (USA).iso";
+    kart.platformId = 69;
+    kart.platformSlug = "triforce";
+    kart.platformFsSlug = "Triforce";
+    kart.platformName = "Triforce";
+    const catalog::Coverage kartCov = catalog::coverageFor(kart);
+    check(kartCov.core && std::string(kartCov.core) == "dolphin" && kartCov.arcade &&
+              !kartCov.lightGun && catalog::systemName(kart) == "Arcade",
+          "a Triforce game is Dolphin's, an arcade game, by its folder alone");
     std::filesystem::remove_all(catDir, ec);
 
     std::printf("%s\n", failures ? "arcade tile test: FAILED" : "arcade tile test: passed");

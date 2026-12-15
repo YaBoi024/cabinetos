@@ -1438,6 +1438,34 @@ int savePickTest() {
                   catalog::emulatorTag("anybor") == std::string("anybor") &&
                   catalog::snapshotsAllowed("anybor") && !catalog::rewindAllowed("anybor"),
               "OpenBOR: each game's Saves/, not AnyBOR's own files; states, no rewind");
+        // Triforce (#618): the cards, the board's backup and the media
+        // board's memory at the top of Dolphin's `User/Triforce/`, in RomM's
+        // arcade form; never what every game shares there, nor the BIOS.
+        const char* triRoot = catalog::directorySaveRoot("dolphin", "triforce", "GNLE82");
+        auto inTri = [](const char* rel) {
+            return catalog::inDirectorySave("dolphin", "triforce", "GNLE82", rel);
+        };
+        const catalog::SaveForm triForm = catalog::saveForm("dolphin", "triforce");
+        check(triRoot && std::string(triRoot) == "User/Triforce" && inTri("tricard_GNLE82.bin") &&
+                  inTri("tricard_GVS46E_slot1.bin") && inTri("tricard_GVS46E_slot2b.bin") &&
+                  inTri("tribackup_GNLE82.bin") && inTri("tridimm_GGGE6E.bin") &&
+                  !inTri("tribackup_tmp_1804289383GNLE82.bin") && !inTri("trinetcfg.bin") &&
+                  !inTri("trinetctrl.bin") && !inTri("triextra.bin") &&
+                  !inTri("backup_GNLE82.bin") && !inTri("segaboot.gcm") &&
+                  !inTri("tricard_GKPJ6E_deck.json") && !inTri("sub/tricard_GNLE82.bin") &&
+                  triForm.aloneAsItIs && triForm.boardMemory &&
+                  !catalog::snapshotsAllowed("dolphin"),
+              "Triforce: a player's cards and the boards' memory, one file as it is, no states");
+        const catalog::SaveForm gcForm = catalog::saveForm("dolphin", "ngc");
+        const char* gcRoot = catalog::directorySaveRoot("dolphin", "ngc", "47414C45");
+        check(!gcForm.aloneAsItIs && !gcForm.boardMemory && gcRoot &&
+                  std::string(gcRoot) == "User/GC/USA/Card A",
+              "and GameCube's saves in the same core as before");
+        const catalog::FirmwareAliases triBoot = catalog::firmwareAliases("triforce", "Triforce");
+        check(catalog::needsBios("triforce") && triBoot.sizeBytes == 2097152 &&
+                  triBoot.names.size() == 1 && std::string(triBoot.names[0]) == "segaboot.gcm" &&
+                  !triBoot.subDir && !catalog::needsBios("ngc"),
+              "Triforce needs segaboot.gcm, 2 MB, under the name the core opens");
         check(!catalog::directorySaveRoot("fbneo_libretro", "arcade", "") &&
                   !catalog::directorySaveRoot("flycast", "arcade", ""),
               "no other arcade core's save is a folder");

@@ -28,7 +28,7 @@ start on Performance; **Picture** raises them.
 | Nintendo 64 | 1x, 320x240 | 2x, 640x480 | 4x, 1280x960 |
 | Nintendo DS, each screen | 1x, 256x192 | 4x, 1024x768 | 6x, 1536x1152 |
 | Nintendo 3DS, top screen | 1x, 400x240 | 3x, 1200x720 | 6x, 2400x1440 |
-| GameCube | 1x, 640x528 | 3x, 1920x1584 | 6x, 3840x3168 |
+| GameCube, and Triforce | 1x, 640x528 | 3x, 1920x1584 | 6x, 3840x3168 |
 | Wii | 1x, 640x528 | 3x, 1920x1584 | 5x, 3200x2640 |
 | Switch, docked | 1x, 1920x1080 | 1x, 1920x1080 | 2x, 3840x2160 |
 | PS2 | 1x, 640x448 | 3x, 1920x1344 | 4x, 2560x1792 |
