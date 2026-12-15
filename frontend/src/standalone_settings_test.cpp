@@ -15,6 +15,7 @@
 
 #include <stdlib.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <set>
 #include <string>
@@ -275,6 +276,37 @@ int settingsTest() {
         const std::string two = givenTwice(args);
         check(args.size() > 20 && two.empty(),
               "Edge's command line" + at + (two.empty() ? "" : ": " + two + " twice"));
+    }
+
+    // ---- Lindbergh: Linux Loader's command line (2026-12-14). Initial D
+    // Arcade Stage 5's folder holds the cabinet's start script `drive.elf`, a
+    // name the loader's own list has before `id5.elf`: handed the folder
+    // alone, it ran the script. It is handed the program by its bare name
+    // after the folder; a Unity game, handed as its data folder, is left to
+    // the loader.
+    {
+        const Emulator& ll = *find("linuxloader");
+        const std::string id5 = root + "/games/id5";
+        storage::makeDirs(id5);
+        cab::writeBytes(id5 + "/drive.elf", std::string("#!/bin/sh\n./id5.elf\n"));
+        cab::writeBytes(id5 + "/id5.elf", std::string("\x7f" "ELF", 4));
+        std::vector<std::string> args = {"bwrap", "--", "linuxloader"};
+        lindberghArgs(args, ll, id5 + "/id5.elf", id5);
+        const auto g = std::find(args.begin(), args.end(), "-g");
+        check(g != args.end() && g + 1 != args.end() && g[1] == id5 && args.back() == "id5.elf" &&
+                  std::find(args.begin(), args.end(), "drive.elf") == args.end(),
+              "Linux Loader is handed the game's folder and its program by its bare name, "
+              "never the start script beside it");
+        const std::string nerf = root + "/games/nerf";
+        storage::makeDirs(nerf + "/Nerf_Data");
+        std::vector<std::string> unity = {"bwrap", "--", "linuxloader"};
+        lindberghArgs(unity, ll, nerf + "/Nerf_Data", nerf);
+        const auto ug = std::find(unity.begin(), unity.end(), "-g");
+        const std::string db = "/gamecontrollerdb.txt";
+        check(ug != unity.end() && ug + 1 != unity.end() && ug[1] == nerf &&
+                  unity.back().size() > db.size() &&
+                  unity.back().compare(unity.back().size() - db.size(), db.size(), db) == 0,
+              "and a Unity game, handed as its data folder, its folder alone");
     }
 
     std::printf("%s\n", failures ? "program-settings test FAILED" : "program-settings test passed");

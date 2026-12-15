@@ -2,6 +2,7 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <locale.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -794,6 +795,41 @@ int filesTest() {
     check(!cased && text(std::string(root) + "/cased/a/x.bin") == "first\n",
           "and so does one differing only in case (one file on exFAT), the first not "
           "written over");
+
+    // A NAME OUTSIDE ASCII (2026-12-14, Initial D Arcade Stage 8 Infinity's
+    // data/ACROBATA/フォルダ解説.txt): a zip marking a Japanese name as
+    // UTF-8, as zipTree does, comes out whole, the file after that name too,
+    // since the program reads names as UTF-8 (main.cpp). Read in the C
+    // locale, as the program read every name before, libarchive warns at that
+    // name: the unpacking then fails with its reason, and nothing after it is
+    // written, never a game unpacked in part.
+    const std::string jp = "data/ACROBATA/\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x80"
+                           "\xe8\xa7\xa3\xe8\xaa\xac.txt";
+    cab::writeBytes(src + "/data/a.bin", std::string("before\n"));
+    cab::writeBytes(src + "/" + jp, std::string("named\n"));
+    cab::writeBytes(src + "/data/z.bin", std::string("after\n"));
+    const std::string named = std::string(root) + "/named";
+    const bool whole = unpack("named", src, {"data/a.bin", jp, "data/z.bin"}, &primary, &why);
+    check(whole && text(named + "/" + jp) == "named\n" && text(named + "/data/z.bin") == "after\n",
+          "a zip marking a Japanese name as UTF-8 comes out whole, the file after it too");
+    {
+        const locale_t plain = newlocale(LC_CTYPE_MASK, "C", static_cast<locale_t>(nullptr));
+        const locale_t was = plain ? uselocale(plain) : static_cast<locale_t>(nullptr);
+        std::string cPrimary, cWhy;
+        romfile::Kind kind = romfile::Kind::Plain;
+        const std::atomic<bool> cancel{false};
+        const bool cUnpacked = plain && romfile::prepareFile(named + "/named.zip",
+                                                             std::string(root) + "/named-c", "bin",
+                                                             false, &cPrimary, &kind, &cWhy, cancel);
+        if (plain) {
+            uselocale(was);
+            freelocale(plain);
+        }
+        check(plain && !cUnpacked && cWhy.find("stopped after 1 file") != std::string::npos &&
+                  !exists(std::string(root) + "/named-c/data/z.bin"),
+              "read in the C locale it stops at that name, and the unpacking fails with its "
+              "reason, nothing after it written");
+    }
 
     // 7. A game's archive is unpacked once (#530): a later start finds every
     // file at its size with the archive's own time and boots the same one;
