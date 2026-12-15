@@ -67,18 +67,12 @@ void App::apply(const screens::Result& res) {
             // Back into the keyboard under the results. Focus does not
             // leave the screen, it moves down within it.
             //
-            // AND THE KEYBOARD COMES BACK IF IT IS GONE. Opening a game
-            // from the results closes it (OpenGame below), and so does
-            // Done; Down then took focus off the results with nothing to
-            // receive it (#398, HOME-10). It slides up from below, as it
-            // does when Search is arrived at (takePendingSwitch), holding
-            // what was typed.
-            if (!keyboard.isOpen()) {
-                openSearchKeyboard();
-                keyboardSlide.from = keyboardSlide.to = 1.0f;
-                keyboardSlide.elapsed = 0.0f;
-                keyboardSlide.retarget(0.0f, kKeyboardSlide);
-            }
+            // AND THE KEYBOARD COMES BACK IF IT IS GONE. Done and Start
+            // put it away; Down then took focus off the results with
+            // nothing to receive it (#398, HOME-10). It slides up from
+            // below, as it does when Search is arrived at, holding what
+            // was typed (raiseSearchKeyboard).
+            if (!keyboard.isOpen()) raiseSearchKeyboard();
             searchScreen.setFocused(false);
             sound::play(sound::Cue::Move);
             break;
@@ -98,6 +92,7 @@ void App::apply(const screens::Result& res) {
             // from the keys leaves them open below the results, so typing
             // can go on; opening a game left them open over its page,
             // taking every press until B (MMagTech on the TV, 2026-10-06).
+            // B from the page brings them back (takePendingSwitch).
             if (here() == Screen::Search && keyboard.isOpen()) keyboard.cancel();
             // Opening a game's page, Play and a state are choices like any
             // other, and were silent (#389).

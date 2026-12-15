@@ -368,8 +368,21 @@ void App::takePendingSwitch() {
             // switch's does. Into the page: the page times its own.
             if (pendingDetailBack) tabSince = 0.0f;
         }
-        if (pendingDetail >= 0) openDetail(pendingDetail);
-        else if (stack.size() > 1) stack.pop_back();
+        if (pendingDetail >= 0) {
+            openDetail(pendingDetail);
+        } else if (stack.size() > 1) {
+            stack.pop_back();
+            // BACK TO SEARCH IS BACK TO WHERE THE GAME WAS OPENED: the
+            // results, on that game, and the keyboard below with what was
+            // typed. Opening the game put the keyboard away (OpenGame);
+            // coming back without it left a screen the person never saw,
+            // with nothing saying Down brings it (MMagTech on the TV,
+            // 2026-12-14). With no results left, focus goes into the keys.
+            if (here() == Screen::Search) {
+                raiseSearchKeyboard();
+                searchScreen.setFocused(searchScreen.resultCount() > 0);
+            }
+        }
         if (pendingDetail >= 0 && !pendingDetailNotice.empty())
             detailScreen.setNotice(pendingDetailNotice);
         pendingDetailNotice.clear();
@@ -393,11 +406,7 @@ void App::takePendingSwitch() {
         }
         goToDestination(pendingDest);
         // Arriving at Search: its keyboard comes up from below.
-        if (here() == Screen::Search && keyboard.isOpen()) {
-            keyboardSlide.from = keyboardSlide.to = 1.0f;
-            keyboardSlide.elapsed = 0.0f;
-            keyboardSlide.retarget(0.0f, kKeyboardSlide);
-        }
+        if (here() == Screen::Search && keyboard.isOpen()) raiseSearchKeyboard();
         if (tabDissolve.value() > 0.0f) {
             libraryScreen.settleArrival();
             settingsScreen.settleArrival();

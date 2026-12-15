@@ -48,7 +48,8 @@ then moves around the page, and Left or Right at its edge turns it. **A** again
 zooms out. **L1** or **B** goes back to the game's page.
 
 **Search.** Type on the keyboard. **Start** goes to the results, Down comes
-back to the keyboard, **B** goes to Home.
+back to the keyboard, **B** goes to Home. **B** on a game's page opened from
+the results comes back to them, on that game, with the keyboard below.
 
 **Settings.** Up and Down pick a section on the left. Right or **A** goes into
 it, Left or **B** comes back. On a row with a value, Left and Right change it
