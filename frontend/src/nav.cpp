@@ -245,15 +245,16 @@ void App::tickScreens(float dt, screens::Ctx& ctx) {
 
 // The arriving screen's content, held back until the old frame has
 // mostly dissolved. Under the bar, which does not fade; reset below.
+float App::tabContentShown(bool gameUp) const {
+    if (tabSince < 0.0f || gameUp) return 1.0f;
+    const float t = std::clamp((tabSince - kTabContentDelay) / kTabContentIn, 0.0f, 1.0f);
+    return design::easeInOut(t);
+}
+
 void App::applyTabContentFade(bool gameUp) {
-    auto tabContent = [&]() {
-        if (tabSince < 0.0f || gameUp) return 1.0f;
-        const float t = std::clamp((tabSince - kTabContentDelay) / kTabContentIn,
-                                   0.0f, 1.0f);
-        return design::easeInOut(t);
-    };
-    renderer.setContentFade(tabContent());
-    renderer.setContentOffsetY(gameUp ? 0.0f : (1.0f - tabContent()) * kTabRise);
+    const float shown = tabContentShown(gameUp);
+    renderer.setContentFade(shown);
+    renderer.setContentOffsetY(gameUp ? 0.0f : (1.0f - shown) * kTabRise);
 }
 
 // Everything past Home draws itself. The world half goes here; the
@@ -337,10 +338,17 @@ void App::resetContentFade() {
 }
 
 void App::drawKeyboardAndDissolve() {
-    // A switch asked for this frame: copy it now, before the keyboard, so
-    // the keyboard can leave by sliding rather than dissolve with the copy.
-    if ((pendingDest >= 0 || pendingDetail >= 0 || pendingDetailBack) && !playing &&
-        renderer.sceneCaptured()) {
+    // A switch asked for this frame: copy it now. A top-bar switch copies
+    // it before the keyboard, so the keyboard can leave by sliding rather
+    // than dissolve with the copy. A game's page opened from Search copies
+    // it after: Search, keyboard and all, fades into the page as one
+    // picture, as Home and a grid do, and nothing slides or jumps under
+    // the fade (MMagTech on the TV, 2026-12-15). openDetail closes the
+    // keyboard once the copy is taken.
+    const bool switching = (pendingDest >= 0 || pendingDetail >= 0 || pendingDetailBack) &&
+                           !playing && renderer.sceneCaptured();
+    const bool keyboardInCopy = pendingDetail >= 0;
+    if (switching && !keyboardInCopy) {
         renderer.captureSnapshot();
         snapTaken = true;
     }
@@ -348,7 +356,24 @@ void App::drawKeyboardAndDissolve() {
     // The keyboard of the screen that is here, then the old screen's copy
     // dissolving over everything, then a keyboard that is leaving: over
     // the copy, or the copy would hide it at the start of its slide.
-    if (!keyboard.sliding()) keyboard.draw(renderer, text, renderer.scale());
+    //
+    // BACK FROM A GAME'S PAGE, SEARCH'S KEYBOARD ARRIVES WITH THE RESULTS:
+    // held back and faded in as they are (applyTabContentFade), through the
+    // content alpha, since glass fades only with that (lessons/frontend.md).
+    // At full strength under the page's copy it was there before the covers,
+    // "blam ... in your face, and then the images come in" (MMagTech on the
+    // TV, 2026-12-15).
+    if (!keyboard.sliding()) {
+        if (searchKeysWithContent && (tabSince < 0.0f || here() != Screen::Search))
+            searchKeysWithContent = false;
+        if (searchKeysWithContent) renderer.setContentAlpha(tabContentShown(false));
+        keyboard.draw(renderer, text, renderer.scale());
+        if (searchKeysWithContent) renderer.setContentAlpha(1.0f);
+    }
+    if (switching && keyboardInCopy) {
+        renderer.captureSnapshot();
+        snapTaken = true;
+    }
     if (!playing) renderer.drawSnapshot(tabDissolve.value());
     if (keyboard.sliding()) keyboard.draw(renderer, text, renderer.scale());
     if (safeGuides) renderer.drawSafeAreaGuides();
@@ -374,12 +399,19 @@ void App::takePendingSwitch() {
             stack.pop_back();
             // BACK TO SEARCH IS BACK TO WHERE THE GAME WAS OPENED: the
             // results, on that game, and the keyboard below with what was
-            // typed. Opening the game put the keyboard away (OpenGame);
+            // typed. Opening the game put the keyboard away (openDetail);
             // coming back without it left a screen the person never saw,
             // with nothing saying Down brings it (MMagTech on the TV,
             // 2026-12-14). With no results left, focus goes into the keys.
+            //
+            // IN PLACE, NOT SLIDING: the page's copy fades off a Search
+            // already whole, as it fades off Home or a grid. Rising under
+            // the fade, the keyboard and the shrinking covers were two
+            // motions under a third (MMagTech on the TV, 2026-12-15).
             if (here() == Screen::Search) {
-                raiseSearchKeyboard();
+                if (!keyboard.isOpen()) openSearchKeyboard();
+                keyboardSlide.settle(0.0f);
+                searchKeysWithContent = true;
                 searchScreen.setFocused(searchScreen.resultCount() > 0);
             }
         }

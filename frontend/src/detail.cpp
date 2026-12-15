@@ -376,6 +376,14 @@ void App::openDetail(int cardIndex) {
         if (auto it = owedFav.find(d.romId); it != owedFav.end()) d.favorite = it->second;
     }
     const int romId = d.romId;
+    // A GAME OPENED FROM SEARCH'S RESULTS CLOSES ITS KEYBOARD. Up from the
+    // keys leaves them open below the results, so typing can go on; left
+    // open over the page they took every press until B (MMagTech on the
+    // TV, 2026-10-06). Closed here, as the page comes, and not at the press:
+    // the frame Search fades from is copied with the keyboard in it
+    // (drawKeyboardAndDissolve), so nothing vanishes before the fade. B
+    // from the page brings it back (takePendingSwitch).
+    if (here() == Screen::Search && keyboard.isOpen()) keyboard.cancel();
     detailScreen.open(std::move(d));
     stack.push_back(Screen::Detail);
     loadDetailStates(romId);
