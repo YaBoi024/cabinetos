@@ -479,6 +479,39 @@ int test() {
         check(asked == 1 && s2.savePicture.empty(),
               "its memory as it was at the start: no picture");
         savepicture::prune(u, game9);
+
+        // A WINDOWS ARCADE GAME IN windowsarcadeloader rewrites its own
+        // backup files as it runs, every 4 to 36 s in every game the
+        // reference console played in the 30 days to 2026-12-14 (its logs).
+        // Its save is a zip of its folders, but the same rule holds.
+        const int game10 = 513;
+        GameSession w3s;
+        w3s.romId = game10;
+        w3s.title = "Raccoon Rampage";
+        w3s.fsStem = "Raccoon Rampage";
+        w3s.saveTag = "windowsarcadeloader";
+        w3s.standaloneCore = "windowsarcadeloader";
+        w3s.saveDir = storage::savesDir(u, "teknoparrot", game10, "windowsarcadeloader");
+        w3s.dirSaveRoot = w3s.saveDir + "/save";
+        w3s.dirSaveCore = "windowsarcadeloader";
+        w3s.dirSavePlatform = "teknoparrot";
+        cab::writeBytes(w3s.dirSaveRoot + "/game/sv/SRAM.bin", std::string("backup 0"));
+        w3s.dirAtLaunch = listDirSave(w3s);
+        Watch w3;
+        w3.begin(w3s, u, prog, 0);
+        for (uint64_t t = 1000; t <= 12000; t += 1000) {
+            if (t % 4000 == 1000)
+                cab::writeBytes(w3s.dirSaveRoot + "/game/sv/SRAM.bin",
+                                "backup " + std::to_string(t));
+            later(w3, w3s, t);
+        }
+        check(asked == 1 && w3s.savePicture.empty(),
+              "a Windows arcade game rewriting its backup every 4 s: no picture while it plays");
+        w3.leaving(w3s, 12500);
+        w3.finish(w3s, 12600);
+        check(asked == 2 && readPicture(w3s.savePicture, &pw, &ph, &red) && red == 205,
+              "its backup changed in the sitting: one picture, as the game is left");
+        savepicture::prune(u, game10);
     }
 
     std::printf("\nan emulator run as a program\n");

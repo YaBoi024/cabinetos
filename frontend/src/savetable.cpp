@@ -392,6 +392,11 @@ SaveForm saveForm(const char* core, const std::string& slug) {
     // A TeknoParrot game's in Linux Loader holds folders (`game/`): a zip,
     // as a Windows arcade game's.
     if (name == "linuxloader" && arcadematch::isWindowsSlug(slug)) f.aloneAsItIs = false;
+    // A Windows arcade game's save is what the game writes into its own
+    // folders as it runs, its board's memory and backup files among them: a
+    // zip of those folders, never one file as it is, and written as the
+    // board runs (SaveForm::boardMemory).
+    if (name == "windowsarcadeloader") f.boardMemory = true;
 
     // A folder save's place in Sigil's answer (its restore targets) against
     // this console's root for the same folder.

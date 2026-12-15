@@ -4,6 +4,12 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## 2026.12.15 {#v2026-12-15}
+
+- **Fixed:** a Windows Arcade game took a picture for its save every few
+  seconds while you played, writing to the drive each time. It now takes
+  one as you leave the game, as Lindbergh and Chihiro games do.
+
 ## 2026.12.14.2 {#v2026-12-14-2}
 
 - **New:** games from arcade boards that run Linux, Raw Thrills' and a few

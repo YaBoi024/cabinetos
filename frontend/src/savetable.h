@@ -463,7 +463,10 @@ struct SaveForm {
     // bytes each time, in its attract mode with no player (measured on the
     // reference console, 2026-11-29), and xemu-chihiro writes the board's
     // backup every 5 s while the board changes it (standalone_chihiro.cpp).
-    // So a change in play is no moment of saving, and the save's picture is
+    // A Windows arcade game in windowsarcadeloader rewrites its own backup
+    // files as it runs, every 4 to 36 s in every game the reference console
+    // played in the 30 days to 2026-12-14 (its logs: Raccoon Rampage, 156
+    // pictures in 12 minutes). So a change in play is no moment of saving, and the save's picture is
     // taken as the game is left (savepicture.h).
     bool boardMemory = false;
 };
