@@ -382,7 +382,7 @@ void GridScreen::draw(Ctx& c) {
         if (by + ch < -rowPitch || by > ui::kCanvasHeight + rowPitch) continue;
         c.r.setContentAlpha(appear * glide_.leavingAlpha());
         drawCover(c, cards[idx], design::kLibraryInset + p.x, by, cw, ch, design::kGridCoverRadius,
-                  0.0f, /*rim=*/true);
+                  0.0f, 1.0f, /*rim=*/true);
     }
     c.r.setContentAlpha(appear);
 
@@ -431,7 +431,7 @@ void GridScreen::draw(Ctx& c) {
                 row = t * t * (3.0f - 2.0f * t);
             }
             c.r.setContentAlpha(appear * row * moving.alpha);
-            drawCover(c, card, x, y, w, h, design::kGridCoverRadius * s, f, /*rim=*/true);
+            drawCover(c, card, x, y, w, h, design::kGridCoverRadius * s, f, s, /*rim=*/true);
             c.r.setContentAlpha(appear);
             // NO CAPTION HERE. The focused card's title is drawn once, beside
             // the screen's heading: see drawGlass, and design.h's grid notes

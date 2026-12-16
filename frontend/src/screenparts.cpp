@@ -280,25 +280,34 @@ void blankTile(ui::Rect& panel) {
 // the focused game's line above names that, and in a system's grid every tile
 // would say the same. Drawn only once the cover is known to be missing, never
 // while it loads, so a tile never shows text and then a picture over it.
-void drawMadeUp(Ctx& c, const Card& card, float x, float y, float w, float h) {
-    const float k = w / design::kShelfCoverWidth;   // the shelf's size is 1
+//
+// LAID OUT AT THE COVER'S RESTING SIZE AND DRAWN WITH ITS ZOOM, as the
+// Library's tiles are: a focused cover is the same cover, bigger. Laid out
+// at the grown size, a name could break across different lines partway
+// through focus. The letters are made at the screen's own scale; `c.sc *
+// k` made them coarser on a cover smaller than the shelf's and never bigger
+// on a bigger one (TextRenderer::drawZoomed says why).
+void drawMadeUp(Ctx& c, const Card& card, float x, float y, float w, float h, float zoom) {
+    const float restW = w / zoom;
+    const float k = restW / design::kShelfCoverWidth;   // the shelf's size is 1
     const float pad = 16.0f * k;
-    const float room = w - pad * 2.0f;
+    const float room = restW - pad * 2.0f;
     // Up to three lines of the name, the third cut short with an ellipsis.
     const ui::TextStyle st = ui::TextStyle::Callout;
-    std::vector<std::string> lines = ui::wrap(c.text, card.title, st, c.sc * k, room);
+    std::vector<std::string> lines = ui::wrap(c.text, card.title, st, c.sc, room);
     if (lines.size() > 3) {
         std::string rest = lines[2];
         for (size_t i = 3; i < lines.size(); ++i) rest += " " + lines[i];
         lines.resize(3);
-        lines[2] = c.text.truncate(rest, st, c.sc * k, room);
+        lines[2] = c.text.truncate(rest, st, c.sc, room);
     }
-    const float lh = c.text.lineHeight(st, c.sc * k);
-    float base = y + h * 0.5f - lh * static_cast<float>(lines.size()) * 0.5f +
-                 c.text.ascent(st, c.sc * k);
+    // Resting points from the cover's middle, scaled where drawn.
+    const float lh = c.text.lineHeight(st, c.sc);
+    float base = -lh * static_cast<float>(lines.size()) * 0.5f + c.text.ascent(st, c.sc);
     for (const std::string& l : lines) {
-        const float lw = c.text.measure(l, st, c.sc * k);
-        c.text.draw(c.r, l, x + (w - lw) * 0.5f, base, st, ui::Color::white(0.92f), c.sc * k);
+        const float lw = c.text.measure(l, st, c.sc);
+        c.text.drawZoomed(c.r, l, x + (w - lw * zoom) * 0.5f, y + h * 0.5f + base * zoom, st,
+                          ui::Color::white(0.92f), c.sc, zoom, design::kFocusScale);
         base += lh;
     }
 }
@@ -322,7 +331,7 @@ void wantCover(Ctx& c, const Card& card) {
 // or if there is none, the art over it, and the rim on top — the rim is the
 // focus indicator and nothing may sit above it.
 void drawCover(Ctx& c, const Card& card, float x, float y, float w, float h,
-               float radius, float f, bool rim, bool large) {
+               float radius, float f, float zoom, bool rim, bool large) {
     // `large` asks for the 810x1080 original, and only the launch screen
     // does: it draws a 340x460 cover, 680 real pixels wide on a 4K panel.
     // Everything else draws the tile's cover, the large one shrunk to the most
@@ -345,7 +354,7 @@ void drawCover(Ctx& c, const Card& card, float x, float y, float w, float h,
     applyArtworkFocus(panel, f, rim);
     c.r.draw(panel);
     const bool madeUp = none;
-    if (madeUp) drawMadeUp(c, card, x, y, w, h);
+    if (madeUp) drawMadeUp(c, card, x, y, w, h, zoom);
     if (img) {
         if (const ui::Image* under = coverUnder(c.images, *img, was))
             ui::drawImage(c.r, *under, x, y, w, h, ui::Fit::Fill, 1.0f, radius);
