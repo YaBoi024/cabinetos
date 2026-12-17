@@ -32,6 +32,10 @@
 namespace cab {
 
 std::vector<uint8_t> readBytes(const std::string& path);
+// A file whole, read to its end rather than to the size it gives: a sysfs
+// file says it is bigger than what it holds (4096 bytes, or 65553 for a USB
+// device's `descriptors`), so readBytes would pad it. Empty when unreadable.
+std::vector<uint8_t> readToEnd(const std::string& path);
 
 // Writes `<path>.placing`, checks and syncs it, renames it over `path`, then
 // syncs the folder, so the name is on the drive too when it returns: a power

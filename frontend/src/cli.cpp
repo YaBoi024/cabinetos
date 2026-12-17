@@ -19,6 +19,7 @@
 #include "screenparts.h"
 #include "disc.h"
 #include "discs.h"
+#include "dancemat.h"
 #include "fightstick.h"
 #include "guitar.h"
 #include "gunaim.h"
@@ -347,6 +348,8 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             return fightstick::test();
         } else if (SDL_strcmp(argv[i], "--guitar-test") == 0) {
             return guitar::test();
+        } else if (SDL_strcmp(argv[i], "--dance-mat-test") == 0) {
+            return dancemat::test();
         } else if (SDL_strcmp(argv[i], "--light-gun-test") == 0) {
             // The guns' rules, which home games take one, when each gun's
             // copy of Sinden's software runs, and what a core is answered for

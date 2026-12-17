@@ -60,6 +60,7 @@ TESTS=(
     --tilt-test
     --fightstick-test
     --guitar-test
+    --dance-mat-test
     --light-gun-test
     --program-gun-test
     --program-settings-test

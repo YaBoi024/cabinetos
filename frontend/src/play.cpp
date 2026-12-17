@@ -13,6 +13,7 @@
 #include "arcadesettings.h"
 #include "controls.h"
 #include "core.h"
+#include "dancemat.h"
 #include "discs.h"
 #include "fightstick.h"
 #include "gunaim.h"
@@ -161,6 +162,8 @@ void App::finishExit() {
     // The game ended: its note that it was playing goes (saves.h,
     // notePlaying), now that what it saved is marked owed.
     cab::standalone::removePlayingNote(session.saveDir);
+    // A dance mat's raw node, opened for the game, closes with it (dancemat.h).
+    dancemat::close();
     // Whatever sound the game had queued goes with it, rather than playing
     // on over Home (see where the stream's rate is set, at launch).
     if (audioStream) SDL_ClearAudioStream(audioStream);
@@ -453,10 +456,17 @@ bool App::readGameInput(cab::Core& core) {
             auto down = [&](SDL_GamepadButton b) {
                 return SDL_GetGamepadButton(gp, b);
             };
-            if (down(SDL_GAMEPAD_BUTTON_DPAD_UP)) st.buttons |= bit(cab::Up);
-            if (down(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) st.buttons |= bit(cab::Down);
-            if (down(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) st.buttons |= bit(cab::Left);
-            if (down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) st.buttons |= bit(cab::Right);
+            // A DANCE MAT'S ARROWS (dancemat.h) come from its own report,
+            // which keeps a jump that SDL's hat reads as nothing; any other
+            // pad's d-pad is SDL's, untouched.
+            const SDL_JoystickID padId = SDL_GetGamepadID(gp);
+            const dancemat::Mat* mat = players::danceMat(padId);
+            uint32_t dpad = 0;
+            if (down(SDL_GAMEPAD_BUTTON_DPAD_UP)) dpad |= bit(cab::Up);
+            if (down(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) dpad |= bit(cab::Down);
+            if (down(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) dpad |= bit(cab::Left);
+            if (down(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) dpad |= bit(cab::Right);
+            st.buttons |= dancemat::dpad(p, padId, mat, dpad);
             // South is the bottom face button whatever it is
             // labelled: A on Xbox, B on Nintendo, Cross on
             // PlayStation. SDL normalises by POSITION, which is the
@@ -466,7 +476,21 @@ bool App::readGameInput(cab::Core& core) {
             if (down(SDL_GAMEPAD_BUTTON_WEST)) st.buttons |= bit(cab::Y);
             if (down(SDL_GAMEPAD_BUTTON_NORTH)) st.buttons |= bit(cab::X);
             if (down(SDL_GAMEPAD_BUTTON_START)) st.buttons |= bit(cab::Start);
-            if (down(SDL_GAMEPAD_BUTTON_BACK)) st.buttons |= bit(cab::Select);
+            // A MAT'S SELECT HELD TWO SECONDS opens the pause menu, and
+            // closes it (dancemat.h): the game hears it only as a tap,
+            // once let go sooner.
+            if (mat) {
+                const dancemat::SelectHold::Step s =
+                    matSelect[p].step(padId, down(SDL_GAMEPAD_BUTTON_BACK), SDL_GetTicks());
+                if (s.select) st.buttons |= bit(cab::Select);
+                if (s.pause && !stateHold && !stateHoldWaiting && !controlsPanel.listen) {
+                    std::fprintf(stderr, "[dancemat] player %d: Select held, %s the menu\n", p + 1,
+                                 overlayOpen ? "closing" : "opening");
+                    toggleOverlay(padId);
+                }
+            } else if (down(SDL_GAMEPAD_BUTTON_BACK)) {
+                st.buttons |= bit(cab::Select);
+            }
 
             // THE SHOULDERS, THE TRIGGERS AND THE RIGHT STICK.
             // None of these were mapped until 2026-09-19 — the

@@ -49,6 +49,7 @@
 #include "battery.h"
 #include "bluetooth.h"
 #include "choice.h"
+#include "dancemat.h"
 #include "design.h"
 #include "detailscreen.h"
 #include "disc.h"
@@ -1274,6 +1275,9 @@ struct App {
         SDL_JoystickID pad = 0;   // as ShortcutHold: another pad in the seat drops it
     };
     StickPair stickPair[players::kMax];
+    // A DANCE MAT'S SELECT HELD, per player (dancemat.h): two seconds is the
+    // pause menu, a shorter press the game's.
+    dancemat::SelectHold matSelect[players::kMax];
     // HOLDING START IN AN ARCADE GAME (#577, arcadesettings.h): player 1's
     // hold, which opens MAME 2003-Plus's own menu. FinalBurn Neo counts its
     // own.
