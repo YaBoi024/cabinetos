@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## Next
+## 2026.12.17 {#v2026-12-17}
 
 - **New:** a USB dance mat plays PlayStation and PlayStation 2 dance games
   as a mat, jumps included: left and right, or up and down, stepped on
