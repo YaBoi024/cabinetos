@@ -17,6 +17,9 @@ The same menu in every game, on every system.
   game. Hold it again to close the menu.
 - **Hold Select** on a phone or controller streaming over
   [Remote Play](remote-play.md).
+- **Hold Select** for two seconds on a [dance mat](controllers.md#dance-mats),
+  in any game but those that run as programs of their own. Hold it again to
+  close the menu.
 
 The game also pauses by itself when a controller switches off, and when a
 Remote Play stream starts or ends.

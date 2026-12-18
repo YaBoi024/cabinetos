@@ -39,6 +39,16 @@ std::vector<uint8_t> readBytes(const std::string& path) {
     return out;
 }
 
+std::vector<uint8_t> readToEnd(const std::string& path) {
+    std::vector<uint8_t> out;
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return out;
+    uint8_t buf[4096];
+    for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) out.insert(out.end(), buf, buf + n);
+    std::fclose(f);
+    return out;
+}
+
 bool writeBytes(const std::string& path, const void* data, size_t size, mode_t mode) {
     if (!makeParents(path)) return false;
     const std::string tmp = path + ".placing";

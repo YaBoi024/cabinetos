@@ -67,6 +67,7 @@ and **A** steps through it.
 | Hold the **rear right** button (Sinden light gun) | The pause menu, in every game. A tap is a coin in an arcade light-gun game, the GunCon 2's calibration shot in a PlayStation 2 one and Select in any other home one |
 | Hold the **D-pad left** three seconds (Sinden light gun) | In a light-gun game, the game pauses for [calibration](light-guns.md#calibrating); in the menus and in any other game nothing |
 | Hold **Select** (Remote Play device) | The pause menu |
+| Hold **Select** two seconds ([dance mat](controllers.md#dance-mats)) | The pause menu, and again to close it, in every game but [programs of their own](systems.md#programs-of-their-own). A shorter press is the game's Select |
 | Tap **Home** ([8BitDo Arcade Stick](controllers.md#fight-sticks)) | The pause menu, in every game |
 
 The Home (Guide) button is never passed to a game.

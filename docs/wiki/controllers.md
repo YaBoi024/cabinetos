@@ -8,7 +8,9 @@
 controllers**, over Bluetooth or USB, and the **8BitDo Arcade Stick** (see
 [Fight sticks](#fight-sticks)). These are the ones CabinetOS is built and
 tested around. Guitar Hero and Rock Band guitars play PlayStation 2 and 3
-games as guitars (see [Guitars](#guitars)).
+games as guitars (see [Guitars](#guitars)), and a dance mat plays
+PlayStation and PlayStation 2 dance games with jumps (see
+[Dance mats](#dance-mats)).
 
 Other pads in the [SDL controller list](https://github.com/mdqinc/SDL_GameControllerDB)
 usually work too, with no setup; the console knows hundreds of pads from
@@ -157,6 +159,28 @@ RedOctane's Xbox 360 **Guitar Hero X-plorer** should play the same way, from
 how it is documented; it has not been tried on a console yet. A wireless Xbox
 360 guitar on Microsoft's own Xbox 360 receiver shows as a pad and plays as
 one.
+
+## Dance mats
+
+A USB dance mat plays every **PlayStation** and **PlayStation 2** dance game
+as a mat, jumps included: step on left and right, or up and down, together
+and the game gets both. There is nothing to set: plug in the mat, then start
+the game. In the menus its arrows move like a D-pad.
+
+- **Pause menu:** hold the mat's **Select** for two seconds. Hold it again to
+  close the menu. A shorter press is the game's Select.
+- **Player 1 is whoever presses Play**, as with any controller. Start the
+  game with a controller and the mat is player 2.
+- Settings, Controllers, **Controllers** lists it as **Dance mat**.
+- In the games that run as [programs of their own](systems.md#programs-of-their-own)
+  (PlayStation 3, Xbox and Xbox 360 among them) the mat plays as a pad with
+  no jumps, and holding Select does not pause: use a controller's pause
+  there.
+
+The console knows a mat when it says it is one: Konami's PlayStation 3 mat,
+or a controller with "Dance" in its name. Konami's PlayStation 3 mat is the
+one tried. Another mat whose arrows are four buttons should get its jumps
+through as any controller's buttons do; it has not been tried.
 
 ## Sinden light guns
 
