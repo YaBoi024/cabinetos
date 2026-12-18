@@ -320,6 +320,7 @@ void loadMappings() {
                      SDL_GetError());
     else
         std::fprintf(stderr, "[players] %d controller mappings from %s\n", n, path.c_str());
+    ::dancemat::addMapping();
 }
 
 void added(SDL_JoystickID id) {

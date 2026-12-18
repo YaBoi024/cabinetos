@@ -50,6 +50,23 @@ constexpr size_t kRight = 7, kLeft = 8, kUp = 9, kDown = 10;
 // Stepped on: 0xff measured; anything past half counts.
 constexpr uint8_t kStepped = 0x80;
 
+// THE MAT'S BUTTONS, which SDL's controller list (gamecontrollerdb.txt) does
+// not have: left to guess from the kernel's names, SDL took Square for Cross
+// and Select for L2 (on the A9, 2026-12-17). Its pads are a PS3 pad's buttons
+// in a PS3 pad's order, measured from the raw report on the A9: Square 1,
+// Cross 2, Circle 3, Triangle 4, Select 9, Start 10. SDL numbers them from 0
+// in the kernel's key order, which keeps the report's. Only the measured
+// buttons are named; the arrows are the hat, as SDL found them.
+std::string mapping() {
+    char line[256];
+    std::snprintf(line, sizeof line,
+                  "03000000%02x%02x0000%02x%02x000010010000,Konami DDR Mat for PlayStation 3,"
+                  "a:b1,b:b2,x:b0,y:b3,back:b8,start:b9,"
+                  "dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,platform:Linux,",
+                  kKonamiVendor & 0xff, kKonamiVendor >> 8, kKonamiMat & 0xff, kKonamiMat >> 8);
+    return line;
+}
+
 std::string realDir(const std::string& path) {
     std::error_code ec;
     const std::filesystem::path p = std::filesystem::canonical(path, ec);
@@ -101,6 +118,11 @@ uint32_t poll(Reader& r, uint32_t fromSdl) {
 bool isMat(const guitar::Identity& id) {
     if (id.vendor == kKonamiVendor && id.product == kKonamiMat) return true;
     return guitar::says(id, "dance");
+}
+
+void addMapping() {
+    if (SDL_AddGamepadMapping(mapping().c_str()) < 0)
+        std::fprintf(stderr, "[dancemat] Konami's mat's buttons not given to SDL: %s\n", SDL_GetError());
 }
 
 bool knownReport(const std::vector<uint8_t>& d) {
@@ -347,6 +369,28 @@ int test() {
         h.step(5, true, t);
         const SelectHold::Step other = h.step(6, false, t + 50);
         check(!other.select && !other.pause, "another pad in the seat drops the hold: no tap");
+    }
+
+    // ---- Konami's mat's buttons, as measured on the A9: each pad's number in
+    // the report, and the button it is on a PS3 pad
+    {
+        const std::string line = mapping();
+        check(line.rfind("03000000cf1c00001010000010010000,", 0) == 0,
+              "the mapping is for Konami's mat: USB, 1CCF:1010, version 0110");
+        const struct {
+            int report;
+            const char* sdl;
+            const char* what;
+        } pads[] = {
+            {1, "x", "Square is Square"},     {2, "a", "Cross is Cross"},
+            {3, "b", "Circle is Circle"},     {4, "y", "Triangle is Triangle"},
+            {9, "back", "Select is Select"},  {10, "start", "Start is Start"},
+        };
+        for (const auto& p : pads) {
+            const std::string want = std::string(",") + p.sdl + ":b" + std::to_string(p.report - 1) + ",";
+            check(line.find(want) != std::string::npos, p.what);
+        }
+        check(line.find("platform:Linux,") != std::string::npos, "for Linux, where SDL reads it");
     }
 
     std::printf("\n%s\n", failures ? "FAILED" : "all passed");

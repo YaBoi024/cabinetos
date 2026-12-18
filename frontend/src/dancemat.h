@@ -61,6 +61,10 @@ struct Mat {
 // The rule: whether a pad, by what it says, is a dance mat.
 bool isMat(const guitar::Identity& id);
 
+// Gives SDL Konami's mat's buttons, which its controller list lacks. Called
+// once the list is loaded, before any pad opens.
+void addMapping();
+
 // Whether a HID report descriptor is the one whose arrows are read.
 bool knownReport(const std::vector<uint8_t>& descriptor);
 
