@@ -25,8 +25,9 @@
 # WHAT THE CONSOLE RELIES ON, to check on the A9 before moving the pin
 # (MMagTech, 2026-10-07: an update must not break it unseen):
 #   1. its virtual controller's device name contains "Sunshine" or
-#      "libvirtualhid" (players.cpp, isRemote): the handover finds the
-#      phone's controllers by it;
+#      "libvirtualhid", or its HID_PHYS starts "libvirtualhid/" (its
+#      PlayStation pad, named "Wireless Controller" as Sony's is) (players.cpp,
+#      isRemote): the handover finds the phone's controllers by it;
 #   2. its log says "CLIENT CONNECTED" and "CLIENT DISCONNECTED"
 #      (sunshinelog.cpp, readLog): how a dropped phone is known;
 #   3. an app's prep-cmd "do" runs before the stream's capture starts and
