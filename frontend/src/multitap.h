@@ -11,9 +11,11 @@
 // game starts:
 // - someone is in seat 3 or 4;
 // - no guitar is seated and the game is no light-gun game;
-// - Remote Play is not streaming.
 // - on Genesis, the game is on the list of four-player games (listed).
-// Otherwise every port and every option is exactly as before this file. A
+// Otherwise every port and every option is exactly as before this file.
+// Remote Play counts the same way: while a device streams, its controllers
+// are the players (players.h), so three on one device bring the adapter in
+// (docs/decisions/2026-12-17-four-player-adapters-in-remote-play.md). A
 // LinkUp game has two players (players::Seats::count), so it never reaches
 // three. A player who joins mid-game is heard once the game is started again.
 //
@@ -82,7 +84,6 @@ struct Start {
     int players = 1;        // players::count()
     bool guitar = false;    // a guitar is seated as one of them (guitar::seated)
     bool gunGame = false;   // a light-gun game (the lists, or PCSX2's own)
-    bool streaming = false; // Remote Play (players::streaming)
 };
 
 // What goes in. `adapter` is empty when nothing does, and then the rest is

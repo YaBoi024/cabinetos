@@ -1040,7 +1040,7 @@ bool App::loadLaunchedGame(LaunchContext& c) {
     c.core.setPlayers(players::count());
     // FOUR PLAYERS THROUGH THE CONSOLE'S ADAPTER (multitap.h): on the six
     // systems that took four only through one, and only with a third player
-    // and no guitar, gun or stream, and on Genesis a game on the list.
+    // and no guitar or gun, and on Genesis a game on the list.
     // Anything else changes nothing here.
     multitap::Start tapStart;
     tapStart.core = launchJob.coreName;
@@ -1049,7 +1049,6 @@ bool App::loadLaunchedGame(LaunchContext& c) {
     tapStart.players = players::count();
     for (int p = 0; p < tapStart.players; ++p) tapStart.guitar |= guitar::seated(p) != nullptr;
     tapStart.gunGame = c.gunGame;
-    tapStart.streaming = players::streaming();
     const multitap::Plan& tap = multitap::begin(tapStart);
     if (!tap.options.empty()) c.core.addOptionOverrides(tap.options);
     // A PS2 LIGHT-GUN GAME STARTED WITH A GUN PLUGGED IN AND IN (a gun

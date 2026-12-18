@@ -80,7 +80,6 @@ bool listNames(const List& l, const std::string& slug) {
 
 // Why the adapter stays out, or null when it goes in.
 const char* whyNot(const Start& s) {
-    if (s.streaming) return "Remote Play is on";
     if (s.gunGame) return "a light-gun game";
     if (s.guitar) return "a guitar is seated";
     if (s.players < 3) return s.players == 1 ? "1 player" : "2 players";
@@ -155,8 +154,7 @@ Plan decide(const Start& s) {
 const Plan& begin(const Start& start) {
     gNow = decide(start);
     gPlaying = true;
-    gOutForPlayers = takesAdapter(start) && start.players < 3 && !start.streaming &&
-                     !start.gunGame && !start.guitar;
+    gOutForPlayers = takesAdapter(start) && start.players < 3 && !start.gunGame && !start.guitar;
     gJoinSaid = false;
     gReadSaid = 0;
     if (!gNow.line.empty()) std::fprintf(stderr, "%s\n", gNow.line.c_str());
@@ -224,7 +222,7 @@ int test() {
     };
     const char* five[] = {"pcsx_rearmed", "beetle_saturn", "snes9x", "fceumm", "pcsx2"};
 
-    std::printf("1 or 2 players, a guitar, a gun, Remote Play: nothing changes\n");
+    std::printf("1 or 2 players, a guitar, a gun: nothing changes\n");
     for (const char* core : five) {
         const std::string c = core;
         check(none(decide(start(core, 1))), (c + ": 1 player, no adapter").c_str());
@@ -235,9 +233,6 @@ int test() {
         Start gun = start(core, 3);
         gun.gunGame = true;
         check(none(decide(gun)), (c + ": a light-gun game with 3 players, no adapter").c_str());
-        Start stream = start(core, 4);
-        stream.streaming = true;
-        check(none(decide(stream)), (c + ": Remote Play with 4 players, no adapter").c_str());
     }
 
     std::printf("LinkUp: two players, whatever the TV has on\n");
@@ -277,9 +272,6 @@ int test() {
         g = genesis(3, word);
         g.gunGame = true;
         check(none(decide(g)), (w + ", a light-gun game with 3 players: no adapter").c_str());
-        g = genesis(4, word);
-        g.streaming = true;
-        check(none(decide(g)), (w + ", Remote Play with 4 players: no adapter").c_str());
     }
     {
         const Plan off = decide(genesis(4, ""));
