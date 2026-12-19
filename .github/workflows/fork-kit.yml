@@ -39,9 +39,12 @@ jobs:
   fork-kit:
     name: Fork kit (warns only)
     runs-on: ubuntu-24.04
-    env:
-      SCRATCH: ${{ runner.temp }}/fork-kit
     steps:
+      # The runner's temp folder is known only inside a step, not in the
+      # job's env.
+      - name: Scratch folder
+        run: echo "SCRATCH=${RUNNER_TEMP}/fork-kit" >> "${GITHUB_ENV}"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
