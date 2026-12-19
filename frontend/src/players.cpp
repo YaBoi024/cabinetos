@@ -240,6 +240,20 @@ std::string deviceNameAt(const std::string& path) {
     return {};
 }
 
+// Where the HID device under the pad says it is plugged in, its
+// HID_PHYS ("usb-0000:c8:00.0-1.1/input0"); empty for a pad that is no HID
+// device, such as one made through uinput.
+std::string hidPhysOf(SDL_Gamepad* gp) {
+    const char* p = SDL_GetGamepadPath(gp);
+    if (!p) return {};
+    const std::string path = p;
+    if (path.rfind("/dev/input/", 0) == 0)
+        return firstLine("/sys/class/input/" + path.substr(11) + "/device/device/uevent", "HID_PHYS=");
+    if (path.rfind("/dev/hidraw", 0) == 0)
+        return firstLine("/sys/class/hidraw/" + path.substr(5) + "/device/uevent", "HID_PHYS=");
+    return {};
+}
+
 std::string deviceName(SDL_Gamepad* gp) {
     const char* p = SDL_GetGamepadPath(gp);
     return p ? deviceNameAt(p) : std::string();
@@ -262,15 +276,22 @@ bool isLightGun(const std::string& deviceName) {
     return deviceName.find("SindenLightgun") != std::string::npos;
 }
 
-// A PAD THAT CAME THROUGH A STREAM: Sunshine's virtual controller, whose
-// device is named "Sunshine (libvirtualhid) X-Box Series Controller" (read on
-// the A9, 2026-10-07). SDL names it "Xbox Series X Controller", like a real
-// one, so the device's own name is read.
-bool isRemote(SDL_Gamepad* gp) {
-    const std::string name = deviceName(gp);
-    return name.find("Sunshine") != std::string::npos ||
-           name.find("libvirtualhid") != std::string::npos;
+// A PAD THAT CAME THROUGH A STREAM: Sunshine's virtual controller. Its Xbox
+// pad's device is named "Sunshine (libvirtualhid) X-Box Series Controller"
+// (read on the A9, 2026-10-07); SDL names it "Xbox Series X Controller", like
+// a real one, so the device's own name is read. Its PlayStation pad, which
+// Sunshine makes for a device whose controller says it is a PlayStation one,
+// or has motion sensors or a touchpad, is named "Wireless Controller", as
+// Sony's own pad is (libvirtualhid's uhid_backend.cpp, uhid_gamepad_name, at
+// Sunshine's pin), so it is known by its HID_PHYS, which that file makes
+// "libvirtualhid/uhid/054c:0ce6/0".
+bool streamPad(const std::string& deviceName, const std::string& hidPhys) {
+    return deviceName.find("Sunshine") != std::string::npos ||
+           deviceName.find("libvirtualhid") != std::string::npos ||
+           hidPhys.rfind("libvirtualhid/", 0) == 0;
 }
+
+bool isRemote(SDL_Gamepad* gp) { return streamPad(deviceName(gp), hidPhysOf(gp)); }
 
 // The name the pad gives. A pad in its Switch mode says it is a Switch Pro
 // Controller, and that is what is shown: an attempt to name such a pad after
@@ -823,6 +844,25 @@ int test() {
         stream.add(71, "s2");
         check(stream.startedBy(71, isGuitar) && stream.playerOf(71) == 0 && stream.playerOf(70) == 1,
               "Remote Play: the stream's player 2 presses Play and is player 1");
+    }
+    {
+        // Which pads came through a stream (isRemote), by the kernel's name
+        // for the device and its HID_PHYS.
+        check(streamPad("Sunshine (libvirtualhid) X-Box Series Controller", ""),
+              "a stream's pad: Sunshine's Xbox pad, by its name");
+        check(streamPad("Wireless Controller", "libvirtualhid/uhid/054c:0ce6/0"),
+              "a stream's pad: Sunshine's PlayStation pad, named as Sony's, by its HID_PHYS");
+        check(!streamPad("Wireless Controller", "usb-0000:c8:00.0-1.4/input3"),
+              "a room's pad: a DualSense plugged in by USB");
+        check(!streamPad("Wireless Controller", "a0:b1:c2:d3:e4:f5"),
+              "a room's pad: a DualSense over Bluetooth");
+        check(!streamPad("Konami Digital Entertainment DDR Mat for PlayStation(R)3",
+                         "usb-0000:c8:00.0-1.1/input0"),
+              "a room's pad: a dance mat");
+        check(!streamPad("Microsoft Xbox Series S|X Controller", ""),
+              "a room's pad: an Xbox pad, no HID device");
+        check(!streamPad("8BitDo Lite 2", "e4:17:d8:00:00:01"),
+              "a room's pad: an 8BitDo pad over Bluetooth");
     }
 
     std::printf("\n%s\n", failures ? "FAILED" : "all passed");

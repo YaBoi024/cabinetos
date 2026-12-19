@@ -11,6 +11,12 @@ one you install, so you only ever install the newest.
   the four-player Genesis games through the console's 4-player adapter, as
   in the room. Before, a stream kept two players there.
 
+## 2026.12.19 {#v2026-12-19}
+
+- **Fixed:** in [Remote Play](remote-play.md), a PlayStation controller on
+  the device, or another controller with motion sensors or a touchpad, plays.
+  Before, its buttons did nothing.
+
 ## 2026.12.18 {#v2026-12-18}
 
 - **New:** a USB dance mat plays PlayStation and PlayStation 2 dance games
