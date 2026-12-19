@@ -71,10 +71,27 @@ off, every controller is player 1:
 This comes from each app's code; several controllers on one device are
 untried with the apps themselves.
 
+### Each player on their own device
+
 Players can also each play from a Moonlight device of their own, all at once
 on one console. Their controllers are numbered in the order the devices
-connect, and one device leaving does not stop the others. Several devices at
-once are untried with the apps themselves.
+connect, and one device leaving does not stop the others.
+
+The console stays in Remote Play while any device is still connected, and the
+TV's controllers wait until the last one leaves. The console can end the
+stream only for everyone at once, never for one device. Removing a device from
+**Paired devices** does not end its stream either, unless it is the last one
+paired; it only stops it connecting again.
+
+So quit the stream in Moonlight when you are done. Closing Moonlight or losing
+the connection counts as leaving after a few seconds, but a stream left open
+in the middle of a game keeps the console.
+
+If someone forgets and you need the console back, restart the console: that
+ends the stream for everyone. In the menus or a paused game, the screen
+turning off ends it too (Settings, **Display**, **Turn off screen after**).
+
+Several devices at once are untried with the apps themselves.
 
 ## Away from home: Tailscale
 
