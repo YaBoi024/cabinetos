@@ -36,6 +36,8 @@ tool, not only Claude.
 
 ## Also
 
+- Helping someone run their own version of CabinetOS from their fork: follow
+  `fork-kit/README.md`, its quick start first.
 - Procedures for specific jobs are in `.claude/skills/`. They are plain
   Markdown: read the one that matches your task and follow it.
 - This repository is public: no address, host name, password or home path of

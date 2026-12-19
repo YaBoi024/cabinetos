@@ -120,7 +120,6 @@ jobs:
           o="${SCRATCH}/old"
           git worktree add --quiet --detach "$o" "${{ github.event.pull_request.base.sha }}"
           [ -d "$o/fork-kit" ] || cp -R fork-kit "$o/"
-          ( cd "$o" && git remote set-url origin https://github.com/Fork-Kit-Test/cabinetos.git 2>/dev/null; true )
           fork-kit/setup.sh --tree "$o" --owner Fork-Kit-Test --bazzite bazzite-deck --key "${SCRATCH}/cosign.pub" >/dev/null ||
             { echo "::warning::setup failed on main as it is now (above)."; exit 0; }
           git -C "$o" add -A && git -C "$o" commit --quiet -m "Set up my version"

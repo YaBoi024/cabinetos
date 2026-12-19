@@ -87,7 +87,7 @@ It asks three things:
 
 You should see "Set up for" your Bazzite, your image `ghcr.io/yourname/cabinetos` and a list of the files it changed. Run it again: it says "Nothing to change". If it stops instead, it says why; "is not as setup expects" is a fault in the kit ("When the kit itself is wrong").
 
-What it changed: the base the image starts from, your image's address in the places a console reads it for updates, your key in place of CabinetOS's, and the links a console and its diagnostic report carry, so they point at you. Your answers are in `fork-kit/my-version.env`.
+What it changed: the base the image starts from, your image's address in the places a console reads it for updates, your key in place of CabinetOS's, and the links a console and its diagnostic report carry, so they point at you. Your answers are in `my-version.env` in the `fork-kit` folder, which CabinetOS itself never has.
 
 ### 7. Send it to GitHub
 

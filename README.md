@@ -93,7 +93,9 @@ These days it's my kids on that couch. Same feeling.
 CabinetOS builds on its desktop image and is a TV console, with a classic
 controller layout. It may run on a handheld, but nothing handheld-specific is
 tested or planned. The one exception is a Steam Deck inside Steam, which reads
-the Deck's controls itself; even there, no fix is promised. Forks are welcome.
+the Deck's controls itself; even there, no fix is promised. Forks are welcome:
+[fork-kit/README.md](fork-kit/README.md) runs your own version from your fork,
+on the Bazzite you choose.
 
 ## Get started
 

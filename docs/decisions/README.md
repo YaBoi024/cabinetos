@@ -254,6 +254,7 @@ One line per file, under the area it belongs to, in the form `- [name](file.md):
 - [portable-secure-boot](2026-11-04-portable-secure-boot.md): with Secure Boot on, a portable drive brings up shim's key screen by itself and the tester enrols the key once per PC; nobody is asked to change Secure Boot, and everybody is told to save their BitLocker key first.
 - [wifi-scans-and-power-saving](2026-11-08-wifi-scans-and-power-saving.md): Wi-Fi scans only when the signal drops below -70 dBm, then every 6 minutes, in place of NetworkManager's every 5 minutes on a home with two access points; Wi-Fi power saving is off.
 - [romm-version-needed](2026-11-17-romm-version-needed.md): the console needs the RomM the wiki names, or newer; an update that needs a newer one waits, Download greyed out, until the server is updated.
+- [other-hardware-runs-from-a-fork](2026-12-19-other-hardware-runs-from-a-fork.md): CabinetOS stays one image for AMD Radeon; other hardware runs from a person's own fork with the fork kit, starting from Bazzite's own image of their choice, never in the image, saying nothing about any hardware, theirs to host and support, open to endorsement by the checker.
 
 ### Building and checking
 
