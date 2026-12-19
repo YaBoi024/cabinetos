@@ -948,10 +948,10 @@ LibraryChanges putLibrary(Library& lib, LibraryRead read, const storage::User& w
     return out;
 }
 
-Library loadLibrary(romm::Client& client, std::string* platformsErr) {
+Library loadLibrary(romm::Client& client, const storage::User& who, std::string* platformsErr) {
     Library lib;
     LibraryAsk ask;
-    ask.who = storage::currentUser();
+    ask.who = who;
     LibraryRead read = readLibrary(client, ask);
     if (!read.failed.empty())
         std::fprintf(stderr, "[library] not read: %s\n", read.failed.c_str());

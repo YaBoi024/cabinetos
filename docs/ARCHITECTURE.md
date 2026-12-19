@@ -637,14 +637,19 @@ the frontend asks for it over the local socket (`linkup_wire.h`, `linkupsession.
    picture (`savepicture.h`), a file beside it that it owns: a newer marker
    naming another deletes it, and so does the marker's clearing.
 2. The upload queue (`uploader.h`) sends it on its own thread as the person
-   who made it, and removes the marker when RomM has it: a screenshot
+   who made it, with their own login whoever is signed in by then
+   (`Uploader::signInAs`), and removes the marker when RomM has it: a screenshot
    through `romm_playdata.cpp`, a game's snapshot through
    `savepush::send` and `romm_snapshots.cpp`, which also settles what RomM
    answered ("Leaving a game", above). A start sends its game's owed push
    itself before it picks ("Pressing Play", step 2), never while the queue
    sends the same one. The save's picture goes in the same
    push as RomM's `save_screenshot` part, and RomM keeps it with the save's
-   row, which is what its website shows on the channel's tile. A marker left by a crash is sent
+   row, which is what its website shows on the channel's tile. What the
+   queue sends again is everyone's on the console, not only the signed-in
+   person's (docs/decisions/2026-12-18-owed-saves-go-with-their-owners-login.md);
+   Remove and Sign out send a person's themselves and hold them out of the
+   queue meanwhile (`Uploader::hold`). A marker left by a crash is sent
    again at the next start (`startSync`). One that failed is sent again
    every five minutes, when the server comes back, when RomM gains save
    channels (step 4) and after a person's next upload works; one RomM refused (an HTTP 4xx) keeps its marker and waits

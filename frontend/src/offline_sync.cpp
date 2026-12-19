@@ -134,7 +134,10 @@ void backfillDrive(const std::string& address) {
     gBackfill = std::thread([address, who]() {
         romm::Client c;
         std::string err;
-        if (!who.valid() || !c.setAddress(address, &err) || !accounts::loadActiveToken(c)) {
+        // Its sign-in is the person it is for, as its saves are, whoever
+        // is signed in by the time it asks.
+        if (!who.valid() || !c.setAddress(address, &err) ||
+            !c.loadToken(accounts::tokenPath(who.id))) {
             running = false;
             return;
         }
@@ -456,13 +459,19 @@ void App::followServer(float dt) {
             onlineLoad.forAccount = accounts::activeId();
             if (onlineLoad.th.joinable()) onlineLoad.th.join();
             const std::string address = rommAddress;
-            onlineLoad.th = std::thread([this, address]() {
+            // WHO IT IS FOR, settled here on the frame thread: their login
+            // and their favourites both, so a switch of person while it
+            // reads cannot mix two people (#483, FILES-10). What it brings
+            // is not taken once they are not signed in (below).
+            const int forId = onlineLoad.forAccount;
+            const storage::User who = storage::currentUser();
+            onlineLoad.th = std::thread([this, address, forId, who]() {
                 romm::Client c;
                 std::string e;
                 Library fresh;
                 bool live = false;
-                if (c.setAddress(address, &e) && accounts::loadActiveToken(c)) {
-                    fresh = loadLibrary(c);
+                if (c.setAddress(address, &e) && c.loadToken(accounts::tokenPath(forId))) {
+                    fresh = loadLibrary(c, who);
                     // THE LIVE CLIENT IS POINTED AT THE SERVER HERE TOO, NOT
                     // ON THE FRAME THREAD (#481, ROMM-37): its setAddress
                     // asks /api/heartbeat, up to 5 s per scheme tried (30 if
