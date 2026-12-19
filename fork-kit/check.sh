@@ -192,7 +192,12 @@ if [ "$in_image" != 0 ]; then
 fi
 if [ "$behind" = 0 ]; then when="up to date"; else when="$behind commits behind"; fi
 docs_only=""
-[ "$count" = "$in_image" ] || docs_only=" (its other $((count - in_image)) changed files are documentation or fork-kit/, which no console runs)"
+others=$((count - in_image))
+if [ "$others" = 1 ]; then
+    docs_only=" (its one other changed file is documentation or fork-kit/, which no console runs)"
+elif [ "$others" -gt 1 ]; then
+    docs_only=" (its other $others changed files are documentation or fork-kit/, which no console runs)"
+fi
 
 say ""
 if [ "$set_up" = 0 ] && [ "$in_image" = 0 ]; then
