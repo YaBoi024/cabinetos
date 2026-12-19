@@ -4,14 +4,23 @@ How to run your own version of CabinetOS, starting from whichever Bazzite you ch
 
 **Start here.** This guide takes you from nothing to your own version of CabinetOS, built by your own GitHub account, which your consoles update from. There are two ways to use it:
 
-- **With an AI coding tool** (Claude Code or similar): open it in your copy of CabinetOS and tell it "Follow fork-kit/README.md". The next section is written for it, and it will ask you whenever it needs you.
-- **By hand:** skip the next section, read "Before you start", then follow "The steps" from step 1. Each step says what to type, what you should see, and what to do if you don't.
+- **With an AI coding tool** (Claude Code or similar): give it this page's address and tell it "Follow this guide from step 1". It helps you make your fork (your own copy of CabinetOS on GitHub) and the copy on your computer, then everything after, and asks you whenever it needs you.
+- **By hand:** skip "Quick start for AI coding tools", read "Before you start", then follow "The steps" from step 1. Each step says what to type, what you should see, and what to do if you don't.
 
 Either way, you need about two hours, mostly waiting while GitHub builds.
 
+## Already have a fork?
+
+If you forked CabinetOS before this kit existed, skip steps 1 to 3 and work in your fork's folder:
+
+1. Bring in CabinetOS's newest main, which brings this kit with it: `git fetch https://github.com/MMagTech/cabinetos.git main && git merge FETCH_HEAD`
+2. git may stop and name files that were changed both in your fork and in CabinetOS since you forked. For each one that `fork-kit/setup.sh --files` lists, take CabinetOS's copy with `git checkout --theirs FILE && git add FILE` (setup puts your lines back in step 4). Any other file, merge as "When keep-up stops", step 3, says. Then `git commit`.
+3. Step 5 only if you have no key yet. Keep a key you already sign with, if cosign made it with an empty password: a new key means switching every console you have to it by hand.
+4. Then step 6 onward. Give setup your existing `cosign.pub` with `--key`.
+
 ## Quick start for AI coding tools
 
-You are helping a person run their own version of CabinetOS from their own fork. Work through "The steps" below in order, on their computer, in their fork's folder.
+You are helping a person run their own version of CabinetOS from their own fork. Start at step 1: steps 2 and 3 make their fork and its folder on their computer, and from then on you work in that folder. If they already have a fork, follow "Already have a fork?" instead.
 
 - Run each command shown, read what it prints, and compare it with "You should see". When it differs, follow "If not" for that step, and stop and tell the person when the step says to.
 - The person types passwords, signs in to GitHub, and presses anything on the console. Never type a password or a key for them, and never print the contents of `cosign.key`.
