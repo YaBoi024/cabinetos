@@ -2,6 +2,13 @@
 
 How to run your own version of CabinetOS, starting from whichever Bazzite you choose, and keep it in step with CabinetOS (#860).
 
+**Start here.** This guide takes you from nothing to your own version of CabinetOS, built by your own GitHub account, which your consoles update from. There are two ways to use it:
+
+- **With an AI coding tool** (Claude Code or similar): open it in your copy of CabinetOS and tell it "Follow fork-kit/README.md". The next section is written for it, and it will ask you whenever it needs you.
+- **By hand:** skip the next section, read "Before you start", then follow "The steps" from step 1. Each step says what to type, what you should see, and what to do if you don't.
+
+Either way, you need about two hours, mostly waiting while GitHub builds.
+
 ## Quick start for AI coding tools
 
 You are helping a person run their own version of CabinetOS from their own fork. Work through "The steps" below in order, on their computer, in their fork's folder.
