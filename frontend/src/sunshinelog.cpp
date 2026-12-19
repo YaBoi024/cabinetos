@@ -195,7 +195,7 @@ int logTest() {
     }
     line(leaves);
     now(3, "the second leaves while three stay");
-    line("192.168.1.31: Ping Timeout");
+    line("192.168.77.20: Ping Timeout");   // selftests.cpp's made-up address
     now(2, "the fourth drops off the Wi-Fi past Sunshine's 10 s (Ping Timeout)");
     line(leaves);
     now(1, "the third leaves");
