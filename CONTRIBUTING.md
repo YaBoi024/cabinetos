@@ -329,7 +329,7 @@ console is not written down yet (docs/ARCHITECTURE.md, "Known gaps").
 ## What CI checks on your pull request
 
 **A pull request to `main`** runs these (the first two only when it changes
-something besides `.md` files and `docs/`):
+something besides `.md` files, `docs/` and `fork-kit/`):
 
 - **Lint**: shellcheck over every `.sh` in `build_files/`, `ci/` and
   `cores/`, over every shell script in `system_files/` (picked by its
@@ -560,7 +560,8 @@ console. That step is the maintainer's.
    from, nothing is built again: `ci/promote-tested.sh` tags the tested image
    `latest`, same digest, same version. Documentation does not count: `.md`
    files and `docs/` are not in the image, except `docs/LICENCES.md`, which
-   is. Anything else committed after the testing push makes `main` build a
+   is. Nor does `fork-kit/`, the kit for a version of one's own (#860).
+   Anything else committed after the testing push makes `main` build a
    new image instead.
 5. **Every console on `latest`** is offered it by its next update check, and
    runs it after a restart.

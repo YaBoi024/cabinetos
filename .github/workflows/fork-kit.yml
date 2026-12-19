@@ -1,0 +1,144 @@
+name: Fork kit
+
+# DOES THE FORK KIT STILL FIT CABINETOS? (#860; fork-kit/README.md). A pull
+# request that changes the kit, or one of the files fork-kit/setup.sh edits in
+# a fork, runs setup, keep-up and check on throwaway copies of itself, so a
+# change that would break the kit for everyone running a version of their own
+# is seen before it merges.
+#
+# IT ONLY WARNS. Every step that tests the kit carries continue-on-error and
+# turns what it finds into ::warning:: lines, so this check passes whatever it
+# finds and never blocks a merge. It is not, and must not be made, a required
+# check.
+#
+# The paths are the kit, this file, and the files `fork-kit/setup.sh --files`
+# lists; the last step warns when that list names a file not here.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'fork-kit/**'
+      - '.github/workflows/fork-kit.yml'
+      - 'Containerfile'
+      - 'cabinetos.env'
+      - 'build_files/brand-os-release.sh'
+      - 'build_files/require-signed-updates.sh'
+      - 'system_files/etc/containers/registries.d/cabinetos.yaml'
+      - 'system_files/etc/pki/containers/cabinetos.pub'
+      - 'system_files/usr/libexec/cabinetos-update-source'
+      - 'system_files/usr/libexec/cabinetos-report'
+      - 'ci/make-portable-image.sh'
+      - 'ci/check-portable-boots.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  fork-kit:
+    name: Fork kit (warns only)
+    runs-on: ubuntu-24.04
+    env:
+      SCRATCH: ${{ runner.temp }}/fork-kit
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+
+      - name: Shellcheck
+        continue-on-error: true
+        run: |
+          shellcheck fork-kit/*.sh || echo "::warning::shellcheck finds faults in fork-kit/'s scripts (above)."
+
+      - name: A throwaway key, and a CabinetOS to start from
+        run: |
+          set -euo pipefail
+          mkdir -p "${SCRATCH}"
+          openssl ecparam -name prime256v1 -genkey -noout -out "${SCRATCH}/test.key"
+          openssl ec -in "${SCRATCH}/test.key" -pubout -out "${SCRATCH}/cosign.pub"
+          git config --global user.name "fork-kit test"
+          git config --global user.email "fork-kit-test@example.invalid"
+          # CabinetOS's main, as this pull request would make it.
+          git init --quiet --bare "${SCRATCH}/cabinetos.git"
+          git push --quiet "${SCRATCH}/cabinetos.git" HEAD:refs/heads/main
+
+      - name: Setup with CabinetOS's own answers changes nothing
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          t="${SCRATCH}/self"; mkdir -p "$t"; git archive HEAD | tar -x -C "$t"
+          ( cd "$t" && git init --quiet && git add -A && git commit --quiet -m base )
+          if ! fork-kit/setup.sh --tree "$t" --owner MMagTech --bazzite bazzite \
+                --key system_files/etc/pki/containers/cabinetos.pub; then
+            echo "::warning::setup stopped on CabinetOS's own files (above)."; exit 0
+          fi
+          changed=$(git -C "$t" status --porcelain | grep -v ' fork-kit/$\| fork-kit/my-version.env$' || true)
+          [ -z "$changed" ] || echo "::warning::setup given CabinetOS's own answers changed CabinetOS's files, so a line it writes is not CabinetOS's: ${changed}"
+
+      - name: Setup twice for every Bazzite image offered
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          images=$(fork-kit/setup.sh --list | awk 'NR > 1 { print $1 }') ||
+            { echo "::warning::setup --list failed (above)."; exit 0; }
+          for image in $images; do
+            t="${SCRATCH}/image-${image}"; mkdir -p "$t"; git archive HEAD | tar -x -C "$t"
+            fork-kit/setup.sh --tree "$t" --owner Fork-Kit-Test --bazzite "${image}" --key "${SCRATCH}/cosign.pub" >/dev/null ||
+              { echo "::warning::setup failed for ${image} (above)."; continue; }
+            again=$(fork-kit/setup.sh --tree "$t" 2>&1)
+            case "${again}" in "Nothing to change"*) ;; *) echo "::warning::a second run of setup for ${image} did not say Nothing to change: ${again}" ;; esac
+            fork-kit/setup.sh --tree "$t" --check >/dev/null || echo "::warning::setup --check for ${image} finds lines out of place."
+            grep -q "^FROM ghcr.io/ublue-os/${image}:" "$t/Containerfile" || echo "::warning::setup for ${image} did not write its FROM line."
+            echo "${image}: set up, again, checked"
+          done
+
+      - name: Check on a fork with only setup's changes
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          f="${SCRATCH}/fork"
+          git clone --quiet "${SCRATCH}/cabinetos.git" "$f"
+          cd "$f"
+          git remote set-url origin https://github.com/Fork-Kit-Test/cabinetos.git
+          fork-kit/setup.sh --bazzite bazzite-gnome --key "${SCRATCH}/cosign.pub" >/dev/null &&
+            git add -A && git commit --quiet -m "Set up my version" ||
+            { echo "::warning::setup failed in a fork (above)."; exit 0; }
+          out=$(fork-kit/check.sh --no-github --upstream "${SCRATCH}/cabinetos.git" 2>&1); echo "${out}"
+          grep -q '^Verdict: stays CabinetOS, with only setup.s changes, on bazzite-gnome, up to date' <<<"${out}" ||
+            echo "::warning::check on a fork with only setup's changes did not say it stays CabinetOS and is up to date."
+          out=$(fork-kit/check.sh MMagTech/cabinetos 2>&1)
+          grep -q '^Verdict: CabinetOS itself' <<<"${out}" || echo "::warning::check on CabinetOS did not say it is CabinetOS itself: ${out}"
+
+      - name: Keep-up from the CabinetOS before this pull request
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          # A fork set up on main as it is now, the kit taken from this pull
+          # request when main has none yet, then caught up with keep-up.
+          o="${SCRATCH}/old"
+          git worktree add --quiet --detach "$o" "${{ github.event.pull_request.base.sha }}"
+          [ -d "$o/fork-kit" ] || cp -R fork-kit "$o/"
+          ( cd "$o" && git remote set-url origin https://github.com/Fork-Kit-Test/cabinetos.git 2>/dev/null; true )
+          fork-kit/setup.sh --tree "$o" --owner Fork-Kit-Test --bazzite bazzite-deck --key "${SCRATCH}/cosign.pub" >/dev/null ||
+            { echo "::warning::setup failed on main as it is now (above)."; exit 0; }
+          git -C "$o" add -A && git -C "$o" commit --quiet -m "Set up my version"
+          git init --quiet --bare "${SCRATCH}/old.git"
+          git -C "$o" push --quiet "${SCRATCH}/old.git" HEAD:refs/heads/main
+          c="${SCRATCH}/caught-up"
+          git clone --quiet "${SCRATCH}/old.git" "$c"
+          git -C "$c" remote set-url origin https://github.com/Fork-Kit-Test/cabinetos.git
+          git -C "$c" config url."${SCRATCH}/old.git".insteadOf https://github.com/Fork-Kit-Test/cabinetos.git
+          ( cd "$c" && fork-kit/keep-up.sh --no-push --upstream "${SCRATCH}/cabinetos.git" ) ||
+            { echo "::warning::keep-up failed on a fork set up on main as it is now (above)."; exit 0; }
+          git -C "$c" checkout --quiet fork-kit-keep-up 2>/dev/null || true
+          ( cd "$c" && fork-kit/setup.sh --check ) || echo "::warning::after keep-up, setup's lines are not all in place."
+
+      - name: This file's paths name every file setup edits
+        continue-on-error: true
+        run: |
+          for f in $(fork-kit/setup.sh --files); do
+            grep -qF -- "- '${f}'" .github/workflows/fork-kit.yml ||
+              echo "::warning::fork-kit/setup.sh edits ${f}, which this workflow's paths do not list."
+          done

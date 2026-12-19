@@ -1100,7 +1100,8 @@ Network, since 2026-11-15.
   seconds, same digest, same version (`ci/promote-tested.sh`). Documentation
   does not count (#156): `.md` files and `docs/` are not in the image, so a
   handover written after the testing push still promotes; `docs/LICENCES.md`
-  is in the image and does count, and a change to it alone builds. Otherwise it
+  is in the image and does count, and a change to it alone builds. Nor does
+  `fork-kit/` count, which is never in the image (#860). Otherwise it
   builds, as before. **The rule: push the final commit of a branch to
   `testing`, judge it, then merge.** A pull request to `main` builds no
   image (what it runs: CONTRIBUTING.md, "What CI checks on your pull

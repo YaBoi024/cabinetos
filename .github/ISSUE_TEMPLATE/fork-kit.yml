@@ -1,0 +1,38 @@
+name: A problem with the fork kit
+description: A step in fork-kit/README.md is wrong or unclear, or setup, keep-up or check fails on a fork with only setup's changes.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for the fork kit itself: the guide and its three scripts. A fault in a version made with it, on a console running that version's image, goes to that version's own issues (fork-kit/README.md, "Is it CabinetOS's bug?").
+  - type: input
+    id: step
+    attributes:
+      label: Where
+      description: The step of the guide, or the script and the command you typed.
+      placeholder: "Step 6, fork-kit/setup.sh"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, from the guide's "You should see", and what you saw instead. Paste what the script printed, whole.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: What fork-kit/check.sh says
+      description: Run it in your fork's folder and paste all it prints. It names no secret, but read it before you post it.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Your computer
+      description: Mac, Linux (which), or Windows with WSL, and whether an AI tool ran the steps.
+    validations:
+      required: true

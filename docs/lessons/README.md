@@ -23,7 +23,8 @@ not a warning.
    ([image and CI](image-and-ci.md))
 6. **A merge promotes the image tested on `testing`; anything committed after
    that push makes main build instead, except docs** (`.md` files and
-   `docs/`, apart from `docs/LICENCES.md`; since #156).
+   `docs/`, apart from `docs/LICENCES.md`; since #156) and `fork-kit/`
+   (since #860).
    ([image and CI](image-and-ci.md))
 7. **Read the logs with `sudo journalctl -o cat | grep`**; `-u
    cabinetos-session` shows almost nothing. ([testing](testing.md))

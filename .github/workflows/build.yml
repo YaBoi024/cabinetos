@@ -44,13 +44,16 @@ on:
     # ignoring its folder; the last pattern that matches wins.
     # `.github/**` is named because GitHub's documentation does not say `**`
     # reaches a folder whose name starts with a dot, and a workflow change
-    # built before. ci/promote-tested.sh ignores the same files, and the push
-    # trigger below has the same list; keep all three the same.
+    # built before. `fork-kit/` is the kit for running a version of one's own
+    # in a fork (#860), never in the image. ci/promote-tested.sh ignores the
+    # same files, the push trigger below has the same list, and changelog.yml
+    # filters the same way; keep all four the same.
     paths:
       - '**'
       - '.github/**'
       - '!**.md'
       - '!docs/**'
+      - '!fork-kit/**'
       - 'docs/LICENCES.md'
   push:
     branches:
@@ -68,6 +71,7 @@ on:
       - '.github/**'
       - '!**.md'
       - '!docs/**'
+      - '!fork-kit/**'
       - 'docs/LICENCES.md'
   workflow_dispatch:
 
