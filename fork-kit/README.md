@@ -39,10 +39,10 @@ Every command below is typed in a terminal: Terminal on a Mac, any terminal on L
 2. Install the tools: `git` (keeps your copy and its history), `gh` (GitHub's own command, for signing in and settings), `cosign` (makes and checks signing keys) and `curl`.
    - On a Mac, install Homebrew from brew.sh first, then: `brew install git gh cosign`
    - On Fedora: `sudo dnf install git gh cosign curl`
-   - On Ubuntu or WSL: `sudo apt install git gh curl`, and cosign from its release page, github.com/sigstore/cosign/releases.
+   - On Ubuntu or WSL: `sudo apt install git gh curl`, then cosign from its release page: download `cosign-linux-amd64` from github.com/sigstore/cosign/releases and `sudo install cosign-linux-amd64 /usr/local/bin/cosign`.
 3. Check them: `git --version && gh --version && cosign version`
 
-You should see a version line from each. If one says "command not found", install that one again.
+You should see a version line from each (cosign's is the one starting `GitVersion:`, under a large banner). If one says "command not found", install that one again.
 
 ### 2. Fork CabinetOS
 
@@ -61,7 +61,7 @@ You should see a folder `cabinetos` with `Containerfile` and `fork-kit` in it (`
 
 ### 4. Your fork's settings
 
-On github.com/YOURNAME/cabinetos:
+On github.com/YOURNAME/cabinetos (the fork's own tabs along the top, not your account's settings):
 
 1. **Actions**: open the Actions tab. If it says workflows are not run on this fork, press **I understand my workflows, go ahead and enable them**.
 2. **Settings, Actions, General, Workflow permissions**: choose **Read and write permissions**, and Save. Without it the build cannot publish your image, and stops with "403 (Forbidden)".
@@ -71,10 +71,10 @@ On github.com/YOURNAME/cabinetos:
 
 Every image your GitHub publishes is signed with a key of yours, and your consoles take an update only when its signature matches. The key has two halves: `cosign.key`, the secret half, which only GitHub and you keep, and `cosign.pub`, the public half, which goes into your image.
 
-1. Make it in a folder of its own, never inside your fork: `mkdir -p ~/cabinetos-keys && cd ~/cabinetos-keys && COSIGN_PASSWORD="" cosign generate-key-pair && cd -` (the password is empty because the build gives cosign none).
+1. Make it with cosign, in a folder of its own, never inside your fork: `mkdir -p ~/cabinetos-keys`, then `(cd ~/cabinetos-keys && COSIGN_PASSWORD="" cosign generate-key-pair)`. The password is empty because the build gives cosign none. A key made another way, such as with openssl, is one the build's cosign cannot read.
 2. Give the secret half to your fork: `gh secret set SIGNING_SECRET < ~/cabinetos-keys/cosign.key`
 
-You should see `cosign.key` and `cosign.pub` in `~/cabinetos-keys`, and `gh secret list` names `SIGNING_SECRET`. Keep a copy of the folder somewhere safe, such as a password manager: a lost key means every console has to be switched by hand to a new one.
+You should see "Private key written to cosign.key" and "Public key written to cosign.pub", and `gh secret list` names `SIGNING_SECRET`. Never commit `cosign.key`, paste it anywhere or show it to anyone, an AI tool included. Keep a copy of the folder somewhere safe, such as a password manager: a lost key means every console has to be switched by hand to a new one.
 
 ### 6. Run setup
 
@@ -102,21 +102,29 @@ You should see the push end with `-> testing`. Your `testing` branch is your tes
 
 You should see it end in a tick. The first one builds every emulator from source and can take most of an hour; later builds take about 15 to 30 minutes. If it ends in a cross, `gh run view --log-failed` shows the error:
 
-- "403 (Forbidden)": step 4.2, then run it again (`gh run rerun --failed`).
+- "403 (Forbidden)": step 4.2, then run it again: `gh run rerun RUN --failed`, with the run's number from `gh run list`.
 - "SIGNING_SECRET" or a signature that does not match: step 5 again, then step 6 with `--key` on the new `cosign.pub`, and push.
 - Anything else is a fault in your version or in CabinetOS. Run `fork-kit/check.sh` first: a fork with only setup's changes builds as CabinetOS does.
 
 ### 9. Make your image public
 
-Consoles read your image without signing in, so it must be public. On github.com/YOURNAME, open **Packages**, then **cabinetos**, **Package settings**, **Change visibility**, **Public**.
+Consoles read your image without signing in, so it must be public. The package appears once the first build has pushed. On github.com/YOURNAME, open **Packages**, then **cabinetos**, **Package settings**, **Change visibility**, **Public**.
 
 If a later build stops at "Push to GHCR" with "403 (Forbidden)", the package is not linked to your fork: on the same page, **Manage Actions access**, add `cabinetos` with the **Write** role.
 
-### 10. Check it
+### 10. Make it your main
+
+Your `main` is what every console that follows you gets, and what `keep-up.sh` reads your answers from. Once the first build is good, and, if you can, tried on a console ("A console on your image"):
+
+`git fetch origin && git push origin origin/testing:main`
+
+You should see the push end with `-> main`. Your GitHub then publishes the same image as `latest`, without building it again (`gh run watch` shows a short run). Use `origin/testing` as written: your folder has no `testing` branch of its own.
+
+### 11. Check it
 
 `fork-kit/check.sh`
 
-You should see "Verdict: stays CabinetOS, with only setup's changes", and under "Set up right?" every line "ok". Each "not yet" names the step that fixes it.
+You should see "Verdict: stays CabinetOS, with only setup's changes", and under "Set up right?" every line "ok". Each "not yet" names the step that fixes it; "not checked" is a question GitHub did not answer, worth asking again later. A verdict that names changes of its own you did not make means your folder holds commits that are not CabinetOS's: `git log origin/main..HEAD` lists them.
 
 ## A console on your image
 
@@ -161,16 +169,18 @@ When CabinetOS has a new version, `fork-kit/check.sh` says how many commits behi
 3. Try it on a console that follows `:testing`.
 4. When it is good: `git fetch origin && git push origin origin/testing:main`. Your main then publishes the same image as `latest`, without building it again, and every console that follows you is offered it.
 
+To look at the result before it goes anywhere, `fork-kit/keep-up.sh --no-push` leaves it on a branch of your folder, `fork-kit-keep-up`, and pushes nothing. A keep-up you do not want is undone by not taking step 4: your main and its consoles stay where they were, and the next keep-up starts again from them.
+
 Nothing runs keep-up for you, on purpose: GitHub's own job token may not push a change to a workflow file, and CabinetOS's changes often include one. Do not use GitHub's **Sync fork** button either: it would bring CabinetOS's lines back over setup's.
 
 ### When keep-up stops
 
 It stops, and changes nothing, when you and CabinetOS both changed the same file. It names the files. To merge them yourself:
 
-1. `git fetch origin && git checkout -B update origin/testing` (or `origin/main` if you have no testing yet).
+1. Commit or put aside anything you are working on (`git status` shows nothing), then `git fetch origin && git checkout -B update origin/testing` (or `origin/main` if you have no testing yet).
 2. `git fetch https://github.com/MMagTech/cabinetos.git main && git merge FETCH_HEAD`
-3. Edit each file git names, keep what you want from both sides, then `git add` it.
-4. `git commit`, `fork-kit/setup.sh`, and if setup changed anything, `git commit -am "fork-kit: setup's lines again"`.
+3. git lists each file it could not merge ("CONFLICT ... Merge conflict in FILE"). In each, the two versions sit between lines `<<<<<<<`, `=======` and `>>>>>>>`: yours above the middle line, CabinetOS's below. Edit it to what you want, delete those three marker lines, then `git add FILE`.
+4. `git commit`, then `fork-kit/setup.sh` (it takes your saved answers and asks nothing), and if setup changed anything, `git commit -am "fork-kit: setup's lines again"`.
 5. `git push origin update:testing`.
 
 ## Is it CabinetOS's bug?
@@ -185,7 +195,7 @@ When someone reports a fault on your version:
 
 A console can be installed with CabinetOS's own installer and then switched to your image. To make an installer of your own instead:
 
-1. On your fork's Actions tab, run **Build disk images** with the tag `latest` and the type `anaconda-iso`. A new console installed from it follows your image from its first start.
+1. On your fork's Actions tab, choose **Build disk images** on the left, press **Run workflow**, and give the tag `latest` and the type `anaconda-iso`. A new console installed from it follows your image from its first start.
 2. The file is an artifact of that run, kept 90 days: `gh run download` fetches it.
 3. To offer it as a download, put it on storage of your own. One option the workflow already supports is Cloudflare R2: a bucket named `cabinetos`, and your fork's secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_ACCOUNT_ID`; then run the workflow again with that run's number as `iso_run`.
 

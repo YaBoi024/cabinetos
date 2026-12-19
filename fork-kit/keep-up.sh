@@ -66,7 +66,7 @@ git rev-parse --verify --quiet origin/main >/dev/null || die "Your fork has no m
 start=origin/main
 git rev-parse --verify --quiet origin/testing >/dev/null && start=origin/testing
 git cat-file -e "origin/main:fork-kit/my-version.env" 2>/dev/null ||
-    die "Your main has no fork-kit/my-version.env, so keep-up does not know your answers. Run fork-kit/setup.sh first and send its changes to your main (fork-kit/README.md, steps 6 to 9)."
+    die "Your main has no fork-kit/my-version.env, so keep-up does not know your answers. Run fork-kit/setup.sh first and send its changes to your main (fork-kit/README.md, steps 6 to 10)."
 
 work=$(mktemp -d)
 cleanup() { cd "$top"; git worktree remove --force "$work/tree" >/dev/null 2>&1 || true; rm -rf "$work"; git worktree prune; }

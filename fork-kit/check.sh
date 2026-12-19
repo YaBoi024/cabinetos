@@ -243,21 +243,24 @@ if [ "$ask_github" = 0 ]; then
 fi
 
 low=$(lower "$owner")
-issues=$(curl -fsS "https://api.github.com/repos/$owner/$repo" 2>/dev/null | sed -n 's/.*"has_issues": *\([a-z]*\).*/\1/p' | head -n 1)
+# Each answer from GitHub is read with || true: a question it does not answer is "not checked",
+# never the end of the check.
+issues=$(curl -fsS "https://api.github.com/repos/$owner/$repo" 2>/dev/null | sed -n 's/.*"has_issues": *\([a-z]*\).*/\1/p' | head -n 1 || true)
 case "$issues" in
     true) ok "issues are on, so your consoles' reports have somewhere to go." ;;
     false) notyet "issues are off on your fork: turn them on (fork-kit/README.md, step 4)." ;;
     *) unchecked "issues: GitHub did not answer." ;;
 esac
 
-token=$(curl -fsS "https://ghcr.io/token?scope=repository:$low/cabinetos:pull" 2>/dev/null | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+token=$(curl -fsS "https://ghcr.io/token?scope=repository:$low/cabinetos:pull" 2>/dev/null | sed -n 's/.*"token":"\([^"]*\)".*/\1/p' || true)
 for tag in testing latest; do
     code=$(curl -s -o /dev/null -w '%{http_code}' -I -H "Authorization: Bearer ${token:-none}" \
         -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json' \
         "https://ghcr.io/v2/$low/cabinetos/manifests/$tag" || true)
     case "$code" in
         200) ok "ghcr.io/$low/cabinetos:$tag is published and public." ;;
-        *) notyet "ghcr.io/$low/cabinetos:$tag cannot be read without signing in: not built yet, or the package is private (fork-kit/README.md, steps 8 and 9)." ;;
+        *) if [ "$tag" = latest ]; then step="steps 9 and 10"; else step="steps 8 and 9"; fi
+           notyet "ghcr.io/$low/cabinetos:$tag cannot be read without signing in: not built yet, or the package is private (fork-kit/README.md, $step)." ;;
     esac
     if [ "$code" = 200 ] && command -v cosign >/dev/null 2>&1 && [ -s "$work/fork.pub" ]; then
         if cosign verify --key "$work/fork.pub" "ghcr.io/$low/cabinetos:$tag" >/dev/null 2>&1; then
