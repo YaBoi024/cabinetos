@@ -4,8 +4,8 @@
 
 Play the console from a phone, tablet or computer with
 [Moonlight](https://moonlight-stream.org). The whole console streams: Home, the
-Library, every game. The device's controller (or its touch controls) becomes
-player one while it is connected.
+Library, every game. The device's controllers (or its touch controls) are the
+players while it is connected.
 
 Remote Play is off to start with, and nothing listens on the network until you
 turn it on. It needs a screen to stream, so it starts once the TV is on: with
@@ -40,6 +40,35 @@ not open while a game is being played on the TV.
   device: they are greyed while it streams.
 - The quality (resolution, frame rate, codec) is set in Moonlight, not on the
   console.
+
+## Several players on one device
+
+Up to four controllers on one device play as players 1 to 4. On PS1, PS2,
+Saturn, SNES, NES and the four-player Genesis games, players 3 and 4 play
+through the console's adapter, as in the room (see
+[Controllers](controllers.md#players)).
+
+Each Moonlight app numbers its controllers in its own way, and the console
+takes them in the order Moonlight gives them:
+
+- **Moonlight on a computer:** in the order the controllers were connected.
+- **Android:** in the order each controller is first pressed.
+- **iPhone, iPad and Apple TV:** in the order they were connected, four at
+  most.
+
+So connect the controllers, or press a button on each, in player order
+before you start a game.
+
+Each app has a setting for several controllers, on to start with. With it
+off, every controller is player 1:
+
+- **Computer:** *Force gamepad #1 always connected* must be off.
+- **Android:** *Automatic gamepad presence detection* must be on.
+- **iPhone and iPad:** *Multi-Controller Mode* must be *Auto*.
+- **Apple TV:** *Automatic Game Controller Detection* must be on.
+
+This comes from each app's code; several controllers on one device are
+untried with the apps themselves.
 
 ## Away from home: Tailscale
 
