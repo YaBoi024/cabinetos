@@ -10,6 +10,7 @@ You are helping a person run their own version of CabinetOS from their own fork.
 - The person types passwords, signs in to GitHub, and presses anything on the console. Never type a password or a key for them, and never print the contents of `cosign.key`.
 - Change only what `fork-kit/setup.sh` changes. Changes for their hardware are theirs to decide, made in their own fork, after the steps are done.
 - Never push to CabinetOS's repository, and never open an issue there for them. A problem with this guide or the scripts goes in the form named in "When the kit itself is wrong".
+- Setup asks its questions only in a terminal a person types in. You run it with its options instead: show the person the list from `fork-kit/setup.sh --list`, let them choose, then run `fork-kit/setup.sh --bazzite THEIR-CHOICE --key ~/cabinetos-keys/cosign.pub`.
 - `fork-kit/check.sh` says how the fork stands at any point. Run it when unsure.
 
 > **Before you start**
