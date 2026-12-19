@@ -31,7 +31,8 @@ not open while a game is being played on the TV.
 ## While a device is streaming
 
 - The device takes over the players, and a game being played on the TV pauses.
-- For 3 seconds after a device connects, its buttons do nothing in the menus.
+- For 3 seconds after the first device connects, its buttons do nothing in
+  the menus.
 - **Hold Select** on the device's controller for the console's
   [pause menu](pause-menu.md), in every game.
 - The Streaming section in Settings is greyed, marked *In use*, and so is the
@@ -69,6 +70,11 @@ off, every controller is player 1:
 
 This comes from each app's code; several controllers on one device are
 untried with the apps themselves.
+
+Players can also each play from a Moonlight device of their own, all at once
+on one console. Their controllers are numbered in the order the devices
+connect, and one device leaving does not stop the others. Several devices at
+once are untried with the apps themselves.
 
 ## Away from home: Tailscale
 

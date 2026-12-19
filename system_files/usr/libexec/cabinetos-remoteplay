@@ -102,17 +102,21 @@ screen_lit() {
 }
 
 # WHETHER A DEVICE IS STREAMING NOW, read as the console reads it
-# (sunshinelog.cpp, readLog): Sunshine running, and the last of its "CLIENT
-# CONNECTED", "CLIENT DISCONNECTED", "Process terminated" and "Executing Undo
-# Cmd" lines the first. The last two end a session closed at Sunshine's end;
-# the Undo line is the session's end step, written however it ends (the
-# console's idle closed one with only that line, #304). A dropped phone is
-# written as disconnected; a new Sunshine starts a new log, so a Sunshine
-# stopped mid-stream leaves no stale "connected" behind it.
+# (sunshinelog.cpp, readLog, which says why each line counts): Sunshine
+# running, and its devices counted, since it streams to several at once. Each
+# "CLIENT CONNECTED" is one more; "CLIENT DISCONNECTED", or ": Ping Timeout"
+# for a device that dropped off a slow link, one fewer, never below none.
+# "Process terminated" and "Executing Undo Cmd" end the session for everyone
+# (the console's idle closed one with only the Undo line, #304). A new
+# Sunshine starts a new log, so a Sunshine stopped mid-stream leaves no stale
+# "connected" behind it.
 is_streaming() {
     systemctl is-active --quiet cabinetos-remoteplay.service || return 1
     [ -r "$LOG" ] || return 1
-    [[ "$(grep -a -o -E 'CLIENT (DIS)?CONNECTED|Process terminated|Executing Undo Cmd' "$LOG" | tail -n 1)" == "CLIENT CONNECTED" ]]
+    awk '/CLIENT CONNECTED/ { n++; next }
+         /CLIENT DISCONNECTED|: Ping Timeout/ { if (n > 0) n--; next }
+         /Process terminated|Executing Undo Cmd/ { n = 0 }
+         END { exit n > 0 ? 0 : 1 }' "$LOG"
 }
 
 case "${1:-}" in

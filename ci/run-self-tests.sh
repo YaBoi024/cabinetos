@@ -103,6 +103,7 @@ TESTS=(
     --press-writer-test
     --gpu-choice-test
     --tailscale-switch-test
+    --sunshine-log-test
     --update-romm-test
     --game-events-test
     --romm-snapshots-test
