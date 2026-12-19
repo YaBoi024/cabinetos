@@ -28,8 +28,10 @@
 #      "libvirtualhid", or its HID_PHYS starts "libvirtualhid/" (its
 #      PlayStation pad, named "Wireless Controller" as Sony's is) (players.cpp,
 #      isRemote): the handover finds the phone's controllers by it;
-#   2. its log says "CLIENT CONNECTED" once for each device's session, then
-#      "CLIENT DISCONNECTED" or "<address>: Ping Timeout" as it ends, and
+#   2. its log says "New streaming session started [active sessions: N]"
+#      as a session starts, N counting it and every one still held, "CLIENT
+#      CONNECTED" once for each device's session, then "CLIENT
+#      DISCONNECTED" or "<address>: Ping Timeout" as it ends, and
 #      "Process terminated" or "Executing Undo Cmd" as the app ends
 #      (sunshinelog.cpp, readLog; cabinetos-remoteplay, is_streaming): how
 #      many devices are streaming, and a dropped one, are known;

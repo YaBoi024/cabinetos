@@ -6,9 +6,11 @@
 
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -53,13 +55,18 @@ struct Tail {
 // the count is right on both sides of it.
 // ": Ping Timeout" is matched with its colon, so "Initial Ping Timeout", a
 // different line, is not.
-// TWO WAYS IT GOES WRONG, both rare. A session whose controls never connect
+// SUNSHINE'S OWN COUNT IS A CEILING. Each new session writes "New streaming
+// session started [active sessions: N]", N counting itself and every session
+// Sunshine still holds (rtsp.cpp, insert; its loop drops stopped ones every
+// half second, each after its ending above was written). So the others are
+// at most N - 1, and the count is cut to that. It is what catches a session
+// Sunshine stops on an error of its own ("Initial Ping Timeout", "Failed to
+// verify tag"), which writes neither ending: counted too high until the next
+// device joins, rather than until the session ends for everyone (below),
+// which kept the TV's controllers set aside in #304.
+// ONE WAY IT GOES WRONG, rare. A session whose controls never connect
 // (Moonlight failing to start) times out with no "CLIENT CONNECTED" first,
-// and takes one device away that is still there. A session Sunshine stops on
-// an error of its own ("Initial Ping Timeout", "Failed to verify tag") writes
-// neither ending, and its device stays counted until the session ends for
-// everyone (below). That one keeps the TV's controllers set aside, as #304
-// did.
+// and takes one device away that is still there.
 // A SESSION ENDED FOR EVERYONE sets the count to nothing. Closed at
 // Sunshine's end (the console's screen going out, #294: POST
 // /api/apps/close), every stream ends with "Process terminated" and no
@@ -72,6 +79,11 @@ struct Tail {
 // other two, and the console counted a phone for an hour after it had gone:
 // the TV's controllers stayed set aside (#304).
 int afterLine(int devices, const std::string& line) {
+    constexpr const char* kStarted = "New streaming session started [active sessions: ";
+    if (const size_t at = line.find(kStarted); at != std::string::npos) {
+        const int others = std::atoi(line.c_str() + at + std::strlen(kStarted)) - 1;
+        return others < 0 ? 0 : std::min(devices, others);
+    }
     if (line.find("CLIENT CONNECTED") != std::string::npos) return devices + 1;
     if (line.find("CLIENT DISCONNECTED") != std::string::npos ||
         line.find(": Ping Timeout") != std::string::npos)
@@ -213,6 +225,28 @@ int logTest() {
     put("[2026-12-18 22:30:01.020]: Error: Initial Ping Timeout\n");
     now(1, "an Initial Ping Timeout is not a device leaving");
 
+    // A DEVICE THAT VANISHES (Moonlight closed without quitting, the phone
+    // off, the Wi-Fi gone): ENet gives up on it about 5 s later and Sunshine
+    // writes "CLIENT DISCONNECTED", as for a device that leaves.
+    line(joins);
+    now(2, "a second device joins");
+    line(leaves);
+    now(1, "it vanishes, and ENet's leave line comes 5 s later");
+    // A SESSION SUNSHINE STOPS ON AN ERROR writes no ending: counted too high
+    // only until the next device joins.
+    line(joins);
+    now(2, "a device joins");
+    put("[2026-12-18 22:31:40.020]: Error: Initial Ping Timeout\n");
+    now(2, "Sunshine stops its session on an error, with no leave line");
+    line("New streaming session started [active sessions: 2]");
+    now(1, "the next session's own count leaves one other");
+    line(joins);
+    now(2, "and its join makes two");
+    line("New streaming session started [active sessions: 3]");
+    now(2, "a new session whose controls never connect changes nothing");
+    line(leaves);
+    now(1, "a device leaves");
+
     // NEVER BELOW NOTHING.
     line(leaves);
     line(leaves);
@@ -228,7 +262,7 @@ int logTest() {
     line(joins);
     line(joins);
     line("Executing Undo Cmd: [/usr/libexec/cabinetos-remoteplay ended]");
-    now(0, "Executing Undo Cmd with two streaming ends both");
+    now(0, "Executing Undo Cmd with two streaming ends both, as the console's idle close writes it");
 
     // A LINE STILL BEING WRITTEN is read once it is whole.
     line(joins);

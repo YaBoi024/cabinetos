@@ -72,9 +72,10 @@ void answered();
 
 // WHETHER A DEVICE IS STREAMING NOW: any of the devices Sunshine streams to
 // at once, counted from its own "CLIENT CONNECTED", "CLIENT DISCONNECTED" and
-// "Ping Timeout" lines, and set to none by "Process terminated" or "Executing
-// Undo Cmd" (a session closed for everyone), read from its log as they are
-// written (sunshinelog.cpp).
+// "Ping Timeout" lines, capped by each new session's "active sessions", and
+// set to none by "Process terminated" or "Executing Undo Cmd" (a session
+// closed for everyone), read from its log as they are written
+// (sunshinelog.cpp).
 // Sunshine has no hook or API call for a connection that drops (a phone locked, out of
 // range), and keeps that device's controllers afterwards, so this is the one
 // place the console can learn it. The lines are those of the pinned version
