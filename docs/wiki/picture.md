@@ -146,7 +146,8 @@ menus, and in a game that is paused, the screen dims after 5 minutes and turns
 off at the time chosen; the first press after that only wakes it, and after the
 screen was off, buttons do nothing for 3 seconds while the TV brings the
 picture back. A game being played dims after 20 minutes and never turns the
-screen off. The picture also moves by a pixel or two every few minutes, to be
+screen off, except while a device streams with [Remote Play](remote-play.md):
+then it dims and turns off as the menus do, which ends the stream. The picture also moves by a pixel or two every few minutes, to be
 kind to OLED TVs.
 
 ## Sound

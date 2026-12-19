@@ -441,6 +441,7 @@ double App::clockSeconds() { return SDL_GetTicksNS() / 1e9; }
 void App::idleFrame(float dt, bool playingNow, double blankAfter) {
     const double t = clockSeconds();
     idleWatch.setBlankAfter(blankAfter);
+    idleWatch.setStreaming(players::streaming());
     const idle::Level lvl = idleWatch.update(t, playingNow);
     if (lvl != idleShown) {
         std::fprintf(stderr, "[idle] %s -> %s after %.0fs without input\n",
@@ -456,8 +457,11 @@ void App::idleFrame(float dt, bool playingNow, double blankAfter) {
         // dimming without end while a device is connected: Moonlight
         // keeps a phone awake, so a phone left on a table would hold an
         // OLED lit all night. The timer is the setting's, so a stream
-        // nobody touches ends at 10, 15 or 30 minutes; a game in play
-        // never blanks, so is never cut off.
+        // nobody touches ends at 10, 15 or 30 minutes, in a game too: while
+        // a device streams, a game in play is timed as a menu (idle.h,
+        // kGameDimAfter), and the stream's end pauses it
+        // (remotePlayHandover). With nobody streaming a game in play
+        // never blanks.
         if (lvl == idle::Level::Blank) {
             if (remoteplay::sessionOpen())
                 idle::setDisplayAsleep(true, false, [] { remoteplay::endSession(); });

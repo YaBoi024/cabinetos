@@ -131,6 +131,7 @@ One line per file, under the area it belongs to, in the form `- [name](file.md):
 - [games-draw-on-the-screens-gpu](2026-11-06-games-draw-on-the-screens-gpu.md): on a PC with two GPUs, games draw on the one the screen is on, matched by device UUID; one GPU is unchanged; the old order is the fallback.
 - [glow-always-on-at-strong](2026-10-04-glow-always-on-at-strong.md): the glow in the bars around a game is always on at Strong, with no setting.
 - [a-look-gets-the-picture-at-its-size](2026-11-28-a-look-gets-the-picture-at-its-size.md): a screen look is never handed a picture larger than the space it draws into; a side that would shrink is made that size first, by the Plain look's own scaling, and a side drawn larger is left as it comes.
+- [an-untouched-stream-ends-mid-game](2026-12-18-an-untouched-stream-ends-mid-game.md): while a device streams, a running game is timed as a menu, so a stream with no press for the screen-off time ends even mid-game and the game waits paused; several devices at once stay unofficial.
 - [steam-settings-are-honoured](2026-10-12-steam-settings-are-honoured.md): a mode chosen inside Steam is Steam's; a Steam display fault is fixed by making that mode work, never by taking the choice away.
 
 ### LinkUp

@@ -41,6 +41,9 @@ not open while a game is being played on the TV.
   device: they are greyed while it streams.
 - The quality (resolution, frame rate, codec) is set in Moonlight, not on the
   console.
+- With no press from anyone for the time in Settings, **Display**, **Turn off
+  screen after**, the stream ends, even in a game. The game waits paused:
+  connect again and press **Resume**. The screen dims after 5 minutes first.
 
 ## Several players on one device
 
@@ -88,8 +91,9 @@ the connection counts as leaving after a few seconds, but a stream left open
 in the middle of a game keeps the console.
 
 If someone forgets and you need the console back, restart the console: that
-ends the stream for everyone. In the menus or a paused game, the screen
-turning off ends it too (Settings, **Display**, **Turn off screen after**).
+ends the stream for everyone. With no press from anyone for the time in
+Settings, **Display**, **Turn off screen after**, the stream ends by itself,
+even in a game, and the game waits paused.
 
 Several devices at once are untried with the apps themselves.
 
