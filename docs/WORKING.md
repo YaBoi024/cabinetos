@@ -20,8 +20,8 @@ and how he wants it done. This changes rarely. New here? Start at
   instead, except documentation: `.md` files and `docs/` are not in the image
   and do not count (#156, "CI: docs changes should not force an image
   build, except LICENCES.md, which is in the image"), apart from
-  `docs/LICENCES.md`, which is. Write `NEXT-SESSION.md` inside the work's
-  own branch, before or after the push.
+  `docs/LICENCES.md`, which is. Nor does `fork-kit/` (#860). Write
+  `NEXT-SESSION.md` inside the work's own branch, before or after the push.
 - **One pull request per testing image.** Testing carries one change at a
   time. The next waits until the one on testing is merged or dropped, then
   takes in main before its push, so each image that reaches main is exactly

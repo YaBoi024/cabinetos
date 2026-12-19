@@ -258,7 +258,8 @@ Read before touching `build_files/`, `system_files/`, `ci/`, the workflows, the 
   handover committed after the testing push made the merge BUILD a new image
   instead of promoting the judged one. Now `.md` files and `docs/` are
   ignored, the same files `build.yml`'s trigger ignores, except
-  `docs/LICENCES.md`, which the image carries. Any other file committed
+  `docs/LICENCES.md`, which the image carries, and `fork-kit/` (#860)
+  with them. Any other file committed
   after the testing push still makes main build.
 
 - **THE CHANNEL TAG MOVES LAST, TO A SIGNED AND CHECKED DIGEST** (#398,

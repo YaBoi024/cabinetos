@@ -322,14 +322,13 @@ console's PIN (docs/SETTINGS.md, "Developer access"). The image itself is
 read-only. `tools/ui-loop.sh` is how the maintainer runs a test build on his
 console without an image build; it leans on state he set up on his console
 by hand (a folder of cores and the builder image), so read it for the steps
-rather than run it. A signed image of your own needs a fork with its own key and image name
-("Generate a signing key", below); running your own build on your own
-console is not written down yet (docs/ARCHITECTURE.md, "Known gaps").
+rather than run it. A signed image of your own, from a fork, on a console of
+your own: [fork-kit/README.md](fork-kit/README.md).
 
 ## What CI checks on your pull request
 
 **A pull request to `main`** runs these (the first two only when it changes
-something besides `.md` files and `docs/`):
+something besides `.md` files, `docs/` and `fork-kit/`):
 
 - **Lint**: shellcheck over every `.sh` in `build_files/`, `ci/` and
   `cores/`, over every shell script in `system_files/` (picked by its
@@ -348,6 +347,10 @@ something besides `.md` files and `docs/`):
   (`ci/list-arcade-changes.sh`), a report that never fails: a game that
   moves loses its saves and states.
 - **The changelog check** (`changelog.yml`): see "Pull requests and issues".
+- **The fork kit** (`fork-kit.yml`), on a pull request that changes
+  `fork-kit/` or a file `fork-kit/setup.sh` edits: runs setup, keep-up and
+  check on throwaway copies of the change. It only warns, and is never a
+  required check.
 
 **No new warnings in the files you touch** (`ci/check-new-warnings.sh`,
 after the Warnings step of `build-frontend.yml`, on every pull request it
@@ -560,7 +563,8 @@ console. That step is the maintainer's.
    from, nothing is built again: `ci/promote-tested.sh` tags the tested image
    `latest`, same digest, same version. Documentation does not count: `.md`
    files and `docs/` are not in the image, except `docs/LICENCES.md`, which
-   is. Anything else committed after the testing push makes `main` build a
+   is. Nor does `fork-kit/`, the kit for a version of one's own (#860).
+   Anything else committed after the testing push makes `main` build a
    new image instead.
 5. **Every console on `latest`** is offered it by its next update check, and
    runs it after a restart.
@@ -596,37 +600,12 @@ only in a comment, which is why the path is written out here.
 
 ### Generate a signing key
 
-This is for a fork that publishes its own image. The project's images are
-signed with MMagTech's key, whose secret half is never in the repository
-(`.gitignore` lists `cosign.key`).
-
-1. **Make a key pair** with cosign (`build.yml` installs v3.1.2):
-   `COSIGN_PASSWORD="" cosign generate-key-pair` writes `cosign.key` and
-   `cosign.pub`. The password is empty because "Sign image" gives cosign
-   none.
-2. **Put all of `cosign.key` in the fork's `SIGNING_SECRET` repository
-   secret** (`gh secret set SIGNING_SECRET < cosign.key`). `build.yml` then
-   signs every image it publishes from `main` or `testing`; without the
-   secret a push there fails and publishes nothing.
-3. **Replace `system_files/etc/pki/containers/cabinetos.pub`** with
-   `cosign.pub`, in the same push: `build.yml` checks each signature against
-   that file and will not move `testing` or `latest` to an image it does not
-   match.
-4. **Change `ghcr.io/mmagtech/cabinetos` to the fork's image** in the three
-   files that use it for updates: `build_files/require-signed-updates.sh`
-   (`REPO`, the policy's rule),
-   `system_files/etc/containers/registries.d/cabinetos.yaml` (where the
-   signatures are found) and `system_files/usr/libexec/cabinetos-update-source`
-   (`REPO`, the image a new console is pointed at for its updates at its
-   first start). The diagnostic report names it too, in `cabinetos-report`'s
-   `PUBLIC` list of words it never scrubs.
-
-The image name itself needs no edit: `build.yml` publishes to
-`ghcr.io/<owner>/cabinetos`, from the repository's owner in lower case and
-`IMAGE_NAME` in `cabinetos.env`. The key and the image name in the four
-files above are written into tracked files today, so a fork edits them.
-Until it does, its image carries MMagTech's key and a rule for his image,
-and points every new console at his image.
+For a fork that publishes its own image: [fork-kit/README.md](fork-kit/README.md),
+step 5, makes the key, and `fork-kit/setup.sh` puts its public half and the
+fork's image address in every file that names CabinetOS's
+(`fork-kit/setup.sh --files` lists them). Until a fork does, its image carries
+MMagTech's key and a rule for his image, and points every new console at his
+image.
 
 ### Going back to an earlier version
 
@@ -1028,7 +1007,8 @@ decision file, named beside it.
   from a fork: read the Image line in its Summary first. If it is not
   `ghcr.io/mmagtech/cabinetos`, say so before any verdict, name the fork,
   and point to installing CabinetOS or asking the fork's maintainer (#667,
-  2026-11-08).
+  2026-11-08). `fork-kit/check.sh <owner>` says how far that fork is from
+  CabinetOS and what it changed.
 - **Security problems** are reported privately, never in a public issue:
   [SECURITY.md](SECURITY.md).
 

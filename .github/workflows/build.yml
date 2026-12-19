@@ -44,13 +44,16 @@ on:
     # ignoring its folder; the last pattern that matches wins.
     # `.github/**` is named because GitHub's documentation does not say `**`
     # reaches a folder whose name starts with a dot, and a workflow change
-    # built before. ci/promote-tested.sh ignores the same files, and the push
-    # trigger below has the same list; keep all three the same.
+    # built before. `fork-kit/` is the kit for running a version of one's own
+    # in a fork (#860), never in the image. ci/promote-tested.sh ignores the
+    # same files, the push trigger below has the same list, and changelog.yml
+    # filters the same way; keep all four the same.
     paths:
       - '**'
       - '.github/**'
       - '!**.md'
       - '!docs/**'
+      - '!fork-kit/**'
       - 'docs/LICENCES.md'
   push:
     branches:
@@ -68,6 +71,7 @@ on:
       - '.github/**'
       - '!**.md'
       - '!docs/**'
+      - '!fork-kit/**'
       - 'docs/LICENCES.md'
   workflow_dispatch:
 
@@ -407,6 +411,10 @@ jobs:
         run: just check
 
       - name: Prepare environment
+        env:
+          # For a fork's first image only: ci/next-version.sh asks GitHub
+          # whether the package exists when its tags cannot be read (#860).
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           IMAGE_NAME=$(just image_name)
@@ -417,7 +425,8 @@ jobs:
             DEFAULT_TAG=testing
           fi
           # The version, 2026.09.28, numbered by the tags already published.
-          # A build that publishes must be able to read them.
+          # A build that publishes must be able to read them, unless there is
+          # no package yet (a fork's first image).
           CABINETOS_VERSION=$(ci/next-version.sh --strict "${IMAGE_REGISTRY,,}/${IMAGE_NAME,,}")
           echo "Version: ${CABINETOS_VERSION}, tag: ${DEFAULT_TAG}"
           echo "IMAGE_NAME=${IMAGE_NAME,,}" >> "${GITHUB_ENV}"

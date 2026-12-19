@@ -139,10 +139,7 @@ down. "Look now at" is where the code or a later decision moved on.
   before shutdown were built 2026-09-22/23, further down. Still open: the
   sleep each machine can really do. Look now at: #132 ("Offer the sleep this
   machine can really do"); docs/SETTINGS.md, "Turn off screen after".
-- **11. NVIDIA hardware.** "Out of scope until there is hardware that needs
-  it"; closed by decision 2026-10-12 in #300 ("An NVIDIA computer: what
-  CabinetOS does on one today, and whether to offer an NVIDIA image"):
-  CabinetOS is for AMD Radeon, and a fork is welcome.
+- **11. NVIDIA hardware.** Moved to docs/decisions/2026-12-19-other-hardware-runs-from-a-fork.md.
 - **12. In-process cores for the heavy systems, or separate processes?**
   "RESOLVED ... in-process, all of them" now holds only for PS2 (PCSX2 as a
   library) and GameCube and Wii (the Dolphin core). Switch, PS3, Xbox, Xbox
