@@ -103,6 +103,7 @@ void App::runFrameLoop() {
         repeatHeld(dt);
 
         evictTestHook();
+        resumeNavScript();
         followRemotesInGame();
         followGunsInGame();
         followGunCalibration(dt);

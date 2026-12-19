@@ -215,7 +215,10 @@ SDL's name, pressed and let go: `pad:y`, `pad:dpup`) and `text:<text>` (what
 a physical keyboard types) go through the event handler, `input.cpp`, as
 SDL's own events do. The on-screen keyboard is driven only that way:
 `--keyboard --nav "text:romm,pad:dpup,pad:dpup,pad:dpleft"` puts focus in its
-field with the cursor before the last letter.
+field with the cursor before the last letter. `wait:<seconds>` holds the
+presses after it that long, for a press that runs a while and then asks
+something (Remove, Sign out). Without `--screenshot` a screen opened from the
+bar arrives a frame later, so a walk waits for it: `up,right,right,right,a,wait:1,right`.
 
 `--no-setup` skips first run; on a machine with no server address it shows
 a stand-in library of six made-up games. The server is the first of

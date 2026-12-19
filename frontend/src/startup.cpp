@@ -572,7 +572,7 @@ std::optional<int> App::connectToServer(char** argv) {
         std::string platformsErr;
         lib = libFromDrive ? offlineLibrary()
               : noAccount  ? Library{}
-                           : loadLibrary(liveClient, &platformsErr);
+                           : loadLibrary(liveClient, storage::currentUser(), &platformsErr);
         // The references above name lib's own members, so there is nothing to
         // copy out any more.
 

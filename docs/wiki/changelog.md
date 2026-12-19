@@ -4,6 +4,14 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## 2026.12.19.3 {#v2026-12-19-3}
+
+- **Fixed:** a save made while the server was away now reaches RomM when
+  the server is back, even if somebody else is signed in by then. Before, it
+  waited on the console until its owner signed in again. Switching person
+  no longer waits for a save to finish uploading. See
+  [Switch person](players.md#switch-person).
+
 ## 2026.12.19.2 {#v2026-12-19-2}
 
 - **New:** in [Remote Play](remote-play.md#several-players-on-one-device),

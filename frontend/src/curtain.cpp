@@ -65,6 +65,9 @@ void App::pumpLeave() {
         std::string err;
         if (!server::signOut(&err)) {
             std::fprintf(stderr, "[sign out] could not: %s\n", err.c_str());
+            // Everyone stays, so the queue sends what they owe again
+            // (Uploader::hold, held since Sign out was pressed).
+            uploader.release();
             leaving = Leave::None;
             curtain.retarget(0.0f, kCurtainUp);
             menuNotice.say("Couldn't sign out", Tone::Problem);
