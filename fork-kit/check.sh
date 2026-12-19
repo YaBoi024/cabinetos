@@ -163,38 +163,51 @@ expected=$(GIT_INDEX_FILE=$work/index git --work-tree="$work/expected" add --for
 git diff --name-only --no-renames "$expected" "$fork" -- . ':(exclude)fork-kit/my-version.env' >"$work/differ"
 count=$(grep -c . "$work/differ" || true)
 
+# What a console runs: every file but documentation and this kit, the same rule promotion uses
+# (ci/promote-tested.sh, in_image), with docs/LICENCES.md, which the image carries, counted in.
+awk '$0 == "docs/LICENCES.md" { print; next } /^docs\// || /\.md$/ || /^fork-kit\// { next } { print }' \
+    "$work/differ" >"$work/image"
+in_image=$(grep -c . "$work/image" || true)
+
+# by_place FILE: how many of FILE's paths are in each top folder, most first.
+by_place() {
+    awk -F/ '{ n[NF > 1 ? $1 "/" : $0]++ } END { for (k in n) printf "%d %s\n", n[k], k }' "$1" |
+        sort -k1,1nr -k2 | awk '{ printf "  %-28s %d\n", $2, $1 }'
+}
+
 if [ "$count" = 0 ]; then
     if [ "$set_up" = 1 ]; then say "Beyond setup's changes: none."; else say "Changes: none, a copy of CabinetOS as it was."; fi
 else
     if [ "$set_up" = 1 ] && [ "$fits" = 1 ]; then say "Beyond setup's changes: $count files."; else say "Changed: $count files."; fi
-    awk -F/ '{ n[NF > 1 ? $1 "/" : $0]++ } END { for (k in n) printf "%d %s\n", n[k], k }' "$work/differ" |
-        sort -k1,1nr -k2 | awk '{ printf "  %-28s %d\n", $2, $1 }' >"$work/folders"
-    cat "$work/folders"
+    by_place "$work/differ"
     if [ "$count" -le 20 ]; then sed 's/^/    /' "$work/differ"; else head -n 20 "$work/differ" | sed 's/^/    /'; say "    and $((count - 20)) more"; fi
+    say "Of them in what a console runs (all but documentation and fork-kit/): $in_image."
 fi
 
-# The verdict names the three places with the most changes, the console's program first.
-folders=""
-if [ "$count" != 0 ]; then
-    folders=$(awk '{ print ($1 == "frontend/" ? 0 : 1), $0 }' "$work/folders" | sort -s -k1,1n | cut -d' ' -f2- |
-        awk 'NR <= 3 { printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2 } END { if (NR > 3) printf ", and %d more places", NR - 3 }')
+# The verdict names the three places with the most changes a console runs, its program first.
+places=""
+if [ "$in_image" != 0 ]; then
+    places=$(by_place "$work/image" | awk '{ print ($1 == "frontend/" ? 0 : 1), $1, $2 }' | sort -s -k1,1n |
+        awk 'NR <= 3 { printf "%s%s %s", (NR > 1 ? ", " : ""), $2, $3 } END { if (NR > 3) printf ", and %d more places", NR - 3 }')
 fi
 if [ "$behind" = 0 ]; then when="up to date"; else when="$behind commits behind"; fi
+docs_only=""
+[ "$count" = "$in_image" ] || docs_only=" (its other $((count - in_image)) changed files are documentation or fork-kit/, which no console runs)"
 
 say ""
-if [ "$set_up" = 0 ] && [ "$count" = 0 ]; then
-    say "Verdict: an unchanged copy of CabinetOS, $when, not set up: its consoles would follow CabinetOS's image."
+if [ "$set_up" = 0 ] && [ "$in_image" = 0 ]; then
+    say "Verdict: an unchanged copy of CabinetOS, $when, not set up: its consoles would follow CabinetOS's image$docs_only."
 elif [ "$set_up" = 0 ]; then
-    say "Verdict: CabinetOS changed in $count files ($folders), $when, not set up with fork-kit: its image is CabinetOS's."
-elif [ "$count" = 0 ]; then
-    say "Verdict: stays CabinetOS, with only setup's changes, on $bazzite, $when."
+    say "Verdict: CabinetOS changed in $in_image files a console runs ($places), $when, not set up with fork-kit: its image is CabinetOS's."
+elif [ "$in_image" = 0 ]; then
+    say "Verdict: stays CabinetOS, with only setup's changes, on $bazzite, $when$docs_only."
     if [ "$behind" = 0 ]; then
         say "It runs CabinetOS's own code, so a bug on it is likely CabinetOS's: try it on CabinetOS's image, then report it there with its form."
     else
         say "It runs an older CabinetOS: take an update with keep-up before calling a bug on it CabinetOS's."
     fi
 else
-    say "Verdict: CabinetOS with changes of its own in $count files ($folders), on $bazzite, $when."
+    say "Verdict: CabinetOS with changes of its own in $in_image files a console runs ($places), on $bazzite, $when."
     say "A bug on it may come from its own changes: try it on CabinetOS's image before reporting it to CabinetOS."
 fi
 
