@@ -197,7 +197,7 @@ ask() {
 # The account and repository the fork's own origin names, as "owner repo".
 origin_of() {
     command -v git >/dev/null 2>&1 || return 0
-    git -C "$tree" remote get-url origin 2>/dev/null |
+    git -C "$tree" config --get remote.origin.url 2>/dev/null |
         sed -nE 's#^(https://|ssh://git@|git@)github\.com[:/]([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$#\2 \3#p' |
         sed -E 's/\.git$//'
 }

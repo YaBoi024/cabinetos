@@ -81,7 +81,7 @@ else
     top=$(cd "$kit/.." && pwd)
     cd "$top"
     git rev-parse --git-dir >/dev/null 2>&1 || die "$top is not a git checkout. Run check in your fork's folder, or give a fork's name."
-    origin=$(git remote get-url origin 2>/dev/null || true)
+    origin=$(git config --get remote.origin.url 2>/dev/null || true)
     read -r owner repo <<EOF || true
 $(printf '%s' "$origin" | sed -nE 's#^(https://|ssh://git@|git@)github\.com[:/]([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$#\2 \3#p' | sed -E 's/\.git$//')
 EOF

@@ -49,7 +49,7 @@ command -v git >/dev/null 2>&1 || die "keep-up needs git, which is not on this c
 top=$(cd "$(dirname "$0")/.." && pwd)
 cd "$top"
 git rev-parse --git-dir >/dev/null 2>&1 || die "$top is not a git checkout. Run keep-up in your fork's folder (fork-kit/README.md, step 3)."
-origin=$(git remote get-url origin 2>/dev/null) || die "This checkout has no origin. Run keep-up in your fork's folder, cloned from your fork on GitHub."
+origin=$(git config --get remote.origin.url 2>/dev/null) || die "This checkout has no origin. Run keep-up in your fork's folder, cloned from your fork on GitHub."
 case "$(printf '%s' "$origin" | tr '[:upper:]' '[:lower:]')" in
     *github.com[:/]mmagtech/cabinetos|*github.com[:/]mmagtech/cabinetos.git)
         die "This is CabinetOS itself, not your fork. keep-up runs in your fork's folder." ;;
