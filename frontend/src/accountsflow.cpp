@@ -144,6 +144,10 @@ auto App::switchAccount(int id, std::string* why) -> bool {
     // was shorter.
     homeFromTheStart();
     refreshKeeps();
+    // AFTER AN OFFLINE START, with the server back: this is the library from
+    // the server, so the reload waiting for it is not run on top of it, which
+    // put Home back to its first card a few seconds after the switch.
+    if (libFromDrive) libraryFromServerAgain();
 
     const storage::User& now = storage::currentUser();
     std::fprintf(stderr, "[accounts] switched to %d - %s, %zu games\n", now.id,
@@ -267,6 +271,7 @@ void App::startRemove(const accounts::Account& who) {
     // twice at once. Then theirs are held until they are gone or stay
     // (Uploader::hold), so none is in flight when their folder goes.
     if (const int owed = uploader.pending(); owed > 0) {
+        std::fprintf(stderr, "[accounts] remove waits: %d upload(s) going\n", owed);
         menuNotice.say(owed == 1 ? "A save is still uploading" : "Saves are still uploading",
                        Tone::Info);
         return;
@@ -300,6 +305,7 @@ void App::startSignOut() {
     // once. Then everyone is held (Uploader::hold) until the console
     // starts again, or the sign out is called off.
     if (const int owed = uploader.pending(); owed > 0) {
+        std::fprintf(stderr, "[accounts] sign out waits: %d upload(s) going\n", owed);
         menuNotice.say(owed == 1 ? "A save is still uploading" : "Saves are still uploading",
                        Tone::Info);
         return;

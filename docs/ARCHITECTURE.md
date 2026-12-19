@@ -649,7 +649,9 @@ the frontend asks for it over the local socket (`linkup_wire.h`, `linkupsession.
    queue sends again is everyone's on the console, not only the signed-in
    person's (docs/decisions/2026-12-18-owed-saves-go-with-their-owners-login.md);
    Remove and Sign out send a person's themselves and hold them out of the
-   queue meanwhile (`Uploader::hold`). A marker left by a crash is sent
+   queue meanwhile (`Uploader::hold`); a person who stays (Cancel, Back) is
+   let go and what they owe is sent at once (`Uploader::release`). A marker
+   left by a crash is sent
    again at the next start (`startSync`). One that failed is sent again
    every five minutes, when the server comes back, when RomM gains save
    channels (step 4) and after a person's next upload works; one RomM refused (an HTTP 4xx) keeps its marker and waits

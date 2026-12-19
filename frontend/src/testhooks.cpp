@@ -279,6 +279,16 @@ void App::walkNavScript() {
                 if (!*p) break;
                 continue;
             }
+            // A WAIT, "wait:5": the presses after it go on that many seconds
+            // later, from the frame loop, so a walk can press something that
+            // runs a while (Remove, Sign out) and then answer what it asks.
+            if (!ok && word.rfind("wait:", 0) == 0) {
+                navResumeAt = SDL_GetTicks() +
+                              static_cast<Uint64>(SDL_atof(word.c_str() + 5) * 1000.0);
+                std::fprintf(stderr, "[nav] waiting %s s\n", word.c_str() + 5);
+                navScript = *p ? p + 1 : nullptr;
+                return;
+            }
             // A digit is a PIN pad key typed on a keyboard, so a whole PIN
             // can be walked headless: "down,a,4,8,2,1,4,8,2,1".
             if (!ok && word.size() == 1 && word[0] >= '0' && word[0] <= '9') {
@@ -299,6 +309,14 @@ void App::walkNavScript() {
         // A capture shows the pad at rest, not part-way through its fade.
         if (pinScreen.isOpen()) pinScreen.settle();
         if (choiceScreen.isOpen()) choiceScreen.settle();
+    }
+}
+
+// The presses after a wait, once it is over.
+void App::resumeNavScript() {
+    if (navScript && navResumeAt && SDL_GetTicks() >= navResumeAt) {
+        navResumeAt = 0;
+        walkNavScript();
     }
 }
 

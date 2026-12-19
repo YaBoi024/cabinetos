@@ -121,7 +121,8 @@ public:
     // while they are held, so the same file never goes to RomM twice at once
     // and no job of theirs is in flight when their folder goes. Called on the
     // frame thread with nothing queued (pending() == 0); `release` lets them
-    // go when the person stays (Cancel, Back, a sign out that failed).
+    // go when the person stays (Cancel, Back, a sign out that failed), and
+    // sends what they owe at once rather than at the next five minutes.
     void hold(const std::vector<int>& ids);
     void release();
 

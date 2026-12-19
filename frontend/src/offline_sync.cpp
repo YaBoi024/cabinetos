@@ -491,7 +491,11 @@ void App::followServer(float dt) {
             !launchJob.busy() && uploader.pending() == 0) {
             onlineLoad.ready = false;
             if (onlineLoad.th.joinable()) onlineLoad.th.join();
-            if (onlineLoad.forAccount != accounts::activeId()) {
+            if (!libFromDrive) {
+                // A SWITCH OF PERSON GOT THERE FIRST: it loaded Home from the
+                // server, so this one is not wanted.
+                std::fprintf(stderr, "[offline] library already loaded by a switch\n");
+            } else if (onlineLoad.forAccount != accounts::activeId()) {
                 std::fprintf(stderr, "[offline] library not loaded; trying again\n");
             } else if (onlineLoad.lib.platformTiles.empty()) {
                 // A SERVER BACK WHOSE LIBRARY DOES NOT LOAD (its sign-in
@@ -515,19 +519,28 @@ void App::followServer(float dt) {
                 startCoverFill();
                 homeFromTheStart();
                 refreshKeeps();
-                libFromDrive = false;
-                images.forgetFailed();
                 // HOME ARRIVES AGAIN, as it does from the bar: the
                 // shelves fade in and rise (#88's agreed sequence, "the
                 // shelves fade in"). The change is the signal.
                 tabSince = 0.0f;
                 std::fprintf(stderr, "[offline] online again: %zu game(s) on Home\n",
                              cards.size());
-                owedClock = 0.0f;
-                uploader.resendOwed();
-                backfillDrive(rommAddress);
+                libraryFromServerAgain();
             }
             onlineLoad.lib = Library{};
         }
     }
+}
+
+// HOME CAME FROM THE SERVER AFTER COMING FROM THE DRIVE: by the reload above,
+// or by a switch of person once the server was back (accountsflow.cpp). Either
+// way it is not loaded again, covers that failed offline are asked again, and
+// what waited goes up (uploader.h, resendOwed) and the drive's records are
+// filled in, as on a start with the server there.
+void App::libraryFromServerAgain() {
+    libFromDrive = false;
+    images.forgetFailed();
+    owedClock = 0.0f;
+    uploader.resendOwed();
+    backfillDrive(rommAddress);
 }

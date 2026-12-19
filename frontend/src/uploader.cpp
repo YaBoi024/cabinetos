@@ -123,7 +123,10 @@ void Uploader::resendOwed() {
     for (const storage::User& who : people) {
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (held_.count(who.id)) continue;
+            if (held_.count(who.id)) {
+                std::fprintf(stderr, "[sync] %s held: not sent again now\n", who.name.c_str());
+                continue;
+            }
         }
         savepush::adoptOldSaves(who);
         savepush::adoptOldStates(who);
@@ -134,11 +137,18 @@ void Uploader::resendOwed() {
 void Uploader::hold(const std::vector<int>& ids) {
     std::lock_guard<std::mutex> lock(mutex_);
     held_.insert(ids.begin(), ids.end());
+    std::fprintf(stderr, "[sync] %zu person(s) held while their saves are sent before "
+                         "they go\n", ids.size());
 }
 
 void Uploader::release() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    held_.clear();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (held_.empty()) return;
+        held_.clear();
+    }
+    std::fprintf(stderr, "[sync] let go: what they owe is sent as before\n");
+    resendOwed();
 }
 
 bool Uploader::signInAs(const storage::User& who, romm::Client* c) const {
