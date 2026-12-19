@@ -279,6 +279,9 @@ struct App {
     const char* initialScreen = nullptr;
     int initialTile = 0;
     const char* navScript = nullptr;
+    // When the presses after a `wait:<seconds>` go on, in SDL ticks; 0 while
+    // none is waiting (testhooks.cpp, walkNavScript).
+    Uint64 navResumeAt = 0;
     int initialTab = 0;
     int initialGame = 0;
     bool rommProbeMode = false;
@@ -2720,6 +2723,7 @@ struct App {
     // testhooks.cpp
     void openScreenForCapture();
     void walkNavScript();
+    void resumeNavScript();
     void evictTestHook();
     void coverMeterHook(float dt);
     void downloadHook();
@@ -2860,6 +2864,7 @@ struct App {
     // offline_sync.cpp
     void retryOwedUploads(float dt);
     void followServer(float dt);
+    void libraryFromServerAgain();
     // libraryrefresh.cpp
     void followLibrary();
     void startLibraryRead();

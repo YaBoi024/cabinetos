@@ -193,9 +193,11 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask,
 // Builds from what came. `who` is the person it was read for, whose favourites
 // list is written (favorites.h).
 LibraryChanges putLibrary(Library& lib, LibraryRead read, const storage::User& who);
-// Both, whole, into a new one. `platformsErr`, when given, is why the platform
-// list did not come: empty when it came, even with nothing in it.
-Library loadLibrary(romm::Client& client, std::string* platformsErr = nullptr);
+// Both, whole, into a new one, for `who`, the person `client` is signed in as.
+// `platformsErr`, when given, is why the platform list did not come: empty
+// when it came, even with nothing in it.
+Library loadLibrary(romm::Client& client, const storage::User& who,
+                    std::string* platformsErr = nullptr);
 Library offlineLibrary();
 std::string gameRecordJson(const romm::Game& g);
 
