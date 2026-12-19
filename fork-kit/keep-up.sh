@@ -54,8 +54,9 @@ case "$(printf '%s' "$origin" | tr '[:upper:]' '[:lower:]')" in
     *github.com[:/]mmagtech/cabinetos|*github.com[:/]mmagtech/cabinetos.git)
         die "This is CabinetOS itself, not your fork. keep-up runs in your fork's folder." ;;
 esac
-[ -n "$(git config user.name || true)" ] && [ -n "$(git config user.email || true)" ] ||
+if [ -z "$(git config user.name || true)" ] || [ -z "$(git config user.email || true)" ]; then
     die "git does not know your name and email yet, which every commit carries. Set them (fork-kit/README.md, step 3), then run keep-up again."
+fi
 
 say "Reading your fork and CabinetOS's main..."
 git fetch --quiet origin || die "Could not read your fork from GitHub. Check the internet connection and that you are signed in (fork-kit/README.md, step 3)."

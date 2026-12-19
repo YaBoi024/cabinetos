@@ -101,8 +101,9 @@ else
     tree=$(cd "$tree" && pwd)
     own_checkout=0
 fi
-[ -f "$tree/Containerfile" ] && [ -f "$tree/system_files/usr/libexec/cabinetos-update-source" ] ||
+if [ ! -f "$tree/Containerfile" ] || [ ! -f "$tree/system_files/usr/libexec/cabinetos-update-source" ]; then
     die "$tree is not a copy of CabinetOS: it has no Containerfile or no system_files. Run setup from your fork's folder."
+fi
 
 need awk
 need grep
@@ -185,7 +186,7 @@ fi
 # ---------------------------------------------------------------------------------------------
 # The answers: from the options, else from fork-kit/my-version.env, else asked.
 
-saved() { [ -f "$tree/$ANSWERS" ] && sed -n "s/^$1=//p" "$tree/$ANSWERS" | tail -n 1 || true; }
+saved() { if [ -f "$tree/$ANSWERS" ]; then sed -n "s/^$1=//p" "$tree/$ANSWERS" | tail -n 1; fi; }
 
 ask() {
     answer=""

@@ -64,7 +64,7 @@ jobs:
           git config --global user.name "fork-kit test"
           git config --global user.email "fork-kit-test@example.invalid"
           # CabinetOS's main, as this pull request would make it.
-          git init --quiet --bare "${SCRATCH}/cabinetos.git"
+          git init --quiet --bare --initial-branch=main "${SCRATCH}/cabinetos.git"
           git push --quiet "${SCRATCH}/cabinetos.git" HEAD:refs/heads/main
 
       - name: Setup with CabinetOS's own answers changes nothing
@@ -126,7 +126,7 @@ jobs:
           fork-kit/setup.sh --tree "$o" --owner Fork-Kit-Test --bazzite bazzite-deck --key "${SCRATCH}/cosign.pub" >/dev/null ||
             { echo "::warning::setup failed on main as it is now (above)."; exit 0; }
           git -C "$o" add -A && git -C "$o" commit --quiet -m "Set up my version"
-          git init --quiet --bare "${SCRATCH}/old.git"
+          git init --quiet --bare --initial-branch=main "${SCRATCH}/old.git"
           git -C "$o" push --quiet "${SCRATCH}/old.git" HEAD:refs/heads/main
           c="${SCRATCH}/caught-up"
           git clone --quiet "${SCRATCH}/old.git" "$c"
