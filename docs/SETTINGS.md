@@ -625,8 +625,11 @@ Network, since 2026-11-15.
     off at "Turn off screen after". **When it goes off, the stream ends
     first**, as Quit in Moonlight would end it, whether a device is still
     connected or left without quitting; joining again starts a new stream
-    and lights the TV. A game in play never goes off, so it is never cut
-    off. MMagTech, 2026-10-09. **Built on `asleep-stream`.**
+    and lights the TV. MMagTech, 2026-10-09. While a device streams, a
+    game in play is timed as a menu, so an untouched stream ends mid-game
+    too and the game waits paused
+    (docs/decisions/2026-12-18-an-untouched-stream-ends-mid-game.md).
+    **Built on `asleep-stream`.**
 - **No quality setting.** Moonlight has its own on each device, and the right
   value depends on that device's connection, which the console cannot know.
   Codec, resolution and frame rate are the client's.

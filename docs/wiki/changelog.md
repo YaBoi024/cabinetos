@@ -4,6 +4,19 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## 2026.12.19.4 {#v2026-12-19-4}
+
+- **Fixed:** in [Remote Play](remote-play.md#several-players-on-one-device),
+  players each on a device of their own keep playing when one of them
+  leaves. Before, the first to leave handed the game back to the TV's
+  controllers, and the others' buttons did nothing until someone connected
+  again.
+- **Changed:** in [Remote Play](remote-play.md#while-a-device-is-streaming),
+  a stream nobody presses anything in for the time in **Turn off screen
+  after** now ends even in the middle of a game, and the game waits paused
+  for the player to connect again. Before, a stream left open in a game held
+  the console until it was quit.
+
 ## 2026.12.19.3 {#v2026-12-19-3}
 
 - **Fixed:** a save made while the server was away now reaches RomM when

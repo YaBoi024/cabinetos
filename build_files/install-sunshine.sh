@@ -28,8 +28,13 @@
 #      "libvirtualhid", or its HID_PHYS starts "libvirtualhid/" (its
 #      PlayStation pad, named "Wireless Controller" as Sony's is) (players.cpp,
 #      isRemote): the handover finds the phone's controllers by it;
-#   2. its log says "CLIENT CONNECTED" and "CLIENT DISCONNECTED"
-#      (sunshinelog.cpp, readLog): how a dropped phone is known;
+#   2. its log says "New streaming session started [active sessions: N]"
+#      as a session starts, N counting it and every one still held, "CLIENT
+#      CONNECTED" once for each device's session, then "CLIENT
+#      DISCONNECTED" or "<address>: Ping Timeout" as it ends, and
+#      "Process terminated" or "Executing Undo Cmd" as the app ends
+#      (sunshinelog.cpp, readLog; cabinetos-remoteplay, is_streaming): how
+#      many devices are streaming, and a dropped one, are known;
 #   3. an app's prep-cmd "do" runs before the stream's capture starts and
 #      "undo" when the app is quit (cabinetos-remoteplay started/ended);
 #   4. GET and POST /api/pin with pairing_id, /api/clients/list and
@@ -39,7 +44,8 @@
 #   6. our patches still apply, or are upstream now (cores/build-sunshine.sh
 #      checks both and stops).
 # Then pair a phone, stream, hand over in a built-in and a standalone game,
-# drop the phone, and switch Remote Play off and check nothing listens.
+# drop the phone, have a second device join and leave while the first plays,
+# and switch Remote Play off and check nothing listens.
 #
 # WHAT RUNS IT: cabinetos-remoteplay.service, off by default, started by the
 # switch. It gives Sunshine the capability to read the display itself, so the

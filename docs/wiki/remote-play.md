@@ -31,7 +31,8 @@ not open while a game is being played on the TV.
 ## While a device is streaming
 
 - The device takes over the players, and a game being played on the TV pauses.
-- For 3 seconds after a device connects, its buttons do nothing in the menus.
+- For 3 seconds after the first device connects, its buttons do nothing in
+  the menus.
 - **Hold Select** on the device's controller for the console's
   [pause menu](pause-menu.md), in every game.
 - The Streaming section in Settings is greyed, marked *In use*, and so is the
@@ -40,6 +41,9 @@ not open while a game is being played on the TV.
   device: they are greyed while it streams.
 - The quality (resolution, frame rate, codec) is set in Moonlight, not on the
   console.
+- With no press from anyone for the time in Settings, **Display**, **Turn off
+  screen after**, the stream ends, even in a game. The game waits paused:
+  connect again and press **Resume**. The screen dims after 5 minutes first.
 
 ## Several players on one device
 
@@ -69,6 +73,29 @@ off, every controller is player 1:
 
 This comes from each app's code; several controllers on one device are
 untried with the apps themselves.
+
+### Each player on their own device
+
+Players can also each play from a Moonlight device of their own, all at once
+on one console. Their controllers are numbered in the order the devices
+connect, and one device leaving does not stop the others.
+
+The console stays in Remote Play while any device is still connected, and the
+TV's controllers wait until the last one leaves. The console can end the
+stream only for everyone at once, never for one device. Removing a device from
+**Paired devices** does not end its stream either, unless it is the last one
+paired; it only stops it connecting again.
+
+So quit the stream in Moonlight when you are done. Closing Moonlight or losing
+the connection counts as leaving after a few seconds, but a stream left open
+in the middle of a game keeps the console.
+
+If someone forgets and you need the console back, restart the console: that
+ends the stream for everyone. With no press from anyone for the time in
+Settings, **Display**, **Turn off screen after**, the stream ends by itself,
+even in a game, and the game waits paused.
+
+Several devices at once are untried with the apps themselves.
 
 ## Away from home: Tailscale
 

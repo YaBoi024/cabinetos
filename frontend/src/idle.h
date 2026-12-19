@@ -70,6 +70,11 @@ constexpr double kMenuBlankAfter = 15 * 60.0;   // the starting value
 // the screen never goes out under a running game. It does dim, much later,
 // because a game left running overnight is still a static HUD for hours.
 constexpr double kGameDimAfter = 20 * 60.0;
+// EXCEPT WHILE A DEVICE STREAMS (Remote Play): a running game is then timed
+// as a menu is, so a stream nobody touches ends at the screen-off time even
+// mid-game, and the game waits paused for the player to come back
+// (docs/decisions/2026-12-18-an-untouched-stream-ends-mid-game.md). With
+// nobody streaming, a game in play still never turns the screen off.
 
 // How dark the dim is: black at this opacity over everything. 0.6 leaves the
 // picture at 40% — clearly asleep, clearly still there. Whether this reads as
@@ -106,6 +111,9 @@ public:
     void setEnabled(bool on) { enabled_ = on; }
     // Seconds before the screen goes out on a menu; 0 is never.
     void setBlankAfter(double seconds) { blankAfter_ = seconds; }
+    // Whether a device is streaming now (players::streaming): a running game
+    // is then timed as a menu (kGameDimAfter, above).
+    void setStreaming(bool on) { streaming_ = on; }
 
     // Somebody touched something. Returns TRUE when this press must do nothing
     // in a menu, so the menus can swallow it: the first press on a dark
@@ -131,6 +139,7 @@ private:
     bool enabled_ = true;
     double scale_ = 1.0;
     double blankAfter_ = kMenuBlankAfter;
+    bool streaming_ = false;
     double last_ = 0.0;
     double settleUntil_ = -1.0;
     bool started_ = false;

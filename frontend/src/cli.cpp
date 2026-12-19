@@ -44,6 +44,7 @@
 #include "selftests.h"
 #include "standalone.h"
 #include "storage.h"
+#include "sunshinelog.h"
 #include "tilt.h"
 #include "tokenrevoke.h"
 #include "update.h"
@@ -348,6 +349,8 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             return fightstick::test();
         } else if (SDL_strcmp(argv[i], "--guitar-test") == 0) {
             return guitar::test();
+        } else if (SDL_strcmp(argv[i], "--sunshine-log-test") == 0) {
+            return remoteplay::logTest();
         } else if (SDL_strcmp(argv[i], "--dance-mat-test") == 0) {
             return dancemat::test();
         } else if (SDL_strcmp(argv[i], "--light-gun-test") == 0) {
