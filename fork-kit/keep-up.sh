@@ -128,9 +128,12 @@ say ""
 if [ "$behind" -gt 0 ]; then
     say "Took in CabinetOS's main: $behind commits you did not have, up to $(git log -1 --format='%h, %cs' refs/fork-kit/cabinetos)."
 fi
+
+result=origin/testing
+[ "$push" = 1 ] || result=fork-kit-keep-up
 for f in $taken; do
     say "  $f: CabinetOS changed a line setup changes, so its copy was taken and setup's lines put back."
-    say "    If you had changes of your own in it, they are in your main's copy: git diff origin/main HEAD -- $f"
+    say "    If you had changes of your own in it, they are in your main's copy: git diff origin/main $result -- $f"
 done
 
 if [ "$push" = 0 ]; then
