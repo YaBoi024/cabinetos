@@ -69,7 +69,7 @@ git cat-file -e "origin/main:fork-kit/my-version.env" 2>/dev/null ||
     die "Your main has no fork-kit/my-version.env, so keep-up does not know your answers. Run fork-kit/setup.sh first and send its changes to your main (fork-kit/README.md, steps 6 to 9)."
 
 work=$(mktemp -d)
-cleanup() { git worktree remove --force "$work/tree" >/dev/null 2>&1 || true; rm -rf "$work"; git worktree prune; }
+cleanup() { cd "$top"; git worktree remove --force "$work/tree" >/dev/null 2>&1 || true; rm -rf "$work"; git worktree prune; }
 trap cleanup EXIT
 git worktree add --quiet --detach "$work/tree" "$start"
 cd "$work/tree"
@@ -134,7 +134,7 @@ for f in $taken; do
 done
 
 if [ "$push" = 0 ]; then
-    git -C "$top" branch --quiet --force fork-kit-keep-up HEAD
+    git -C "$top" branch --quiet --force fork-kit-keep-up "$(git rev-parse HEAD)"
     say "Not pushed. The result is on the branch fork-kit-keep-up: git log --oneline origin/main..fork-kit-keep-up"
     exit 0
 fi
