@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## Next
+## 2026.12.19.3 {#v2026-12-19-3}
 
 - **Fixed:** a save made while the server was away now reaches RomM when
   the server is back, even if somebody else is signed in by then. Before, it
