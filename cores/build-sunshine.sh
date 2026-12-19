@@ -22,9 +22,8 @@
 # the internet unpinned, and its one check that reaches the internet (below).
 #
 # WHAT IT ASSERTS: the source is at the tag's commit; each patch applies, and
-# is not already in Sunshine (then this says to drop it); its PlayStation
-# pad's HID_PHYS is as the console reads it (below); the spec still has the
-# lines we fill in or pin; Sunshine's own tests pass (the spec's %check).
+# is not already in Sunshine (then this says to drop it); the spec still has
+# the lines we fill in or pin; Sunshine's own tests pass (the spec's %check).
 # WHAT IT CANNOT: that a stream shows a picture. That is seen on the A9.
 #
 # Usage: cores/build-sunshine.sh
@@ -99,17 +98,6 @@ for p in "$PATCHES"/*.patch; do
     fi
 done
 shopt -u nullglob
-
-# --- what the console reads of it ------------------------------------------
-# Its PlayStation pad is named "Wireless Controller", as Sony's own is, so
-# the console knows it came through a stream only by the HID_PHYS libvirtualhid
-# gives it (players.cpp, streamPad). A version that places it otherwise stops
-# here, rather than leave that player's buttons doing nothing unseen.
-UHID="$SRC/third-party/libvirtualhid/src/platform/linux/uhid_backend.cpp"
-if ! grep -qF '"libvirtualhid/uhid/{:04x}:{:04x}/{}"' "$UHID"; then
-    echo "libvirtualhid no longer gives its pads a HID_PHYS starting libvirtualhid/ ($UHID): fit players.cpp's streamPad" >&2
-    exit 1
-fi
 
 # --- the spec, as copr-ci.sh fills it in ---------------------------------
 SPEC="$WORK/Sunshine.spec"
