@@ -18,9 +18,13 @@ namespace {
 // Wii's controller list and the codes read off its files, and GameCube's
 // codes too (gametdb.h, codecache.h; wiiu.cpp has its own of each). RomM
 // numbers every game on a server once, so one file by rom id holds both.
+// WII-CODES.TXT IS DROPPED (#863): it held "none" for every game in a folder,
+// read off the zip RomM makes of the folder rather than the game's file, and
+// that answer is never asked again. Each game RomM has no code for is read
+// once more.
 cab::GameTdb gControls("CABINETOS_WII_CONTROLS", "/usr/share/cabinetos/wii-controls.txt", "wii",
                        "every Wii game needs a Remote");
-cab::CodeCache gCodes("wii-codes.txt");
+cab::CodeCache gCodes("wii-codes-2.txt", "wii-codes.txt");
 
 uint32_t be32(const unsigned char* p) {
     return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];

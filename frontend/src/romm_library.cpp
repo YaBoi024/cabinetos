@@ -542,7 +542,7 @@ static bool parseRomFiles(json_object* root, std::vector<RomFile>* out) {
     return true;
 }
 
-bool Client::fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err) {
+bool Client::fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err) const {
     out->clear();
     std::string body;
     if (!get("/api/roms/" + std::to_string(romId), &body, err)) return false;

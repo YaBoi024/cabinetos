@@ -262,7 +262,7 @@ public:
     // A game's own files (`GET /api/roms/{id}`), the one its save channels
     // belong to marked (RomFile::channelFile), and the server path that
     // fetches one of them as it is, for fetchToFile.
-    bool fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err);
+    bool fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err) const;
     static std::string romFilePath(int romId, const RomFile& f);
     // The files a game's save channels can be on (ChannelFiles), from the
     // same entry: fetchRomFiles read by channelFilesOf.
@@ -349,14 +349,18 @@ public:
     // fetchToFile.
     std::vector<uint8_t> fetchBytes(const std::string& path) const;
 
-    // The first `bytes` of a game's file, by an HTTP range: how the console
-    // reads a Wii game's code itself when RomM has none (wii.h). Empty on any
+    // The first `bytes` of a game's file, by an HTTP range. Empty on any
     // failure, which the caller must not take for an answer.
     std::vector<uint8_t> fetchHead(const Game& g, size_t bytes) const;
-    // `bytes` from `offset`, the same way: how the console reads a Wii U
-    // game's product code off the end of its file (wiiu.h). A server that
-    // ignores the range gets no answer here unless `offset` is 0.
+    // `bytes` from `offset`, the same way: how the console reads a Wii or
+    // GameCube game's code off the start of a one-file game and a Wii U
+    // game's product code off the end of its file (romm_codes.cpp). A server
+    // that ignores the range gets no answer here unless `offset` is 0.
     std::vector<uint8_t> fetchRange(const Game& g, uint64_t offset, size_t bytes) const;
+    // The same off one of a folder game's own files, by its id (romFilePath):
+    // the game's own path serves the whole folder as a zip RomM makes (#863).
+    std::vector<uint8_t> fetchRange(int romId, const RomFile& f, uint64_t offset,
+                                    size_t bytes) const;
 
     // Streams a body straight to disk, never holding more than a buffer of it.
     //
@@ -380,6 +384,16 @@ private:
     // Wii U game its product code, which RomM does not have (fillWiiUCode).
     void fillWiiCodes(std::vector<Game>& games, size_t first = 0) const;
     void fillWiiUCode(Game& g) const;
+    // The file a game's code is read off, its size and a reader of it: the
+    // game's own, or one of a folder game's files (romm_codes.cpp, #863);
+    // `wua` asks for a Wii U `.wua`. False with `*why` when there is none, and
+    // `*again` when asking later may find one (its files could not be listed).
+    using ReadAt = std::function<std::vector<uint8_t>(uint64_t offset, size_t bytes)>;
+    bool codeFile(const Game& g, bool wua, uint64_t* size, ReadAt* read, std::string* why,
+                  bool* again) const;
+    // `bytes` from `offset` of what `path` serves, by an HTTP range: both
+    // fetchRanges.
+    std::vector<uint8_t> rangeAt(const std::string& path, uint64_t offset, size_t bytes) const;
     bool fetchFiltered(const std::string& filter, int limit, std::vector<Game>* out,
                        std::string* err);
     // One part of a multipart/form-data body: a file, or a plain field when
@@ -513,6 +527,12 @@ std::string channelsJson(const std::vector<Channel>& channels);
 // recorded from the write-test RomM 5.5.0-alpha.2, and its content hash
 // against RomM's own (romm_snapshots_test.cpp). No network. 0 when it passes.
 int snapshotsTest();
+
+// `--game-codes-test`: the codes read off a Wii, GameCube or Wii U game's file
+// (romm_codes.cpp), a folder game's off its own file by its id, against a
+// stand-in RomM on loopback inside the test (romm_codes_test.cpp). 0 when it
+// passes.
+int codesTest();
 
 // True for addresses that are obviously on a local network, which decides
 // whether http or https is tried first. A hostname with no dots is local by
