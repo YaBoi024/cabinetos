@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## Next
+## 2026.12.21.2 {#v2026-12-21-2}
 
 - **New:** a real [Wii Balance Board](controllers.md#wii-balance-board) works
   in the Wii games made for it. It pairs where Wii Remotes do, with its red
