@@ -713,15 +713,27 @@ std::vector<uint8_t> Client::fetchHead(const Game& g, size_t bytes) const {
 }
 
 std::vector<uint8_t> Client::fetchRange(const Game& g, uint64_t offset, size_t bytes) const {
-    std::vector<uint8_t> data;
-    if (bytes == 0 || g.id == 0) return data;
+    if (g.id == 0) return {};
     // The name in the path is RomM's and is escaped whole (encodeSegment):
     // `Sonic & Sega All-Stars Racing` must not become a query.
-    const std::string name = encodeSegment(g.fsName);
+    return rangeAt("/api/roms/" + std::to_string(g.id) + "/content/" + encodeSegment(g.fsName),
+                   offset, bytes);
+}
+
+std::vector<uint8_t> Client::fetchRange(int romId, const RomFile& f, uint64_t offset,
+                                        size_t bytes) const {
+    if (romId == 0 || f.id == 0) return {};
+    return rangeAt(romFilePath(romId, f), offset, bytes);
+}
+
+std::vector<uint8_t> Client::rangeAt(const std::string& path, uint64_t offset,
+                                     size_t bytes) const {
+    std::vector<uint8_t> data;
+    if (bytes == 0) return data;
     CURL* c = curl_easy_init();
     if (!c) return data;
     const Where at = where();
-    const std::string url = at.base + "/api/roms/" + std::to_string(g.id) + "/content/" + name;
+    const std::string url = at.base + path;
     const std::string range = std::to_string(offset) + "-" + std::to_string(offset + bytes - 1);
     curl_slist* hdrs = nullptr;
     if (!at.token.empty())

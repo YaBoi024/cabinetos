@@ -4,6 +4,15 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## 2026.12.21 {#v2026-12-21}
+
+- **Fixed:** a Wii U game kept in a folder of its own on RomM, as RomM's
+  upload makes one when a manual goes beside it, is no longer greyed as
+  *Needs a Wii U GamePad* when it plays on a controller. Wii and GameCube
+  games in folders that RomM has no game code for are read the same way, so
+  a Wii game is greyed only when it needs a Wii Remote, and a GameCube
+  game's saves reach RomM.
+
 ## 2026.12.19.4 {#v2026-12-19-4}
 
 - **Fixed:** in [Remote Play](remote-play.md#several-players-on-one-device),

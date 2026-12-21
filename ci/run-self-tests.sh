@@ -107,6 +107,7 @@ TESTS=(
     --update-romm-test
     --game-events-test
     --romm-snapshots-test
+    --game-codes-test
     --token-revoke-test
     --dualsense-test
 )

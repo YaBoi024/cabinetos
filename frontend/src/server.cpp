@@ -102,7 +102,7 @@ void finishSignOut() {
     // RomM numbers every server's games from 1, so the next server's games
     // would take them over (#398, FILES-12).
     remove(storage::gamesDir());
-    for (const char* f : {"wii-codes.txt", "wiiu-codes.txt", "picture-quality.json",
+    for (const char* f : {"wii-codes-2.txt", "wiiu-codes.txt", "picture-quality.json",
                           "ps2-widescreen.json", "vpinball-score.json"})
         remove(storage::configDir() + "/" + f);
     accounts::forgetEveryone();

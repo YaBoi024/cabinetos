@@ -172,7 +172,7 @@ int firstRunWriteTest() {
             // What was learned per game, by rom id: the next server's game 1
             // is another game (FILES-12).
             r + "/games/1.json",                 r + "/games/1.facts.json",
-            r + "/config/wii-codes.txt",         r + "/config/wiiu-codes.txt",
+            r + "/config/wii-codes-2.txt",       r + "/config/wiiu-codes.txt",
             r + "/config/picture-quality.json",  r + "/config/ps2-widescreen.json",
             r + "/config/vpinball-score.json",
         };
