@@ -4,6 +4,14 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **New:** a real [Wii Balance Board](controllers.md#wii-balance-board) works
+  in the Wii games made for it. It pairs where Wii Remotes do, with its red
+  sync button.
+- **Changed:** in Settings, Controllers, **Wii Remotes** is now **Wii
+  controllers**, and **Pair a Wii Remote** is **Pair a Wii controller**.
+
 ## 2026.12.21 {#v2026-12-21}
 
 - **Fixed:** a Wii U game kept in a folder of its own on RomM, as RomM's

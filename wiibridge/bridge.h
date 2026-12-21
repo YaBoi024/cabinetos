@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// What cabinetos-wii-bridge's two files share (bridge.cpp, mii.cpp): a real
-// Remote and its stand-in, and the calls each makes of the other. Moved out
-// of bridge.cpp in the restructure (#398).
+// What cabinetos-wii-bridge's files share (bridge.cpp, board.cpp, mii.cpp): a
+// real Remote or Balance Board and its stand-in, and the calls each makes of the
+// others. Moved out of bridge.cpp in the restructure (#398).
 
 #pragma once
 
@@ -37,8 +37,10 @@ struct Paced {
 
 struct Remote {
     std::string node, name, uniq;
+    bool board = false;   // a Balance Board, not a Remote: see board.cpp
     int real = -1;
     int uhid = -1;
+    bool open = false;    // a program has the stand-in open, as the kernel says
     uint8_t btn1 = 0, btn2 = 0;
     bool ext = false;
     bool plain = false;      // the real extension has had 0x55/0x00 since it connected
@@ -92,6 +94,12 @@ struct Remote {
 // bridge.cpp: a report to the stand-in, and the acknowledgement of one.
 void toGame(Remote& r, const uint8_t* d, size_t n);
 void ackToGame(Remote& r, uint8_t reportId);
+
+// board.cpp: whether a Bluetooth name is a Balance Board's, the id its stand-in
+// has, and whether that stand-in should go.
+bool isBoardName(const std::string& name);
+bool boardLetsGo(const Remote& r);
+constexpr unsigned kBoardStandIn = 0x0000;
 
 // mii.cpp: where the Miis are kept, a read or a write of the Remote's Mii
 // memory answered from there (false when it is not one), and the next of a

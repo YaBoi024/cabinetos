@@ -38,6 +38,7 @@
 #include "update.h"
 #include "vectrexsheets.h"
 #include "wii.h"
+#include "wiiboard.h"
 #include "wiimii.h"
 #include "wiiremote.h"
 
@@ -946,6 +947,8 @@ void App::restoreBeforeLoad(LaunchContext& c) {
         !wii::isMiiChannel(launchJob.titleId))
         copyMiisInto(launchJob.miiSaves, launchJob.platformFsSlug, launchJob.coreName,
                      c.saveDir);
+    if (launchJob.platformSlug == "wii" && launchJob.coreName == "dolphin")
+        prepareBalanceBoard(c.saveDir, wiiboard::anyPaired());
     if (launchJob.coreName == "dolphin") shareDolphinCache(c.saveDir);
     // A Triforce board's BIOS and the Mario Karts' patch codes (#618).
     if (launchJob.platformSlug == "triforce" && launchJob.coreName == "dolphin")

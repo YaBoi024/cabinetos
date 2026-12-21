@@ -100,6 +100,7 @@ struct json_object;
 #include "ui.h"
 #include "update.h"
 #include "vpad.h"
+#include "wiiboard.h"
 #include "wiiremote.h"
 #include "wikiqr.h"
 
@@ -1810,7 +1811,7 @@ struct App {
     // back an id; everything a row SHOWS is read here, fresh, each time
     // Settings opens or a row changes.
     // The row ids are settingsids.h.
-    // The paired Wii Remotes as the Wii Remotes panel last listed them.
+    // The paired Remotes and boards as the Wii controllers panel last listed them.
     std::vector<wiiremote::Paired> wiiRowsShown;
     // The controllers the Controllers rows were built from, to rebuild them
     // when one connects or goes (players::generation), and the light guns in
@@ -2017,7 +2018,7 @@ struct App {
     PadWindow padWin;
     bool padWindowOpen = false;
     // Opened from the Controllers panel: closing it goes back there, as Pair
-    // a Wii Remote goes back to the Wii Remotes panel.
+    // a Wii controller goes back to the Wii controllers panel.
     bool padWindowFromPanel = false;
     std::vector<SDL_JoystickID> padWindowBefore;   // pads here when it opened
     std::vector<bt::Device> padShown;              // the rows, in order
@@ -2030,7 +2031,7 @@ struct App {
     // beside it. A starting value, judged on the television.
     static constexpr float kPadWindowWidth = 760.0f;
     void openPadWindow();
-    // ---- Pair a Wii Remote (#200) ---------------------------------------------
+    // ---- Pair a Wii controller (#200) -----------------------------------------
     //
     // The Wii's own search, over and over, until a Remote answers or the
     // window is closed; then it is paired, trusted and connected, and the
@@ -2060,8 +2061,9 @@ struct App {
     bool wiiPairFirst = false;
     void openWiiPairWindow();
     void closeWiiPairWindow();
-    // THE WII REMOTES PANEL: each paired Remote (its value its light while
-    // connected; pressed, Remove), Pair a Wii Remote, and the sensor bar,
+    // THE WII CONTROLLERS PANEL: each paired Remote (its value its light while
+    // connected; pressed, Remove), each Balance Board (Connected or Off;
+    // pressed, Remove), Pair a Wii controller, and the sensor bar,
     // which a press flips in place. Removing the last Remote greys the
     // Remote games again.
     void openWiiPanelAt(int focus);

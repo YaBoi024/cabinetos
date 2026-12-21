@@ -454,6 +454,8 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             return arcadeTileTest();
         } else if (SDL_strcmp(argv[i], "--library-refresh-test") == 0) {
             return libraryrefresh::test();
+        } else if (SDL_strcmp(argv[i], "--wii-board-test") == 0) {
+            return wiiboard::test();
         } else if (SDL_strcmp(argv[i], "--rows-glide-test") == 0) {
             return screens::rowsGlideTest();
         } else if (SDL_strcmp(argv[i], "--grid-moves-test") == 0) {

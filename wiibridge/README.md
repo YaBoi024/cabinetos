@@ -11,7 +11,9 @@ Nunchuk unencrypted (copies drop it when a game writes the encryption key) and
 encrypts for the game itself; gives every Remote Nintendo's id (Cemu looks only
 for that); keeps the stand-in when a Remote goes off (libretro's Dolphin crashes
 when a held Remote vanishes) and replays the game's setup when it comes back; and
-switches a Remote off when a game lets it go. And it keeps the Miis a game sends
+switches a Remote off when a game lets it go. A Wii Balance Board gets the same
+stand-in, with an id of its own, which goes with the board when no game has it
+open (`board.cpp`). And it keeps the Miis a game sends
 to a Remote on the console instead (#275): the Remote's Mii area is answered from
 one file per player light, in the folder the console app gives it as its one
 argument (`/var/lib/cabinetos/wii-remote-miis`); the Remote is never written
@@ -23,7 +25,8 @@ or a Mii read, never keeps the other Remotes waiting, and that the setup and
 the Mii answers still go out in order and as far apart as before; and that a
 Remote Linux's own Wii Remote driver also takes (Nintendo's) gets the game's
 report mode and rumble put back after the driver, while a TechKen is sent
-nothing (#548).
+nothing (#548); and that a Balance Board's reads are never answered with a
+Remote's Miis.
 
 The image carries it as `/usr/libexec/cabinetos-wii-bridge`, which is where the
 console app looks (frontend/src/wiiremote.cpp). CI builds it beside the frontend

@@ -45,6 +45,7 @@ struct Paired {
     std::string name;
     bool connected = false;
     int light = 0;   // 1-4 while connected out of a Wii game, else 0
+    bool board = false;   // a Balance Board (wiiboard.h), never in known()
 };
 // Every paired Wii Remote, as refresh() last read them, with whether each is
 // connected now. Cheap: for drawing Settings.
@@ -69,7 +70,7 @@ bool anyWithMotionPlus();
 // start() runs, kept as it was while a Wii game runs.
 bool anyOn();
 bool anyOnWithMotionPlus();
-// Reads both again from bluetoothd. Slow; run at start and after pair/remove.
+// Reads both again from bluetoothd, and the paired Balance Boards. Slow; run at start and after pair/remove.
 void refresh();
 
 // --- The running Remotes ------------------------------------------------------

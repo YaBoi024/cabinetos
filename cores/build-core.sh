@@ -1132,6 +1132,20 @@ if [ "$CORE" = dolphin ]; then
         exit 1
     fi
     echo "checked: Dolphin's Triforce files, segaboot, OnFrame patches, Test, Service and Coin"
+    # The Wii Balance Board (frontend/src/dolphinprep.cpp, prepareBalanceBoard;
+    # wiibridge/board.cpp): the fifth slot read from WiimoteNew.ini, a real one
+    # being 2, a board known by its name, and the core setting no slot but the
+    # four Remotes', which would undo ours.
+    if ! { grep -qF 'WIIMOTE_BB_SOURCE{{System::WiiPad, "BalanceBoard", "Source"}' "$DOL/Core/Config/WiimoteSettings.cpp" &&
+        grep -qF '#define WIIPAD_CONFIG "WiimoteNew.ini"' "$DOL/Common/CommonPaths.h" &&
+        grep -qE '^ *Real = 2,' "$DOL/Core/HW/Wiimote.h" &&
+        grep -qF 'return name.starts_with("Nintendo RVL-WBC");' "$DOL/Core/HW/WiimoteReal/WiimoteReal.cpp" &&
+        grep -qF 'IsBalanceBoardName(name) || wiimote->IsBalanceBoard()' "$DOL/Core/HW/WiimoteReal/IOhidapi.cpp" &&
+        ! grep -rqE 'BALANCE_BOARD|WIIMOTE_BB_SOURCE' "$DOL/DolphinLibretro"; }; then
+        echo "dolphin: the Balance Board's slot, its value or its name moved; check prepareBalanceBoard and wiibridge/board.cpp" >&2
+        exit 1
+    fi
+    echo "checked: Dolphin's Balance Board slot"
 fi
 
 if [ "$CORE" = anybor ]; then

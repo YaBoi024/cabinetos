@@ -104,16 +104,16 @@ void App::buildSettings() {
                         pads.empty() ? "None" : std::to_string(pads.size()) + " connected"});
         // REAL WII REMOTES (#200, PROJECT.md question 35): pair one once,
         // as on a Wii, and the Wii games made for it play. ONE ROW, opening
-        // a panel of its own (the paired Remotes, Pair a Wii Remote, the
-        // sensor bar): four rows of Wii here pushed the pads' own rows down
-        // (MMagTech, 2026-10-02).
+        // a panel of its own (the paired Remotes and Balance Boards, Pair a
+        // Wii controller, the sensor bar): four rows of Wii here pushed the
+        // pads' own rows down (MMagTech, 2026-10-02).
         {
-            const size_t n = wiiremote::known().size();
-            rows.push_back({K::Action, SetWiiRemotes, "Wii Remotes", "",
+            const size_t n = wiiremote::known().size() + wiiboard::known().size();
+            rows.push_back({K::Action, SetWiiRemotes, "Wii controllers", "",
                             n == 0 ? "None" : std::to_string(n) + " paired"});
         }
         // LIGHT GUNS (#575 rules 2 and 11, MMagTech 2026-11-28): ONE ROW,
-        // under Wii Remotes and working as it does, opening a panel of its
+        // under Wii controllers and working as it does, opening a panel of its
         // own: each gun plugged in with its player, Recoil
         // and Calibrate (gunpanel.cpp). Only while a gun is in its seat
         // (lightgun::seated), since nothing in it means anything without

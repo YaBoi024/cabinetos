@@ -339,11 +339,11 @@ libglvnd*
 # driver in Bazzite will not show here until it is added by name.
 area: Controllers
 log: Bluetooth is on :: bluetoothctl show | grep -q 'Powered: yes'
-# Pair a Wii Remote searches with btmgmt (cabinetos-wii-search), one of
+# Pair a Wii controller searches with btmgmt (cabinetos-wii-search), one of
 # BlueZ's tools that Fedora could stop shipping, and reads its "dev_found"
 # and "name" lines; the search needs root, so only the tool is checked
 # here. It waits for input when given a command, hence --help alone, timed.
-log: btmgmt, which finds Wii Remotes, is still there :: timeout 5 btmgmt --help 2>&1 | grep -qE '^[[:space:]]+find[[:space:]]' || { echo "btmgmt is missing, or its help no longer lists find"; exit 1; }
+log: btmgmt, which finds Wii Remotes and Balance Boards, is still there :: timeout 5 btmgmt --help 2>&1 | grep -qE '^[[:space:]]+find[[:space:]]' || { echo "btmgmt is missing, or its help no longer lists find"; exit 1; }
 # A real Wii Remote is the Wii bridge's alone because udev reads
 # 99-cabinetos-wii-remote.rules after every base rule that touches hidraw
 # nodes (92-viia.rules, which opened every one to everyone, did until the

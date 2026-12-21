@@ -169,7 +169,7 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   controller's start changes nothing. The numbers go back as they were when
   the game ends.
 - **One row, "Controllers", "3 connected" (or "None"), opening a panel**,
-  as Wii Remotes does (MMagTech on the TV, 2026-10-10: three pads, a row
+  as Wii controllers does (MMagTech on the TV, 2026-10-10: three pads, a row
   each, filled the page and a fourth pushed Rumble and the shortcuts off
   it). The panel: **a row per controller, its name with "Player 1" as the
   value**, then **Add a controller**. It follows pads connecting and going
@@ -190,8 +190,8 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   press. (A "Make player N" that swapped two pads' numbers went on
   2026-12-05: whoever presses Play leads the game.)
 - **Light guns: one row, "2 connected", opening a panel, under Wii
-  Remotes** (#575 rules 2 and 11; MMagTech, 2026-11-28), only while a Sinden
-  light gun is plugged in, and working as Wii Remotes does. (Built first as
+  controllers** (#575 rules 2 and 11; MMagTech, 2026-11-28), only while a Sinden
+  light gun is plugged in, and working as Wii controllers does. (Built first as
   a row per gun at the end of the Controllers panel, with the guns' two
   settings as the last two rows of this section.) The rows above it never
   move as it comes and goes, measured on 4K captures; the rows under it
@@ -310,7 +310,7 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   2026-09-27: match Cabinet). One switch for the console, every pad and
   every system with motors: N64's Rumble Pak, PlayStation's DualShock (PS1
   and PS2), GameCube, Dreamcast's Puru Puru Pack, Game Boy rumble carts.
-  Below Wii Remotes, and Light guns while a gun is in, above In-game
+  Below Wii controllers, and Light guns while a gun is in, above In-game
   shortcuts. Motors stop in the pause
   menu, while a state loads, during rewind and when the game ends; every
   send lasts 250 ms and is renewed while it holds, so a crash cannot leave
@@ -330,7 +330,7 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   (#575 rule 2), since with no gun neither does anything. Named Calibrate
   and Recoil on the TV (MMagTech, 2026-11-28): inside the Light guns panel,
   "Light gun" again only repeated the panel's name. The gun rows keep "Light
-  gun", as the Wii Remotes panel's rows say "Wii Remote". **Built; judged on
+  gun", as the Wii controllers panel's rows say "Wii Remote". **Built; judged on
   the TV 2026-11-28.**
   - **Calibrate** opens the calibration screen over the panel,
     which is still there when it closes: black, the

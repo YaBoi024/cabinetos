@@ -1895,7 +1895,7 @@ int test() {
         auto controllers = [](bool guns, bool after) {
             screens::SettingsCategory c;
             c.name = "Controllers";
-            c.rows = {{Kind::Action, 1, "Controllers", "", ""}, {Kind::Action, 2, "Wii Remotes", "", ""}};
+            c.rows = {{Kind::Action, 1, "Controllers", "", ""}, {Kind::Action, 2, "Wii controllers", "", ""}};
             if (guns) c.rows.push_back({Kind::Action, 3, "Light guns", "", "1 connected"});
             if (after) c.rows.push_back({Kind::Action, 4, "Rumble", "", "On"});
             return std::vector<screens::SettingsCategory>{c};
