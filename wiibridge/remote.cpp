@@ -329,8 +329,10 @@ void fromReal(Remote& r, uint8_t* d, size_t n) {
 // it has let go (WiimoteReal.cpp, Read drops reports while unlinked, since 2019),
 // so after an idle drop the game is left with hold HOME, Exit. This still saves
 // the batteries, and is the whole of a Wii's behaviour the day Dolphin listens.
+//
+// NOT A BALANCE BOARD: it stays on (board.cpp, boardStaysOn).
 void checkDropped(Remote& r) {
-    if (r.real < 0 || !r.driven || !r.lastOutWasReset) return;
+    if (r.real < 0 || !r.driven || !r.lastOutWasReset || boardStaysOn(r)) return;
     if (std::chrono::steady_clock::now() - r.lastOut < std::chrono::seconds(2)) return;
     r.driven = false;
     std::string address = r.uniq;

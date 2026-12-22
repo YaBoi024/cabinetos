@@ -29,8 +29,9 @@ bool anyPaired();
 // whether a Wii game runs. Returns the ones to switch off: on for five minutes
 // (a Remote's own idle time) with no Wii game running, each named once. The
 // time starts when it comes on and again when a Wii game ends; the board is
-// not read, so standing on it does not count. In a Wii game the bridge
-// switches it off when the game lets it go.
+// not read, so standing on it does not count. This is the only rule that
+// switches a board off: the bridge never does (wiibridge/board.cpp,
+// boardStaysOn).
 std::vector<std::string> follow(const std::vector<std::string>& on, bool wiiGame,
                                 std::chrono::steady_clock::time_point now);
 

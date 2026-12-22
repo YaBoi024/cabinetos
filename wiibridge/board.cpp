@@ -2,9 +2,8 @@
 //
 // cabinetos-wii-bridge: what is a Wii Balance Board's own. Everything else it
 // shares with the Remotes: its stand-in, in bridge.cpp, and a Remote's rules
-// (coming back to it, what Linux's driver undoes, switching it off when a game
-// lets it go), in remote.cpp: a board speaks a Remote's reports, with the board
-// as its extension.
+// (coming back to it, what Linux's driver undoes), in remote.cpp: a board
+// speaks a Remote's reports, with the board as its extension.
 //
 // IT IS KNOWN BY ITS NAME, the test Dolphin and Wii software use: its Bluetooth
 // id is a Remote's, 057E:0306.
@@ -32,6 +31,13 @@
 // Linux's driver gives it. A game asks for its own pattern, and on the A9
 // 2026-12-21 a board in play sat dark: so whatever a game asks for, the board's
 // light stays on, and it is put on when the board comes on.
+//
+// IT STAYS ON WHEN A GAME LETS IT GO. A Remote is switched off then, as a Wii
+// does (remote.cpp, checkDropped), but a game lets the board go at every quit to
+// Home too, and switched off there it was not taken by the next board game until
+// someone pressed its front button. So the bridge never switches a board off:
+// the console does, after five minutes on with no Wii game
+// (frontend/src/wiiboard.cpp, follow). MMagTech, 2026-12-22.
 
 #include "bridge.h"
 
@@ -40,6 +46,8 @@ namespace wiibridge {
 bool isBoardName(const std::string& name) { return name.rfind("Nintendo RVL-WBC", 0) == 0; }
 
 bool boardLetsGo(const Remote& r) { return r.board && r.real < 0 && !r.open; }
+
+bool boardStaysOn(const Remote& r) { return r.board; }
 
 uint8_t boardLight(uint8_t asked) { return static_cast<uint8_t>((asked & 0x0f) | 0x10); }
 
