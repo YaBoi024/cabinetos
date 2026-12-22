@@ -14,7 +14,7 @@
 #   - The Deck: Settings, About, press Version seven times, then turn on Developer access.
 #     That starts SSH on port 2222 and shows the password on the screen.
 #   - The Mac: put the address in your shell's start-up file, for example
-#       echo 'export CABINETOS_DECK=cabinet@192.168.1.213' >> ~/.zshrc
+#       echo 'export CABINETOS_DECK=cabinet@DECK-ADDRESS' >> ~/.zshrc
 #     and open a new Terminal window. (`ip addr` on the Deck shows its address.)
 #
 # THE DECK RUNS YOUR BUILD UNTIL IT RESTARTS. The session is pointed at the new
