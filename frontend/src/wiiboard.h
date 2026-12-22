@@ -1,9 +1,10 @@
 // The Wii Balance Board, as the console keeps it: which are paired, which are
 // on, and switching one off when it is left on. Paired, connected and handed to
 // Dolphin the way a Wii Remote is (wiiremote.h, wiibridge/), but NEVER A REMOTE:
-// no player, no player light, no presses in the menus, nothing in the battery
-// row, and it un-greys no game. A Wii game's board is Dolphin's fifth slot,
-// turned on in its own configuration (dolphinprep.h, prepareBalanceBoard).
+// no player, no player light, no presses in the menus, and it un-greys no
+// game. Its battery is in the top bar as WB while it is on (battery.h, board).
+// A Wii game's board is Dolphin's fifth slot, turned on in its own
+// configuration (dolphinprep.h, prepareBalanceBoard).
 
 #pragma once
 

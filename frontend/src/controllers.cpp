@@ -352,6 +352,12 @@ void App::noticeLowBattery(float dt) {
                 for (const wiiremote::Battery& b : wiiremote::batteries())
                     if (b.byte >= 0)
                         warn("wii:" + b.address, "W" + std::to_string(b.light), b.low, !b.low);
+            if (!players::streaming() && !wiiremote::gameRunning())
+                for (const wiiremote::Paired& b : wiiboard::known()) {
+                    const battery::Reading r = battery::board(b.address);
+                    if (b.connected && r.segments > 0)
+                        warn("board:" + b.address, "Balance Board", r.low(), !r.low());
+                }
         }
     }
 }

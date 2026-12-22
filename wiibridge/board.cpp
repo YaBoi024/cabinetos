@@ -25,6 +25,13 @@
 // was set up within a second; behind a silent stand-in, never. While a game has
 // it open it stays, as a Remote's does: libretro's Dolphin crashes without it.
 
+//
+// ITS LIGHT IS ON WHILE IT IS CONNECTED, as on a Wii. It has one, in its front
+// button, and it is a Remote's first (0x10 in a light report, 0x11), the one
+// Linux's driver gives it. A game asks for its own pattern, and on the A9
+// 2026-12-21 a board in play sat dark: so whatever a game asks for, the board's
+// light stays on, and it is put on when the board comes on.
+
 #include "bridge.h"
 
 namespace wiibridge {
@@ -32,5 +39,7 @@ namespace wiibridge {
 bool isBoardName(const std::string& name) { return name.rfind("Nintendo RVL-WBC", 0) == 0; }
 
 bool boardLetsGo(const Remote& r) { return r.board && r.real < 0 && !r.open; }
+
+uint8_t boardLight(uint8_t asked) { return static_cast<uint8_t>((asked & 0x0f) | 0x10); }
 
 }  // namespace wiibridge

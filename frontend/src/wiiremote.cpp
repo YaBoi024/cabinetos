@@ -525,6 +525,8 @@ void setInGame(bool inGame) {
     gHomeHold = false;
 }
 
+bool gameRunning() { return gGame; }
+
 bool takeHomeHold() { return gHomeHold.exchange(false); }
 
 bool isRemote(uint32_t padId) { return padId == kRemoteId; }

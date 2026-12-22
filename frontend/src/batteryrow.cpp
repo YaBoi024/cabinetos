@@ -21,7 +21,8 @@ using namespace design;   // NOLINT: the design system's names (design.h, motion
 // never moves. The light guns (#575) as G1 and G2, for each plugged
 // in, then P1-P4 in player order, then the Wii Remotes as W1-W4,
 // the light lit on each (out of a game their numbers are their own,
-// so a P would make two P1s). Each is its label and a battery of
+// so a P would make two P1s), then a Balance Board that is on as WB, no
+// number, since it is no player (MMagTech, 2026-12-21). Each is its label and a battery of
 // four segments, a bolt while charging. A pad with no reading, and
 // every stream pad, is its label alone, and so is a gun, which has
 // no battery. A gun comes and goes as a pad does, in the same slots
@@ -58,6 +59,9 @@ float App::settleBatteryRow(float sc, float dt) {
                 r.segments = battery::segmentsOfWii(static_cast<uint8_t>(b.byte));
             row.push_back({"wii:" + b.address, "W" + std::to_string(b.light), r});
         }
+    if (!players::streaming() && !wiiremote::gameRunning())
+        for (const wiiremote::Paired& b : wiiboard::known())
+            if (b.connected) row.push_back({"board:" + b.address, "WB", battery::board(b.address)});
     auto widthOf = [&](const BatteryEntry& e) {
         float w = text.measure(e.label, ls, sc);
         if (e.r.segments > 0) w += kLabelGap + kBodyW + 1.0f + kNubW;
