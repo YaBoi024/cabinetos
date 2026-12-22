@@ -65,6 +65,13 @@ std::string deviceDir(const char* sdlPath);
 // it reads only what the worker last found, and never blocks.
 Reading pad(const std::string& dir, SDL_Gamepad* gp, const std::string& address);
 
+// A Wii Balance Board's, by its Bluetooth address (wiiboard.h): what Linux's
+// Wii driver last read of it, or no reading. That driver's battery entry is
+// the one never read for a Remote (#548): each read asks the board for a status
+// report, which a Wii game would get too, so it is read only while no Wii game
+// runs (wiiremote::gameRunning), as it comes on and once a minute after.
+Reading board(const std::string& address);
+
 // --- The rules, pure, for --battery-test ----------------------------------------
 
 // A percentage as segments, sticky by a few percent at each line so a pad at
@@ -76,6 +83,11 @@ int segmentsOfLevel(const std::string& level);
 // A Wii Remote's battery byte, on the Wii's own scale (RVL SDK, WPADHIDParser.c,
 // __a1_20_status_report): 0x55 and up 4, 0x44 3, 0x33 2, else 1.
 int segmentsOfWii(uint8_t byte);
+
+// A board's, from the percentage Linux's driver gives (its byte * 100 / 255),
+// on the Wii's own scale for the board (WiiBrew, "Wii Balance Board"): 0x82
+// and up 4, 0x7D 3, 0x78 2, else 1. A fresh set reads about 70%.
+int segmentsOfBoard(int percent);
 
 // --battery-test: every rule above. 0 when all pass.
 int test();

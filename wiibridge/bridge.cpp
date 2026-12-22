@@ -185,6 +185,13 @@ namespace {
 
 // The real extension in plain mode, if the game never put it there (an old
 // game's setup writes the key without 0x55/0x00 first).
+// A board's light on, as it comes on (board.cpp, boardLight).
+void lightBoard(Remote& r) {
+    const uint8_t on[2] = {0x11, boardLight(0x00)};
+    toReal(r, on, sizeof on);
+    sentOurs(r, on, sizeof on);
+}
+
 void ensurePlain(Remote& r) {
     if (r.plain) return;
     uint8_t w1[22] = {0x16, 0x04, 0xa4, 0x00, 0xf0, 0x01, 0x55};
@@ -222,6 +229,12 @@ bool extensionBytes(uint8_t id, size_t* off, size_t* len) {
 void fromGame(Remote& r, const uint8_t* d, size_t n) {
     if (n < 1) return;
     const uint8_t id = d[0];
+    std::vector<uint8_t> lit;   // a board's light stays on (board.cpp, boardLight)
+    if (r.board && id == 0x11 && n >= 2) {
+        lit.assign(d, d + n);
+        lit[1] = boardLight(lit[1]);
+        d = lit.data();
+    }
     if (n >= 2) r.rumble = (d[1] & 0x01) != 0;   // every report carries it
     if (id == 0x11 && n >= 2) r.lastLed.assign(d, d + n);
     if (id == 0x12 && n >= 3) r.lastMode.assign(d, d + n);
@@ -523,6 +536,8 @@ void replayNext(Remote& r) {
     if (!r.lastLed.empty()) {
         toReal(r, r.lastLed.data(), r.lastLed.size());
         sentOurs(r, r.lastLed.data(), r.lastLed.size());
+    } else if (r.board) {
+        lightBoard(r);
     }
     std::fprintf(stderr, "[wiibridge] %s back on %s, to the same stand-in; %zu setup command(s) sent again\n",
                  r.uniq.c_str(), r.node.c_str(), r.setup.size());
@@ -627,6 +642,7 @@ void adopt(const std::string& node, const std::string& uevent) {
     std::fprintf(stderr, "[wiibridge] %s on %s: stand-in created as %04x:%04x \"%s\"%s\n",
                  r->uniq.c_str(), node.c_str(), kNintendo, product, r->name.c_str(),
                  r->linuxDriver ? "; Linux's Wii Remote driver has it too" : "");
+    if (r->board) lightBoard(*r);
     gRemotes.push_back(std::move(r));
 }
 

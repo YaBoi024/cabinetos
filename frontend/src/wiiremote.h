@@ -89,6 +89,8 @@ void setGameRunning(bool running);
 // While any game runs, a Wii game or not, an emulator of its own included.
 // HOME held counts only then.
 void setInGame(bool inGame);
+// Whether a Wii game runs, as setGameRunning last said.
+bool gameRunning();
 
 // True once per hold: HOME held about a second on any Remote while any game
 // runs. In a Wii game a press of HOME is the game's own HOME menu, as on a

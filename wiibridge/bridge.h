@@ -96,9 +96,12 @@ void toGame(Remote& r, const uint8_t* d, size_t n);
 void ackToGame(Remote& r, uint8_t reportId);
 
 // board.cpp: whether a Bluetooth name is a Balance Board's, the id its stand-in
-// has, and whether that stand-in should go.
+// has, whether that stand-in should go, and its light.
 bool isBoardName(const std::string& name);
 bool boardLetsGo(const Remote& r);
+// A light report's second byte as a board gets it: its light on, the rest
+// (rumble, which a board has none of) as asked.
+uint8_t boardLight(uint8_t asked);
 constexpr unsigned kBoardStandIn = 0x0000;
 
 // mii.cpp: where the Miis are kept, a read or a write of the Remote's Mii

@@ -4,6 +4,13 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## 2026.12.22 {#v2026-12-22}
+
+- **New:** a [Wii Balance Board](controllers.md#batteries)'s battery shows in
+  the top bar as **WB** while it is on, and a notice says when it runs low.
+- **Fixed:** the board's blue light went out in some games while the board was
+  in use. It now stays on while the board is connected, as on a Wii.
+
 ## 2026.12.21.2 {#v2026-12-21-2}
 
 - **New:** a real [Wii Balance Board](controllers.md#wii-balance-board) works
