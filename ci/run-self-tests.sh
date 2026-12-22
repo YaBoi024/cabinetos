@@ -75,6 +75,7 @@ TESTS=(
     --arcade-match-test
     --arcade-tile-test
     --library-refresh-test
+    --wii-board-test
     --rows-glide-test
     --grid-moves-test
     --screen-view-test

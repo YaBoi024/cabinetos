@@ -117,6 +117,7 @@ One line per file, under the area it belongs to, in the form `- [name](file.md):
 - [instruction-booklet-is-a-pdf](2026-12-06-instruction-booklet-is-a-pdf.md): the instruction booklet is a dark PDF on the wiki for reading on screens, made from an HTML file beside it, each page linking to its wiki page.
 - [a-wake-is-not-a-choice](2026-10-27-a-wake-is-not-a-choice.md): the presses that come with a wake do nothing in a menu: the first on a dimmed screen, and every press for 3 seconds after the screen was off, after Sleep and after a device starts streaming.
 - [wii-played-with-wii-remotes](2026-10-22-wii-played-with-wii-remotes.md): Wii games are played with Wii Remotes, the TechKen copies officially; no gyro stands in, and Wii gun games use the Remotes' pointer.
+- [the-balance-board-is-not-a-player](2026-12-21-the-balance-board-is-not-a-player.md): a real Wii Balance Board goes through the Wii bridge and pairs where Remotes do, but is no player, does nothing in the menus and greys or un-greys no game.
 - [wii-u-reported-bugs-only](2026-10-22-wii-u-reported-bugs-only.md): player 1 is the GamePad in every Wii U game, and Wii U work goes no further than a reported bug.
 - [cd-i-buttons-on-a-and-b](2026-12-10-cd-i-buttons-on-a-and-b.md): the CD-i's buttons 1 and 2 are A and B, X both, by a swap in the console, not a patch.
 

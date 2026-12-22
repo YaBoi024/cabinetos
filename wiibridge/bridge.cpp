@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// cabinetos-wii-bridge: a stand-in for each real Wii Remote. Issue #200.
+// cabinetos-wii-bridge: a stand-in for each real Wii Remote, and for a Balance
+// Board (what is the board's own is in board.cpp). Issue #200.
 //
 // GPL, NOT MIT, BECAUSE IT CARRIES DOLPHIN'S EXTENSION ENCRYPTION
 // (encryption.cpp), and it is its own program for that reason: the console
@@ -240,7 +241,7 @@ void fromGame(Remote& r, const uint8_t* d, size_t n) {
                                   (d[4] < 0x50 && d[4] + d[5] > 0x40));
     if (isSetup(d, n) && !encryptionWrite) remember(r, d, n);
     // The Miis, on or off: they are the console's, not the Remote's.
-    if (miiRead(r, d, n) || miiWrite(r, d, n)) return;
+    if (!r.board && (miiRead(r, d, n) || miiWrite(r, d, n))) return;
     if (r.real < 0) {
         // The Remote is off. Writes are answered so nothing waits on them;
         // the rest goes nowhere until it is back, EXCEPT THE TWO QUESTIONS
@@ -458,7 +459,8 @@ void settleAnswers(Remote& r) {
 // it. Measured on the A9 2026-10-03 09:10:04, SIGSEGV, Geometry Wars, the Remote
 // switched off by hand. Upstream Dolphin does not have that line. So Dolphin never
 // sees a Remote vanish: the stand-in goes quiet, and the Remote, when it comes
-// back, is joined to the same stand-in.
+// back, is joined to the same stand-in. A Balance Board's goes when nothing has
+// it open (board.cpp, boardLetsGo).
 void detach(Remote& r) {
     if (r.real >= 0) ::close(r.real);
     r.real = -1;
@@ -475,7 +477,8 @@ void detach(Remote& r) {
     // GAME believes (extension in, encryption on, its key) is kept, because the
     // game never saw the Remote go.
     r.plain = false;
-    std::fprintf(stderr, "[wiibridge] %s went away; its stand-in stays\n", r.uniq.c_str());
+    std::fprintf(stderr, "[wiibridge] %s went away; its stand-in %s\n", r.uniq.c_str(),
+                 boardLetsGo(r) ? "goes too" : "stays");
 }
 
 // BACK, AND TO THE GAME NOTHING HAPPENED: the real extension is set up again
@@ -571,6 +574,7 @@ void adopt(const std::string& node, const std::string& uevent) {
     auto r = std::make_unique<Remote>();
     r->node = node;
     r->name = field(uevent, "HID_NAME");
+    r->board = isBoardName(r->name);
     r->uniq = uniq;
     r->linuxDriver = linuxDriver;
     const std::string path = "/dev/" + node;
@@ -610,7 +614,8 @@ void adopt(const std::string& node, const std::string& uevent) {
     // devices with this id and would start driving the stand-in itself.
     ev.u.create2.bus = BUS_USB;
     ev.u.create2.vendor = kNintendo;
-    ev.u.create2.product = kWiiRemote;
+    const unsigned product = r->board ? kBoardStandIn : kWiiRemote;
+    ev.u.create2.product = product;
     ev.u.create2.rd_size = static_cast<__u16>(rd.size);
     std::memcpy(ev.u.create2.rd_data, rd.value, rd.size);
     if (::write(r->uhid, &ev, sizeof ev) < 0) {
@@ -620,7 +625,7 @@ void adopt(const std::string& node, const std::string& uevent) {
         return;
     }
     std::fprintf(stderr, "[wiibridge] %s on %s: stand-in created as %04x:%04x \"%s\"%s\n",
-                 r->uniq.c_str(), node.c_str(), kNintendo, kWiiRemote, r->name.c_str(),
+                 r->uniq.c_str(), node.c_str(), kNintendo, product, r->name.c_str(),
                  r->linuxDriver ? "; Linux's Wii Remote driver has it too" : "");
     gRemotes.push_back(std::move(r));
 }
@@ -635,7 +640,8 @@ void rescan() {
         for (const auto& r : gRemotes) have = have || r->node == node;
         if (have) continue;
         const std::string uevent = readFile("/sys/class/hidraw/" + node + "/device/uevent");
-        if (field(uevent, "HID_NAME").rfind(kPrefix, 0) != 0) continue;
+        const std::string name = field(uevent, "HID_NAME");
+        if (name.rfind(kPrefix, 0) != 0 && !isBoardName(name)) continue;
         if (field(uevent, "HID_PHYS") == kPhys) continue;                // one of ours
         if (field(uevent, "HID_ID").rfind("0005:", 0) != 0) continue;    // Bluetooth only
         adopt(node, uevent);
@@ -716,8 +722,14 @@ void pass() {
                     (void)::write(r.uhid, &rep, sizeof rep);
                     break;
                 }
+                case UHID_OPEN:
+                    r.open = true;
+                    break;
+                case UHID_CLOSE:
+                    r.open = false;
+                    break;
                 default:
-                    break;   // START, STOP, OPEN, CLOSE: nothing to do
+                    break;   // START, STOP: nothing to do
             }
         }
         if (!held(r)) {
@@ -725,6 +737,11 @@ void pass() {
             settleAnswers(r);
         }
         if (r.real >= 0 && (gone || ::access(("/dev/" + r.node).c_str(), F_OK) != 0)) detach(r);
+        if (boardLetsGo(r)) {
+            drop(r);
+            gRemotes.erase(gRemotes.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
         replayNext(r);
         miiAnswer(r);
         putBack(r);

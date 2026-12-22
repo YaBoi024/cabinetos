@@ -1,6 +1,7 @@
-# A real Wii Remote is the Wii bridge's alone (issue #200, wiibridge/): cabinet
-# owns its raw node, mode 0000; the bridge opens it for a moment and hides it
-# again, so Dolphin and Cemu see only the bridge's stand-in. Last, so no base
-# rule that opens hidraw nodes reaches it (92-viia.rules did, every node 0666,
-# until the Fedora 45 base). Tested on the A9 from /run, 2026-10-03.
-SUBSYSTEM=="hidraw", KERNELS=="0005:*", PROGRAM="/usr/bin/grep -q ^HID_NAME=Nintendo.RVL-CNT /sys%p/device/uevent", OWNER="cabinet", MODE="0000"
+# A real Wii Remote (RVL-CNT) or Balance Board (RVL-WBC) is the Wii bridge's
+# alone (issue #200, wiibridge/): cabinet owns its raw node, mode 0000; the
+# bridge opens it for a moment and hides it again, so Dolphin and Cemu see only
+# the bridge's stand-in. Last, so no base rule that opens hidraw nodes reaches it
+# (92-viia.rules did, every node 0666, until the Fedora 45 base). Tested with a
+# Remote on the A9 from /run, 2026-10-03.
+SUBSYSTEM=="hidraw", KERNELS=="0005:*", PROGRAM="/usr/bin/grep -q ^HID_NAME=Nintendo.RVL-[CW][NB][TC] /sys%p/device/uevent", OWNER="cabinet", MODE="0000"

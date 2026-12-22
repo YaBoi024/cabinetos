@@ -14,6 +14,9 @@
 //      no sooner than 10 ms, with the game's rumble and no acknowledgement
 //      asked; after another answer while the rumble is on, the rumble alone.
 //      Remote 2, a TechKen, sends a status report too and is sent nothing.
+//   4. A Balance Board (board.cpp): known by its name, and its Mii reads go to
+//      it, never answered with player 1's Miis. Off, its stand-in stays while a
+//      game has it open and goes when none has; a Remote's stays either way.
 // The times are the kernel's, taken as the bridge writes (SO_TIMESTAMPNS).
 // `make test` builds and runs it, in the builder; it exits 0 when all holds.
 // It includes bridge.cpp, whose loop is in an unnamed namespace.
@@ -235,6 +238,10 @@ int main() {
     const int64_t answered = wallNs();
     (void)::send(real1.test, driversAck, sizeof driversAck, 0);
     run(100);
+    r2.board = true;
+    const int64_t boardAsked = wallNs();
+    fromTheGame(uhid2.test, {0x17, 0x00, 0x00, 0x0f, 0xca, 0x00, 0x10});   // the Mii area again
+    run(100);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     stopCollecting = true;
     collector.join();
@@ -242,7 +249,7 @@ int main() {
     // 1. The replay.
     std::vector<const Got*> toRemote2;
     for (const Got& g : got)
-        if (g.end == kRemote2) toRemote2.push_back(&g);
+        if (g.end == kRemote2 && g.at < boardAsked) toRemote2.push_back(&g);
     check(toRemote2.size() == 42, "Remote 2 did not get its 40 setup commands, mode and light");
     int64_t closest = INT64_MAX, widest = 0;
     for (size_t i = 0; i < toRemote2.size() && i < 42; ++i) {
@@ -313,12 +320,39 @@ int main() {
           "the rumble did not go back after the driver's answer");
     int toTechKen = 0;
     for (const Got& g : got)
-        if (g.end == kRemote2 && g.at > status2) ++toTechKen;
+        if (g.end == kRemote2 && g.at > status2 && g.at < boardAsked) ++toTechKen;
     check(toTechKen == 0, "the TechKen was sent something after its status report");
     std::printf("driver: mode back %.1f ms after the status, rumble back %.1f ms after an answer; "
                 "the TechKen sent %d\n",
                 modes.empty() ? -1.0 : double(modes.front()->at - status1) / kMs,
                 rumbles.empty() ? -1.0 : double(rumbles.front()->at - answered) / kMs, toTechKen);
+
+    // 4. The board.
+    check(isBoardName("Nintendo RVL-WBC-01") && !isBoardName("Nintendo RVL-CNT-01"),
+          "a board is not told from a Remote by its name");
+    int toBoard = 0, answeredForIt = 0;
+    for (const Got& g : got) {
+        if (g.at < boardAsked) continue;
+        if (g.end == kRemote2 && !g.report.empty() && g.report[0] == 0x17) ++toBoard;
+        if (g.end == kGame2 && !g.report.empty() && g.report[0] == 0x21) ++answeredForIt;
+    }
+    check(toBoard == 1 && answeredForIt == 0, "a board's read was answered with a Remote's Miis");
+    std::printf("board: %d read(s) passed to it, %d answered for it\n", toBoard, answeredForIt);
+    const auto standIn = [&](uint32_t what) {   // the kernel's word that a program opened or closed it
+        uhid_event ev{};
+        ev.type = what;
+        (void)::send(uhid2.test, &ev, sizeof ev, 0);
+        run(50);
+    };
+    standIn(UHID_OPEN);
+    detach(r2);
+    run(50);
+    check(gRemotes.size() == 2, "a board's stand-in went while a game had it open");
+    standIn(UHID_CLOSE);
+    check(gRemotes.size() == 1 && !gRemotes[0]->board, "an off board's stand-in stayed with no game holding it");
+    detach(*gRemotes[0]);
+    run(50);
+    check(gRemotes.size() == 1, "an off Remote's stand-in went");
 
     // A loop that waits on nothing would pass millions of times a second.
     check(passes < seconds * 5000, "the loop spins");

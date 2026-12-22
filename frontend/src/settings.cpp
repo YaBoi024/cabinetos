@@ -599,7 +599,7 @@ int rowsGlideTest() {
     auto row = [](int id, const char* title, const char* value = "") {
         return SettingsRow{Kind::Action, id, title, "", value};
     };
-    const SettingsRow pads = row(1, "Controllers", "1 connected"), wii = row(2, "Wii Remotes", "None"),
+    const SettingsRow pads = row(1, "Controllers", "1 connected"), wii = row(2, "Wii controllers", "None"),
                       rumble = row(3, "Rumble"), shortcuts = row(4, "In-game shortcuts"),
                       use = row(5, "Shortcuts use", "Home"), guns = row(6, "Light guns", "1 connected");
     {

@@ -23,7 +23,7 @@ on Nintendo). There is no button-mapping screen, except in arcade games:
 their pause menu's [Controls](pause-menu.md#controls) moves the game's
 buttons.
 
-Wii Remotes have their own pairing, below.
+Wii Remotes and the Wii Balance Board have their own pairing, below.
 
 ## Pair a Bluetooth controller
 
@@ -199,7 +199,7 @@ Other Wii Remotes, Nintendo's own included, may work, but no fixes or promises
 are made for them. On Nintendo's own Remotes MotionPlus cannot work: Linux
 turns it off whenever a game turns it on.
 
-1. Settings, Controllers, **Wii Remotes**, **Pair a Wii Remote**.
+1. Settings, Controllers, **Wii controllers**, **Pair a Wii controller**.
 2. Press the red **sync** button on the Remote (under the battery cover).
 3. *Wii Remote paired.* After the first one, the console asks where your
    **sensor bar** is: above or below the TV.
@@ -221,6 +221,20 @@ game's own HOME menu. A Wii Remote starts only Wii games: Play on any other
 game says *Needs a controller*. While only Wii Remotes are on,
 any other game says *Needs a controller* after its name, until another
 controller is on.
+
+## Wii Balance Board
+
+Nintendo's Wii Balance Board plays the Wii games made for it, such as Wii Fit
+Plus. It is an extra, not a controller: it is no player, it does nothing in the
+menus, and the game still needs its Wii Remote.
+
+1. Settings, Controllers, **Wii controllers**, **Pair a Wii controller**.
+2. Press the red **sync** button on the board (under the battery cover).
+3. *Balance Board paired.*
+
+Turn the board on with its front button, before you start the game or during it.
+Left on for five minutes with no Wii game running, it is switched off; the front
+button brings it back.
 
 ## In-game shortcuts
 

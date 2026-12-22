@@ -64,7 +64,7 @@ void App::openHowTo() {
                      line("Come back", "Steam's Power menu, Switch to Desktop")}});
     cats.push_back({"Controllers",
                     {line("Pair a controller", "Settings, Controllers, Add a controller"),
-                     line("Pair a Wii Remote", "The red sync button, under the battery cover")}});
+                     line("Pair a Wii controller", "The red sync button, under the battery cover")}});
     cats.push_back({"Drives", {line("Unplug", "Eject it first, in Settings, Storage")}});
     {
         std::string shown = kWikiUrl;

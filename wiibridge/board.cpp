@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// cabinetos-wii-bridge: what is a Wii Balance Board's own. Everything else (the
+// stand-in, coming back to it, what Linux's driver undoes, switching it off when
+// a game lets it go) it shares with the Remotes, in bridge.cpp: a board speaks a
+// Remote's reports, with the board as its extension.
+//
+// IT IS KNOWN BY ITS NAME, the test Dolphin and Wii software use: its Bluetooth
+// id is a Remote's, 057E:0306.
+//
+// ITS STAND-IN HAS ANOTHER ID, 057E:0000, which nothing real has. Cemu takes
+// every 057E:0306 for a Remote without asking its name (HidapiWiimote.cpp,
+// get_devices), so with a Remote's id a board would be a Wii U player's Remote
+// that answers nothing. Dolphin takes a board by its name alone (IOhidapi.cpp).
+//
+// NO MIIS: they are kept on a Remote, by its player light, and a board shows
+// player 1's light, so its reads would be answered with player 1's Miis.
+//
+// OFF, ITS STAND-IN GOES, unless a game has it open. A Remote's always stays
+// (bridge.cpp, detach), and a game started then takes the silent stand-in, asks
+// it one question, gets no answer and never asks again. Nothing greys a board
+// game while its board is off, so that is met: with no stand-in the game has
+// nothing to give up on, and takes the board whenever it comes on. Measured with
+// a stand-in board in Wii Fit Plus, 2026-12-21: on 40 seconds into the game it
+// was set up within a second; behind a silent stand-in, never. While a game has
+// it open it stays, as a Remote's does: libretro's Dolphin crashes without it.
+
+#include "bridge.h"
+
+namespace wiibridge {
+
+bool isBoardName(const std::string& name) { return name.rfind("Nintendo RVL-WBC", 0) == 0; }
+
+bool boardLetsGo(const Remote& r) { return r.board && r.real < 0 && !r.open; }
+
+}  // namespace wiibridge

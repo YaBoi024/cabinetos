@@ -3,6 +3,7 @@
 #include "prefs.h"
 #include "proc.h"
 #include "storage.h"
+#include "wiiboard.h"
 
 #include <SDL3/SDL.h>
 
@@ -63,7 +64,7 @@ std::vector<std::pair<std::string, std::string>> listed(const char* filter) {
         if (line.rfind("Device ", 0) != 0 || line.size() < 7 + 17) continue;
         const std::string address = line.substr(7, 17);
         const std::string name = line.size() > 25 ? line.substr(25) : "";
-        if (isRemoteName(name)) out.emplace_back(address, name);
+        if (isRemoteName(name) || wiiboard::isName(name)) out.emplace_back(address, name);
     }
     return out;
 }
@@ -229,18 +230,24 @@ void rescan() {
     };
     std::vector<Node> nodes;
     std::vector<std::string> bridged;   // addresses that have a stand-in
+    std::vector<std::string> boards;    // Balance Boards that are on
     DIR* d = ::opendir("/sys/class/hidraw");
     if (!d) return;
     while (dirent* e = ::readdir(d)) {
         const std::string node = e->d_name;
         if (node.rfind("hidraw", 0) != 0) continue;
         Node n{node, readFile("/sys/class/hidraw/" + node + "/device/uevent")};
-        if (!isRemoteName(ueventField(n.uevent, "HID_NAME"))) continue;
+        const std::string name = ueventField(n.uevent, "HID_NAME");
+        // A board is on while its own node is there: its stand-in stays.
+        if (wiiboard::isName(name) && ueventField(n.uevent, "HID_PHYS") != kBridgePhys)
+            boards.push_back(ueventField(n.uevent, "HID_UNIQ"));
+        if (!isRemoteName(name)) continue;
         if (ueventField(n.uevent, "HID_PHYS") == kBridgePhys)
             bridged.push_back(ueventField(n.uevent, "HID_UNIQ"));
         nodes.push_back(std::move(n));
     }
     ::closedir(d);
+    for (const std::string& address : wiiboard::follow(boards, gGame, Clock::now())) switchOff(address);
     auto hasStandIn = [&](const std::string& address) {
         for (const std::string& b : bridged)
             if (strcasecmp(b.c_str(), address.c_str()) == 0) return true;
@@ -437,14 +444,21 @@ bool anyOnWithMotionPlus() { return gAnyOnWithMotionPlus; }
 
 void refresh() {
     std::vector<Paired> now;
+    std::vector<Paired> boards;
     std::vector<std::string> nintendos;
     for (const auto& [address, name] : listed("Paired")) {
         Paired p;
         p.address = address;
         p.name = name;
+        if (wiiboard::isName(name)) {
+            p.board = true;
+            boards.push_back(p);
+            continue;
+        }
         now.push_back(p);
         if (nintendosOwn(address)) nintendos.push_back(address);
     }
+    wiiboard::setPaired(std::move(boards));
     const bool any = !now.empty();
     const bool motionPlus = now.size() > nintendos.size();
     if (any != gAnyPaired || motionPlus != gAnyWithMotionPlus)
