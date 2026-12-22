@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// What cabinetos-wii-bridge's files share (bridge.cpp, board.cpp, mii.cpp): a
+// What cabinetos-wii-bridge's files share (bridge.cpp, remote.cpp, board.cpp,
+// mii.cpp): a
 // real Remote or Balance Board and its stand-in, and the calls each makes of the
 // others. Moved out of bridge.cpp in the restructure (#398).
 
@@ -91,17 +92,34 @@ struct Remote {
     bool putBackSaid = false;   // logged once per connection
 };
 
-// bridge.cpp: a report to the stand-in, and the acknowledgement of one.
+// bridge.cpp: a report to the real Remote, one to the stand-in, and the
+// acknowledgement of one.
+void toReal(Remote& r, const uint8_t* d, size_t n);
 void toGame(Remote& r, const uint8_t* d, size_t n);
 void ackToGame(Remote& r, uint8_t reportId);
 
+// remote.cpp: a Remote's rules, which a board follows too where board.cpp says
+// otherwise. A report from the game, and one from the Remote; what the loop
+// does for each Remote once a pass; the Remote going away and coming back; and
+// a command the bridge sent itself, whose answer is kept from the game.
+void fromGame(Remote& r, const uint8_t* d, size_t n);
+void fromReal(Remote& r, uint8_t* d, size_t n);
+void putBack(Remote& r);
+void checkDropped(Remote& r);
+void settleAnswers(Remote& r);
+void detach(Remote& r);
+void reattach(Remote& r, const std::string& node, int fd);
+void replayNext(Remote& r);
+void sentOurs(Remote& r, const uint8_t* d, size_t n);
+
 // board.cpp: whether a Bluetooth name is a Balance Board's, the id its stand-in
-// has, whether that stand-in should go, and its light.
+// has, whether that stand-in should go, and its light, and putting it on.
 bool isBoardName(const std::string& name);
 bool boardLetsGo(const Remote& r);
 // A light report's second byte as a board gets it: its light on, the rest
 // (rumble, which a board has none of) as asked.
 uint8_t boardLight(uint8_t asked);
+void lightBoard(Remote& r);
 constexpr unsigned kBoardStandIn = 0x0000;
 
 // mii.cpp: where the Miis are kept, a read or a write of the Remote's Mii

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// cabinetos-wii-bridge: what is a Wii Balance Board's own. Everything else (the
-// stand-in, coming back to it, what Linux's driver undoes, switching it off when
-// a game lets it go) it shares with the Remotes, in bridge.cpp: a board speaks a
-// Remote's reports, with the board as its extension.
+// cabinetos-wii-bridge: what is a Wii Balance Board's own. Everything else it
+// shares with the Remotes: its stand-in, in bridge.cpp, and a Remote's rules
+// (coming back to it, what Linux's driver undoes, switching it off when a game
+// lets it go), in remote.cpp: a board speaks a Remote's reports, with the board
+// as its extension.
 //
 // IT IS KNOWN BY ITS NAME, the test Dolphin and Wii software use: its Bluetooth
 // id is a Remote's, 057E:0306.
@@ -17,7 +18,7 @@
 // player 1's light, so its reads would be answered with player 1's Miis.
 //
 // OFF, ITS STAND-IN GOES, unless a game has it open. A Remote's always stays
-// (bridge.cpp, detach), and a game started then takes the silent stand-in, asks
+// (remote.cpp, detach), and a game started then takes the silent stand-in, asks
 // it one question, gets no answer and never asks again. Nothing greys a board
 // game while its board is off, so that is met: with no stand-in the game has
 // nothing to give up on, and takes the board whenever it comes on. Measured with
@@ -41,5 +42,12 @@ bool isBoardName(const std::string& name) { return name.rfind("Nintendo RVL-WBC"
 bool boardLetsGo(const Remote& r) { return r.board && r.real < 0 && !r.open; }
 
 uint8_t boardLight(uint8_t asked) { return static_cast<uint8_t>((asked & 0x0f) | 0x10); }
+
+// A board's light on, as it comes on (boardLight).
+void lightBoard(Remote& r) {
+    const uint8_t on[2] = {0x11, boardLight(0x00)};
+    toReal(r, on, sizeof on);
+    sentOurs(r, on, sizeof on);
+}
 
 }  // namespace wiibridge

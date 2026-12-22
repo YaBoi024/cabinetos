@@ -6,7 +6,10 @@ carries Dolphin's extension encryption (`encryption.cpp`/`.h`, from
 libretro/dolphin 1a0f97270b, credited in each file). The console app (MIT) only
 starts it.
 
-What it does and why is at the top of `bridge.cpp`. In short: it keeps a copy's
+What it does and why is at the top of `bridge.cpp`, which finds each Remote and
+board, makes its stand-in and runs the loop. A Remote's rules, which a board
+follows too, are in `remote.cpp`; the board's own in `board.cpp`; the Miis in
+`mii.cpp`. In short: it keeps a copy's
 Nunchuk unencrypted (copies drop it when a game writes the encryption key) and
 encrypts for the game itself; gives every Remote Nintendo's id (Cemu looks only
 for that); keeps the stand-in when a Remote goes off (libretro's Dolphin crashes
