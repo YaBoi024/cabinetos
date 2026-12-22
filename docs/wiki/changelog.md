@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## Next
+## 2026.12.22 {#v2026-12-22}
 
 - **New:** a [Wii Balance Board](controllers.md#batteries)'s battery shows in
   the top bar as **WB** while it is on, and a notice says when it runs low.
