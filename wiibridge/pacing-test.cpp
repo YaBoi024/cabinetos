@@ -18,15 +18,21 @@
 //      it, never answered with player 1's Miis. Whatever light the game asks
 //      for, its own stays on. Off, its stand-in stays while a game has it open
 //      and goes when none has; a Remote's stays either way.
+//   5. A game lets a Remote and a board go (Dolphin's reset after the game's
+//      own report mode, then two seconds quiet): the Remote is switched off,
+//      the board is not (board.cpp, boardStaysOn). bluetoothctl is a stand-in
+//      on PATH that writes down what it was asked.
 // The times are the kernel's, taken as the bridge writes (SO_TIMESTAMPNS).
 // `make test` builds and runs it, in the builder; it exits 0 when all holds.
 // It includes bridge.cpp, whose loop is in an unnamed namespace, and links
 // remote.cpp, board.cpp and mii.cpp.
 
 #include <sys/socket.h>
+#include <sys/wait.h>
 
 #include <atomic>
 #include <ctime>
+#include <tuple>
 #include <thread>
 
 #define main bridgeMain
@@ -360,6 +366,42 @@ int main() {
     detach(*gRemotes[0]);
     run(50);
     check(gRemotes.size() == 1, "an off Remote's stand-in went");
+
+    // 5. Let go.
+    char dir[] = "/tmp/wiibridge-test-XXXXXX";
+    check(::mkdtemp(dir) != nullptr, "no scratch folder");
+    const std::string calls = std::string(dir) + "/calls";
+    const std::string fake = std::string(dir) + "/bluetoothctl";
+    {
+        std::ofstream sh(fake);
+        sh << "#!/bin/sh\necho \"$@\" >> " << calls << "\n";
+    }
+    ::chmod(fake.c_str(), 0755);
+    const char* path = std::getenv("PATH");
+    ::setenv("PATH", (std::string(dir) + ":" + (path ? path : "/usr/bin:/bin")).c_str(), 1);
+    const Pair realR = socketPair(), uhidR = socketPair(), realB = socketPair(), uhidB = socketPair();
+    for (const auto& [address, board, real, uhid] : {std::tuple{"aa:00:00:00:00:01", false, realR, uhidR},
+                                                     std::tuple{"aa:00:00:00:00:02", true, realB, uhidB}}) {
+        auto r = std::make_unique<Remote>();
+        r->uniq = address;
+        r->node = "null";
+        r->board = board;
+        r->real = real.bridge;
+        r->uhid = uhid.bridge;
+        gRemotes.push_back(std::move(r));
+        fromTheGame(uhid.test, {0x12, 0x04, 0x32});   // the game's own report mode
+        fromTheGame(uhid.test, {0x12, 0x00, 0x30});   // then Dolphin's reset
+    }
+    run(2300);
+    for (int i = 0; i < 50 && ::waitpid(-1, nullptr, 0) > 0; ++i) {}   // bluetoothctl, done
+    const std::string asked = readFile(calls);
+    check(asked.find("disconnect AA:00:00:00:00:01") != std::string::npos,
+          "a Remote a game let go was not switched off");
+    check(asked.find("AA:00:00:00:00:02") == std::string::npos, "a board a game let go was switched off");
+    std::printf("let go: bluetoothctl asked: %s", asked.empty() ? "nothing\n" : asked.c_str());
+    std::remove(calls.c_str());
+    std::remove(fake.c_str());
+    ::rmdir(dir);
 
     // A loop that waits on nothing would pass millions of times a second.
     check(passes < seconds * 5000, "the loop spins");

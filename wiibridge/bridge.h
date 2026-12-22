@@ -113,9 +113,11 @@ void replayNext(Remote& r);
 void sentOurs(Remote& r, const uint8_t* d, size_t n);
 
 // board.cpp: whether a Bluetooth name is a Balance Board's, the id its stand-in
-// has, whether that stand-in should go, and its light, and putting it on.
+// has, whether that stand-in should go, whether it stays on when a game lets it
+// go, and its light, and putting it on.
 bool isBoardName(const std::string& name);
 bool boardLetsGo(const Remote& r);
+bool boardStaysOn(const Remote& r);
 // A light report's second byte as a board gets it: its light on, the rest
 // (rumble, which a board has none of) as asked.
 uint8_t boardLight(uint8_t asked);

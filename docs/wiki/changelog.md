@@ -4,6 +4,13 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **Fixed:** a [Wii Balance Board](controllers.md#wii-balance-board) was
+  switched off when you quit a Wii game, so the next board game did not take
+  it until you pressed its button. It now stays on between games, and is still
+  switched off after five minutes with no Wii game.
+
 ## 2026.12.22 {#v2026-12-22}
 
 - **New:** a [Wii Balance Board](controllers.md#batteries)'s battery shows in
