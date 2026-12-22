@@ -126,7 +126,7 @@ struct Remote {
     Clock::time_point homeSince{};
     bool homeFired = false;
     // ON OR OFF: a stand-in stays when its Remote goes off (the bridge keeps
-    // it, wiibridge/bridge.cpp, detach), so the sign is reports: a Remote that
+    // it, wiibridge/remote.cpp, detach), so the sign is reports: a Remote that
     // is on streams them (continuous mode, setUp).
     Clock::time_point lastReport{};
     Clock::time_point lastActive{};   // the last button change
@@ -179,7 +179,7 @@ void setUp(const Remote& r) {
     send(r.fd, {0x11, static_cast<uint8_t>(0x10u << r.slot)});         // its player light
     // Buttons, continuous. Continuous because Dolphin's own reset is the same
     // mode without it (12 00 30), which the bridge reads as a game letting the
-    // Remote go (wiibridge/bridge.cpp, checkDropped). A copy streams either way.
+    // Remote go (wiibridge/remote.cpp, checkDropped). A copy streams either way.
     send(r.fd, {0x12, 0x04, 0x30});
 }
 

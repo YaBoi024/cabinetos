@@ -20,7 +20,8 @@
 //      and goes when none has; a Remote's stays either way.
 // The times are the kernel's, taken as the bridge writes (SO_TIMESTAMPNS).
 // `make test` builds and runs it, in the builder; it exits 0 when all holds.
-// It includes bridge.cpp, whose loop is in an unnamed namespace.
+// It includes bridge.cpp, whose loop is in an unnamed namespace, and links
+// remote.cpp, board.cpp and mii.cpp.
 
 #include <sys/socket.h>
 

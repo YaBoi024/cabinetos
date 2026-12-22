@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // cabinetos-wii-bridge's Miis on a Remote (#275): the Remote's Mii memory,
-// answered from one file per player light on the console. bridge.cpp's
+// answered from one file per player light on the console. remote.cpp's
 // fromGame hands every read and write of that area here first. Moved out of
 // bridge.cpp in the restructure (#398).
 

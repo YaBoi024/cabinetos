@@ -16713,7 +16713,7 @@ and Geometry Wars plays; the A9's two TechKens, all three play; no Remote,
 **Built in the same PR (MMagTech's go, 2026-10-22, evening):** on Nintendo's
 Remotes the driver's report-mode reset after a status report and its rumble
 cuts would let pointer, tilt and Nunchuk data stop in a game until it sets
-its mode again. The bridge puts them back (`putBack`, `wiibridge/bridge.cpp`):
+its mode again. The bridge puts them back (`putBack`, `wiibridge/remote.cpp`):
 10 ms after a status report from a Remote the driver has, the game's last
 report mode with its current rumble bit and no acknowledgement asked; after
 any other answer while the game's rumble is on, the rumble alone. "The driver
