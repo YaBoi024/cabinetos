@@ -8,7 +8,9 @@
 controllers**, over Bluetooth or USB, and the **8BitDo Arcade Stick** (see
 [Fight sticks](#fight-sticks)). These are the ones CabinetOS Handheld is built and
 tested around. Guitar Hero and Rock Band guitars play PlayStation 2 and 3
-games as guitars (see [Guitars](#guitars)).
+games as guitars (see [Guitars](#guitars)), and a dance mat plays
+PlayStation and PlayStation 2 dance games with jumps (see
+[Dance mats](#dance-mats)).
 
 Other pads in the [SDL controller list](https://github.com/mdqinc/SDL_GameControllerDB)
 usually work too, with no setup; the console knows hundreds of pads from
@@ -21,7 +23,7 @@ on Nintendo). There is no button-mapping screen, except in arcade games:
 their pause menu's [Controls](pause-menu.md#controls) moves the game's
 buttons.
 
-Wii Remotes have their own pairing, below.
+Wii Remotes and the Wii Balance Board have their own pairing, below.
 
 ## Pair a Bluetooth controller
 
@@ -40,14 +42,28 @@ another mode the pad shows in the list but the pairing fails.
 ## Players
 
 Up to **four players**. Each controller takes the next free number as it
-connects. In a game, a controller that switches off keeps its place (and the
-game pauses until any pad resumes it).
+connects.
+
+**Whoever starts the game is player 1.** Press Play (or a save on a game's
+page, or Resume on Home) with any controller, and that controller is player
+1 for the game. It trades numbers with the controller that was player 1, and
+nobody else moves: with four players, if player 3 starts, players 3 and 1
+trade, and 2 and 4 stay. When you leave the game, the numbers go back as
+they were. Changing to another disc keeps the same player 1. A light gun or
+a Wii Remote starting the game changes nothing.
+
+In a game, a controller that switches off keeps its place, and if
+it was used in that game, the game pauses until any pad resumes it. A
+controller nobody touched in the game can go to sleep, or be switched off
+with its Home button, without pausing it.
+
+**Turn on every controller before you press Play.** A controller turned on
+after the game starts may do nothing in it until you start the game again.
+
+On PS1, PS2, Saturn, SNES and NES, players 3 and 4 only work in games made for more than two players, as on the real console. On Genesis, they work in the four-player games the console knows (more are added as they are tried); any other Genesis game keeps two players. If a controller doesn't work in a game, turn off every controller except the two playing, and restart the game.
 
 Settings, Controllers, **Controllers** lists each controller with its player.
-Press one for:
-
-- **Make player N**: swap numbers (not during a game).
-- **Forget**: unpair a Bluetooth controller.
+Press a Bluetooth controller to **Forget** it (unpair it).
 
 Every controller plays as the person signed in. See
 [Players and accounts](players.md).
@@ -56,8 +72,8 @@ Every controller plays as the person signed in. See
 
 The top bar on Home, the Library, Search and Settings shows the battery of
 each controller that reports one (**P1** to **P4**, Wii Remotes **W1** to
-**W4**), with a bolt while charging. A notice says when one runs low. Some
-controllers do not report their battery, such as an 8BitDo pad in one of its
+**W4**, a Wii Balance Board **WB**), with a bolt while charging. A notice says
+when one runs low. Some controllers do not report their battery, such as an 8BitDo pad in one of its
 modes; those show their player number alone, so you still see they are
 connected.
 
@@ -122,6 +138,11 @@ like any pad.
 - **Pause menu:** tap **Home**, in any game.
 - **Turn it on first.** A guitar turned on after the game has started plays
   as a pad until you start the game again.
+- **Start the game with the guitar.** Then the guitar is player 1 for that
+  game, even with other controllers on, and a second guitar is player 2.
+  Guitar Hero only listens to player 1 during a song. Started with any other
+  controller, that controller is player 1 and trades numbers with the
+  guitar. The numbers go back as they were when you leave the game.
 - **Rock Band or Guitar Hero.** PlayStation 3 games see a Rock Band guitar,
   which every Rock Band and every Guitar Hero from World Tour on takes, so
   tilt works in all of them. Guitar Hero III and Guitar Hero: Aerosmith,
@@ -143,6 +164,37 @@ how it is documented; it has not been tried on a console yet. A wireless Xbox
 360 guitar on Microsoft's own Xbox 360 receiver shows as a pad and plays as
 one.
 
+## Dance mats
+
+A USB dance mat plays every **PlayStation** and **PlayStation 2** dance game
+as a mat, jumps included: step on left and right, or up and down, together
+and the game gets both. There is nothing to set: plug in the mat, then start
+the game. In the menus its arrows move like a D-pad.
+
+- **Pause menu:** hold the mat's **Select** for two seconds. Hold it again to
+  close the menu. A shorter press is the game's Select.
+- **Player 1 is whoever presses Play**, as with any controller. Start the
+  game with a controller and the mat is player 2.
+- Settings, Controllers, **Controllers** lists it as **Dance mat**.
+- In the games that run as [programs of their own](systems.md#programs-of-their-own)
+  (PlayStation 3, Xbox and Xbox 360 among them) the mat plays as a pad with
+  no jumps, and holding Select does not pause: use a controller's pause
+  there.
+
+The console knows a mat when it says it is one: Konami's PlayStation 3 mat,
+or a controller with "Dance" in its name. Konami's PlayStation 3 mat is the
+one tried. Another mat whose arrows are four buttons should get its jumps
+through as any controller's buttons do; it has not been tried.
+
+## Sinden light guns
+
+Plug in one or two Sinden light guns to play light-gun games: see
+[Sinden light guns](light-guns.md). For playing with a gun and a controller
+at once, see
+[Guns and controllers together](light-guns.md#guns-and-controllers-together).
+While a gun is plugged in, Settings, Controllers has a **Light guns** row:
+each gun with its player, calibration and recoil.
+
 ## Wii Remotes
 
 Real Wii Remotes play Wii games, pointer included. **TechKen's Wii Remote Plus
@@ -151,7 +203,7 @@ Other Wii Remotes, Nintendo's own included, may work, but no fixes or promises
 are made for them. On Nintendo's own Remotes MotionPlus cannot work: Linux
 turns it off whenever a game turns it on.
 
-1. Settings, Controllers, **Wii Remotes**, **Pair a Wii Remote**.
+1. Settings, Controllers, **Wii controllers**, **Pair a Wii controller**.
 2. Press the red **sync** button on the Remote (under the battery cover).
 3. *Wii Remote paired.* After the first one, the console asks where your
    **sensor bar** is: above or below the TV.
@@ -160,18 +212,35 @@ In the menus a Wii Remote held upright works like a pad: the d-pad moves, **A**
 selects, **B** (the trigger) goes back, **+** is Start. It switches itself off
 after five minutes untouched outside a Wii game.
 
-Wii games that need a Remote are greyed (*Needs a Wii Remote*) until one is
-paired. A game that requires MotionPlus, such as Wii Sports Resort, Red Steel 2
-or Skyward Sword, is greyed (*Needs MotionPlus*) until a TechKen Remote is
-paired; a Nintendo Remote alone does not un-grey it. A game where MotionPlus
+Wii games that need a Remote are greyed while no Remote is on, and light up as
+soon as one is: *Turn on a Wii Remote* when one is paired, *Needs a Wii Remote*
+when none is. A game started with the Remote off could not see it come on, so
+it waits for the Remote. A game that requires MotionPlus, such as Wii Sports
+Resort, Red Steel 2 or Skyward Sword, is greyed (*Needs MotionPlus*) until a
+TechKen Remote is paired, and plays while one is on; a Nintendo Remote alone
+does not un-grey it. A game where MotionPlus
 is optional plays on either. In any game, hold the Remote's **HOME** button for
 a second for the console's pause menu. In a Wii game a short press is the
 game's own HOME menu. A Wii Remote starts only Wii games: Play on any other
 game says *Needs a controller*. While only Wii Remotes are on,
 any other game says *Needs a controller* after its name, until another
-controller is on. While no Remote is on, a Wii game that needs one says
-*Needs a Wii Remote*, and Play on it says the same:
-turn a Remote on, then press Play.
+controller is on.
+
+## Wii Balance Board
+
+Nintendo's Wii Balance Board plays the Wii games made for it, such as Wii Fit
+Plus. It is an extra, not a controller: it is no player, it does nothing in the
+menus, and the game still needs its Wii Remote.
+
+1. Settings, Controllers, **Wii controllers**, **Pair a Wii controller**.
+2. Press the red **sync** button on the board (under the battery cover).
+3. *Balance Board paired.*
+
+Turn the board on with its front button, before you start the game or during it.
+Its blue light stays on while it is connected, and its battery shows in the top
+bar as **WB**. It stays on when you quit a game, so the next board game takes
+it without a press. Left on for five minutes with no Wii game running, it is
+switched off; the front button brings it back.
 
 ## In-game shortcuts
 

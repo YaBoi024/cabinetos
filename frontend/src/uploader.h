@@ -30,14 +30,15 @@ bool sendPlaySessionsAs(const romm::Client& c, const storage::User& who, std::st
 // leaves curl waiting thirty seconds with the console looking dead. That is the
 // same fault the download had and it gets the same treatment.
 //
-// THE SPLIT THAT MATTERS: the frame thread reads the core and writes the local
-// copy, and only the network goes to the worker. Reading the core has to happen
-// on the frame thread because a core is not thread-safe, and writing the local
-// copy has to happen before the upload is even queued, or "local first" stops
-// being true the moment the process dies between the two.
-//
-// Sixty kilobytes to a local disk is well under a millisecond. The network is
-// the part that can take thirty seconds, and the network is the part that moves.
+// THE SPLIT THAT MATTERS: the frame thread reads the core, the local copy is
+// written, and only then is the upload queued. Reading the core has to happen
+// on the frame thread because a core is not thread-safe, and the local copy
+// has to come before the upload, or "local first" stops being true the moment
+// the process dies between the two. A save's copy is written on the frame
+// thread as the game is left, behind the curtain; what a press of Save state
+// or Screenshot leaves is written by a worker while the game runs (#726,
+// presswriter.h), which queues a screenshot from there: push takes a job from
+// any thread.
 class Uploader {
 public:
     struct Job {
@@ -64,7 +65,8 @@ public:
         bool isPush = false;
         // WHOSE IT IS, set on the frame thread when it is queued (push, and
         // the resends), so the worker never reads storage::currentUser(),
-        // which a switch of person assigns (#483, FILES-09).
+        // which a switch of person assigns (#483, FILES-09). It goes up with
+        // this person's own login, whoever is signed in by then (signInAs).
         storage::User who{};
     };
 
@@ -76,6 +78,10 @@ public:
     //
     // The marker belongs to a PERSON now, because the thing it is tracking is a
     // save. It lands in `users/<id> - <name>/pending/`.
+    //
+    // `client` is the live client, read only for the server's address: each
+    // job goes with its owner's own login (signInAs), never this client's,
+    // whose login a switch of person changes.
     void start(romm::Client* client);
 
     void shutdown();
@@ -95,13 +101,30 @@ public:
     // few minutes while something is owed (the frame loop's `owing()`). The
     // bytes are read off the disk on the worker; anything already queued is
     // not queued twice, and nothing RomM refused this run (refused_). On the
-    // frame thread, for the person signed in. A SAVE'S OR A STATE'S MARKER
-    // FROM BEFORE SAVE CHANNELS, one per file, is not sent as it is: RomM
-    // takes a save or a state from this console only inside a snapshot. Each
-    // becomes its game's owed push first (savepush::adoptOldSaves, then
-    // adoptOldStates), here on the frame thread, where saves and states are
-    // marked.
+    // frame thread. A SAVE'S OR A STATE'S MARKER FROM BEFORE SAVE CHANNELS,
+    // one per file, is not sent as it is: RomM takes a save or a state from
+    // this console only inside a snapshot. Each becomes its game's owed push
+    // first (savepush::adoptOldSaves, then adoptOldStates), here on the frame
+    // thread, where saves and states are marked.
+    //
+    // FOR EVERYONE ON THE CONSOLE, NOT ONLY THE PERSON SIGNED IN
+    // (docs/decisions/2026-12-18-owed-saves-go-with-their-owners-login.md):
+    // a save made offline went up only once its owner signed in again, so
+    // somebody else signed in when the server came back left it on the
+    // console. Each person's goes with their own login (signInAs). Nobody
+    // held is resent (hold).
     void resendOwed();
+
+    // PEOPLE WHOSE OWED THINGS ANOTHER SEND HAS IN HAND: Remove and Sign out
+    // send them with their own logins and then delete their folders
+    // (accountremove.h; server.h, signOut). Nothing of theirs is queued here
+    // while they are held, so the same file never goes to RomM twice at once
+    // and no job of theirs is in flight when their folder goes. Called on the
+    // frame thread with nothing queued (pending() == 0); `release` lets them
+    // go when the person stays (Cancel, Back, a sign out that failed), and
+    // sends what they owe at once rather than at the next five minutes.
+    void hold(const std::vector<int>& ids);
+    void release();
 
     // Everything owed in favorites-owed.json, in one job, as sendPlay.
     void sendFavorites();
@@ -131,6 +154,13 @@ private:
 
     void run();
 
+    // THE OWNER'S OWN LOGIN, on a client of the job's own: the live client's
+    // server, with the token `who` paired with (accounts::tokenPath). False
+    // when this console holds none for them. The client lives only as long as
+    // the job, so a replaced token is revoked once nothing uses it
+    // (tokenrevoke.h).
+    bool signInAs(const storage::User& who, romm::Client* c) const;
+
     void finished(const Job& job, bool ok, bool leftSomething);
 
 
@@ -153,6 +183,8 @@ private:
     // the rest. Under mutex_.
     std::set<std::string> failed_;
     static std::string whoKey(const Job& j) { return storage::userDir(j.who) + "|" + key(j); }
+    // Who is held (hold), by RomM id. Under mutex_.
+    std::set<int> held_;
     std::atomic<int> pending_{0};
     std::atomic<bool> owing_{false};
     bool stopping_ = false;

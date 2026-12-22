@@ -1,10 +1,13 @@
 #include "standalone.h"
 
+#include "arcadematch.h"
 #include "fileio.h"
+#include "libretro.h"
 #include "proc.h"
 #include "standalone_internal.h"
 #include "storage.h"
 #include "unsettled.h"
+#include "vpad.h"
 #include "xtitles.h"
 
 #include <dirent.h>
@@ -16,6 +19,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,8 +32,8 @@ namespace cab::standalone {
 namespace {
 
 // Eden and xemu are pinned in system_files/usr/share/cabinetos/flatpaks.list.
-// RPCS3, Xenia, Cemu, Vita3K, sm2-emu and Supermodel are in the image
-// (build_files/install-*.sh).
+// RPCS3, Xenia, Cemu, Vita3K, sm2-emu, Supermodel, xemu-chihiro, Linux Loader
+// and windowsarcadeloader are in the image (build_files/install-*.sh).
 const Emulator kEmulators[] = {
     // Eden's words for a game it cannot load (yuzu/main_window.cpp, before its
     // "Error while loading ROM!" box).
@@ -49,7 +53,7 @@ const Emulator kEmulators[] = {
      // folder (user/save/), as Xenia and Cemu do, so a session cut off by a
      // crash, a power cut or an app restart is sent at the next start or
      // launch instead of being overwritten by the older copy on RomM.
-     "nsp|xci", "keys", false, false, false, false, false, true, false, false, true, false, false},
+     "nsp|xci", "keys", false, false, false, false, false, true, false, false, true, false, false, false, false, false, false, false, Guns::None, false},
 
     // PLAYSTATION 3. Its log sits beside its cache, in the game's folder
     // (XDG_CACHE_HOME, rpcs3/ appended: Utilities/File.cpp, get_cache_dir).
@@ -67,7 +71,8 @@ const Emulator kEmulators[] = {
      // notesPlaying (#213): its savedata is in the person's folder too
      // (hdd0/home/<user>/savedata), the same case as Eden's. guitars: a
      // guitar plays as a PS3 guitar (guitar.h).
-     "iso|pkg", "firmware", true, true, true, false, false, true, false, true, false, false, true},
+     // guns: its Move as a gun reads the virtual guns (standalone_rpcs3.cpp).
+     "iso|pkg", "firmware", true, true, true, false, false, true, false, true, false, false, true, false, false, false, false, false, Guns::Virtual, false},
 
     // ORIGINAL XBOX. xemu keeps no log of its own; what it prints is it. A
     // game is a folder, as a PS3 game is, because its hard drive lives beside
@@ -80,7 +85,7 @@ const Emulator kEmulators[] = {
      {nullptr, nullptr, nullptr, nullptr},
      nullptr, nullptr,
      nullptr, 0, nullptr,
-     "iso|xiso", "BIOS", true, false, false, true, true, false, false, false, false, false, false},
+     "iso|xiso", "BIOS", true, false, false, true, true, false, false, false, false, false, false, false, false, false, false, false, Guns::None, false},
 
     // XBOX 360. Xenia Edge's own Linux build, in the image
     // (build_files/install-xenia.sh). Its log is where the console tells it
@@ -99,7 +104,7 @@ const Emulator kEmulators[] = {
      nullptr,
      "x> ",
      "Xenia-edge", 2, nullptr,
-     "iso|xex|zar", "", false, false, true, false, false, true, false, false, false, false, false},
+     "iso|xex|zar", "", false, false, true, false, false, true, false, false, false, false, false, false, false, false, false, false, Guns::None, false},
 
     // WII U. Cemu main, built from source at a pin (cores/build-cemu.sh) and in
     // the image at /usr/lib/cabinetos/cemu. Its log is under its home
@@ -120,7 +125,7 @@ const Emulator kEmulators[] = {
      nullptr, 0, "Error",
      // dualsense (#669): Cemu reads a pad's own sensors, as SDL pairs them;
      // onlyPlayerOneTilts: the GamePad, the one Wii U controller with a gyro.
-     "wua", "", false, false, true, false, false, true, false, false, true, true, false},
+     "wua", "", false, false, true, false, false, true, false, false, true, true, false, false, false, false, false, false, Guns::None, false},
 
     // PLAYSTATION VITA. Vita3K's own build, in the image
     // (build_files/install-vita3k.sh), started through its SDL frontend: a
@@ -143,7 +148,7 @@ const Emulator kEmulators[] = {
      // folder, through the link standalone_vita3k.cpp makes, as Xenia does.
      // dualsense (#669): Vita3K reads a pad's own sensors, as SDL pairs them;
      // onlyPlayerOneTilts: the Vita is one handheld, held by player 1.
-     "zip|vpk", "firmware", true, false, false, false, false, true, true, false, true, true, false},
+     "zip|vpk", "firmware", true, false, false, false, false, true, true, false, true, true, false, false, false, false, false, false, Guns::None, false},
 
     // SEGA MODEL 2. sm2-emu, built from source at a pin (cores/build-sm2emu.sh)
     // and in the image at /usr/lib/cabinetos/sm2emu, for the Model 2 games
@@ -161,8 +166,9 @@ const Emulator kEmulators[] = {
      nullptr,
      nullptr, 0, nullptr,
      // notesPlaying: it writes the board's NVRAM straight into the person's
-     // folder, as Cemu writes its saves.
-     "zip|7z", "", false, false, false, false, false, true, false, false, false, false, false},
+     // folder, as Cemu writes its saves. guns: its gun mode reads the virtual
+     // guns (standalone_sm2emu.cpp).
+     "zip|7z", "", false, false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, Guns::Virtual, false},
 
     // SEGA MODEL 3. Supermodel, built from source at a pin
     // (cores/build-supermodel.sh) and in the image at
@@ -183,7 +189,110 @@ const Emulator kEmulators[] = {
      nullptr, 0, nullptr,
      // notesPlaying: its NVRAM is written straight into the person's folder,
      // through the link standalone_supermodel.cpp makes, as Vita3K's saves are.
-     "zip", "", false, false, false, false, false, true, false, false, false, false, false},
+     // guns: on the stick, since it reads one mouse and no gun.
+     "zip", "", false, false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, Guns::Stick, false},
+
+    // SEGA CHIHIRO. xemu-chihiro, Tovarichtch's xemu fork, built from source
+    // at a pin (cores/build-xemu-chihiro.sh) and in the image at
+    // /usr/lib/cabinetos/xemu-chihiro, for the Chihiro games the arcade match
+    // gives it (arcadematch.h): one converted image each, `<set>.bin`. Started
+    // on it, it boots the board and the game in a window of its own and keeps
+    // no log but what it prints. An image it cannot read, or a board file it
+    // lacks, is one of these two lines, and it then waits on its own screen
+    // (measured on the A9, 2026-11-25), so the console closes it. SIGTERM is
+    // qemu's shutdown: the board's backup is written and it exits 0 in 0.26 s
+    // (measured on the A9, 2026-11-25). Guide, and Back with Start, open its
+    // own menu, which no setting turns off: Guide never reaches it, and Back
+    // and Start are held back as for xemu (blocksBackStart).
+    // docs/decisions/2026-11-26-chihiro-in-the-xemu-fork.md.
+    {"xemu-chihiro", nullptr, "/usr/lib/cabinetos/xemu-chihiro/bin/xemu-chihiro", "xemu-chihiro",
+     nullptr,
+     {"is not a FATX image", "Chihiro: ERROR"},
+     {nullptr, nullptr, nullptr, nullptr},
+     nullptr,
+     nullptr,
+     nullptr, 0, nullptr,
+     // notesPlaying: it writes the board's backup straight into the person's
+     // folder, as sm2-emu its NVRAM. dpadOnStick: it takes one input for each
+     // control, and steering is on the stick and the d-pad both. guns: it
+     // reads each player's pointer itself, the virtual guns
+     // (standalone_chihiro.cpp).
+     "bin", "BIOS", false, false, false, true, false, true, false, false, false, false, false, true, false, false, false, false, Guns::Virtual, false},
+
+    // SEGA LINDBERGH. Linux Loader, its own AppImage unpacked into the image at
+    // /usr/lib/cabinetos/linuxloader with the image's own libraries taken out
+    // (build_files/install-linuxloader.sh), for the Lindbergh games the arcade
+    // match gives it (arcadematch.h): each one its hard drive's folder. It is
+    // started on the folder holding the game's program, finds the program
+    // there and starts it as a child of its own through the shell, the game
+    // drawing in its own window; it keeps no log but what it prints, and a
+    // folder with no program it knows is one of these two lines, after which
+    // it exits by itself. Its quit is its own, ExitGame, on player 1's Guide
+    // (quitsOnGuide): it writes the board's memory and exits 0 in 0.3 s
+    // (measured on the A9, 2026-11-26). It has no SIGTERM handler, so SIGTERM
+    // skips that clean exit, three of seven games ignore it, and one to the
+    // loader leaves the game running; so a pause and a kill reach the whole
+    // process group (gameIsChild). It exits 0 however the game ended, even
+    // when the game could not load a library it needs (#840), and an arcade
+    // game has no quit of its own (neverQuits). docs/decisions/
+    // 2026-11-26-lindbergh-in-linux-loader.md.
+    {"linuxloader", nullptr, "/usr/lib/cabinetos/linuxloader/usr/bin/linuxloader", "linuxloader",
+     nullptr,
+     {"No known game file found", "Directory does not exist"},
+     {nullptr, nullptr, nullptr, nullptr},
+     nullptr,
+     nullptr,
+     nullptr, 0, nullptr,
+     // notesPlaying: it writes the board's memory straight into the person's
+     // folder, as xemu-chihiro its backup. guns: on the stick, since it
+     // reads one mouse and no gun but by a board's own wiring.
+     "", "", false, false, false, false, false, true, false, false, false, false, false, false,
+     true, true, false, true, Guns::Stick, false},
+    // WINDOWS ARCADE BOARDS. windowsarcadeloader, built from source at a pin
+    // (cores/build-windowsarcadeloader.sh) and in the image at
+    // /usr/lib/cabinetos/windowsarcadeloader with GE-Proton beside it
+    // (build_files/install-windowsarcadeloader.sh), for the Windows
+    // arcade games the arcade match gives it (arcadematch.h): each one its
+    // folder with a `<gameid>.windowsloader` file in it. Its launcher starts
+    // the game under Wine in a process group of its own, with Wine's server
+    // beside it, so the sandbox is a process space of its own and the
+    // launcher is found in it by name (ownPidSpace). SIGTERM to the launcher
+    // stops Wine's server, and the game with it, and exits 0, in under 0.7 s
+    // for every game tried (measured on the A9, 2026-11-26). It exits 0 when
+    // the game ends by itself too, and an arcade game has no quit of its own
+    // (neverQuits). It keeps no log but what it prints.
+    // docs/decisions/2026-11-26-windows-arcade-in-windowsarcadeloader.md.
+    {"windowsarcadeloader", nullptr,
+     "/usr/lib/cabinetos/windowsarcadeloader/dist/arcade-launcher", "arcade-launcher", nullptr,
+     {nullptr, nullptr},
+     {nullptr, nullptr, nullptr, nullptr},
+     nullptr,
+     nullptr,
+     nullptr, 0, nullptr,
+     // notesPlaying: the game writes into this person's layers, in their
+     // folder for the game (standalone_windows.cpp). guns: it reads each gun
+     // itself, the virtual guns, and draws their border (ownGunBorder).
+     "", "", false, false, false, false, false, true, false, false, false, false, false, false,
+     false, false, true, true, Guns::Virtual, true},
+
+    // PINBALL TABLES. Visual Pinball X, the VPX team's own Linux BGFX build,
+    // in the image at /usr/lib/cabinetos/vpinball
+    // (build_files/install-vpinball.sh), for every table on RomM's `pinball`
+    // platform (#812): each one its folder, the `.vpx` in it handed to VPX
+    // (launch_routes.cpp, pinballFolder). It draws in its own window, full
+    // screen, and logs to what it prints. A table it cannot open, and a
+    // machine ROM PinMAME cannot run (missing or wrong), are these two lines
+    // (src/parts/pintable.cpp, plugins/pinmame/Controller.cpp). SIGTERM
+    // closes it and it exits 0 in 0.2 s (measured on the A9, 2026-12-07).
+    {"vpinball", nullptr, "/usr/lib/cabinetos/vpinball/VPinballX_BGFX", "VPinballX_BGFX",
+     nullptr,
+     {"Errors while loading the table definition", "Failed to start emulation of rom"},
+     {nullptr, nullptr, nullptr, nullptr},
+     nullptr,
+     nullptr,
+     nullptr, 0, nullptr,
+     "", "", false, false, false, false, false, false, false, false, false, false, false,
+     false, false, false, false, false, Guns::None, false},
 };
 
 // How long a program that was asked to close gets before it is made to.
@@ -287,6 +396,14 @@ bool writeDoneNote(const std::string& path, const std::string& note) {
 bool writeInstalledNote(const std::string& path, const std::string& note) {
     return (unsettled::note({path}) || cab::syncDrive(path.substr(0, path.find_last_of('/')))) &&
            writeFile(path, note);
+}
+
+// Whether an installed note holds `line`, whole.
+bool noteHas(const std::string& note, const std::string& line) {
+    std::istringstream in(note);
+    for (std::string l; std::getline(in, l);)
+        if (l == line) return true;
+    return false;
 }
 
 // Copies `from` to `to` unless `to` already holds the same bytes.
@@ -409,6 +526,17 @@ std::string yamlQuote(const std::string& v) {
     return out + "\"";
 }
 
+// A TOML basic string, for xemu's and xemu-chihiro's settings: a game's
+// folder can hold an apostrophe.
+std::string tomlQuote(const std::string& v) {
+    std::string out = "\"";
+    for (const char c : v) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+
 // `link` made a link to `target`, whatever was there. A real folder there
 // is the emulator's own, made while a link was missing (Vita3K's under
 // ux0/user, Supermodel's NVRAM): it is moved aside, never deleted, since it
@@ -450,6 +578,46 @@ const Emulator* find(const std::string& core) {
     return nullptr;
 }
 
+bool takesGuns(const std::string& core) {
+    const Emulator* e = find(core);
+    return e && e->guns != Guns::None;
+}
+
+Guns gunsFor(const Emulator& e, const std::string& platformSlug) {
+    if (std::strcmp(e.core, "linuxloader") == 0 && !detail::lindberghBoard(platformSlug))
+        return Guns::Virtual;
+    return e.guns;
+}
+
+vgun::Layout gunLayout(const Emulator& e) {
+    return std::strcmp(e.core, "rpcs3") == 0 ? vgun::Layout::Ps3Move : vgun::Layout::Batocera;
+}
+
+GunPicture gunPicture(const Emulator& e, const std::string& entryPath, quality::Level level) {
+    if (std::strcmp(e.core, "supermodel") == 0) return supermodelGunPicture(level);
+    if (std::strcmp(e.core, "linuxloader") == 0) return lindberghGunPicture(entryPath, level);
+    return GunPicture{};
+}
+
+int16_t stickOf(float u) {
+    return static_cast<int16_t>(std::lround(std::clamp(u, 0.0f, 1.0f) * 65534.0f) - 32767);
+}
+
+bool offPicture(float u, float v) { return u <= 0.01f || u >= 0.99f || v <= 0.01f || v >= 0.99f; }
+
+int controllersFor(const Emulator& e, bool guns, int seated) {
+    return std::max(guns && e.guns == Guns::Stick ? lightgun::kMaxGuns : 1, seated);
+}
+
+uint32_t gunPadPresses(const Emulator& e, uint16_t buttons, bool padOn) {
+    uint32_t retro = lightgun::padPresses(buttons, false, false);
+    // The RetroPad's B is the south button, which RPCS3's controls put on
+    // Cross (rpcs3Controls).
+    if (!padOn && std::strcmp(e.core, "rpcs3") == 0 && (buttons & lightgun::kThird))
+        retro |= 1u << RETRO_DEVICE_ID_JOYPAD_B;
+    return retro;
+}
+
 std::vector<const Emulator*> all() {
     std::vector<const Emulator*> out;
     for (const Emulator& e : kEmulators) out.push_back(&e);
@@ -464,16 +632,32 @@ bool installed(const Emulator& e) {
 
 std::string home(const Emulator& e) { return storage::emulatorsDir() + "/" + e.core; }
 
-bool installedFile(const std::string& entryPath, const std::string& fileName,
+bool installedFile(const Emulator& e, const std::string& entryPath, const std::string& fileName,
                    int64_t sizeBytes) {
-    const std::string line = std::to_string(sizeBytes) + " " + fileName;
-    std::istringstream in(readFile(entryPath + "/" + kInstalledNote));
-    for (std::string l; std::getline(in, l);)
-        if (l == line) return true;
-    return false;
+    const std::string note = readFile(entryPath + "/" + kInstalledNote);
+    return noteHas(note, std::to_string(sizeBytes) + " " + fileName) &&
+           (noteHas(note, kKeysKept) || sizeBytes >= kKeyPackageMax ||
+            std::strcmp(e.core, "rpcs3") != 0);
 }
 
 std::string bootPath(const std::string& entryPath) {
+    // A stamped decrypted disc image, which RPCS3 opens as it is (open
+    // question 19). The largest, should there ever be more than one. BEFORE
+    // anything installed beside it: a game with a disc image is started from
+    // it, and what was installed is its update, which started by itself stops
+    // at "Disc directory not found" (#749, run on the pinned RPCS3).
+    std::string pick;
+    int64_t pickSize = -1;
+    for (const std::string& name : listDir(entryPath)) {
+        struct stat st;
+        const std::string p = entryPath + "/" + name;
+        if (endsWithNoCase(name, ".iso") && ::stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
+            st.st_size > pickSize) {
+            pick = p;
+            pickSize = st.st_size;
+        }
+    }
+    if (!pick.empty()) return pick;
     // An installed game is a title directory with USRDIR/EBOOT.BIN; anything
     // else in the folder is the emulator's (rpcs3/) or the console's (dot).
     for (const std::string& name : listDir(entryPath)) {
@@ -488,20 +672,16 @@ std::string bootPath(const std::string& entryPath) {
         for (const std::string& id : listDir(apps))
             if (isFile(apps + "/" + id + "/eboot.bin")) return apps + "/" + id;
     }
-    // A stamped decrypted disc image, which RPCS3 opens as it is (open
-    // question 19). The largest, should there ever be more than one.
-    std::string pick;
-    int64_t pickSize = -1;
-    for (const std::string& name : listDir(entryPath)) {
-        struct stat st;
-        const std::string p = entryPath + "/" + name;
-        if (endsWithNoCase(name, ".iso") && ::stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
-            st.st_size > pickSize) {
-            pick = p;
-            pickSize = st.st_size;
-        }
-    }
-    return pick;
+    return {};
+}
+
+int64_t installRoom(const Emulator& e, const std::string& entryPath) {
+    return std::strcmp(e.core, "xemu") == 0 ? xboxInstallRoom(entryPath) : 0;
+}
+
+bool reinstallIfGone(const Emulator& e, const std::string& entryPath,
+                     const std::vector<std::string>& listed) {
+    return std::strcmp(e.core, "rpcs3") == 0 && rpcs3ReinstallIfGone(entryPath, listed);
 }
 
 bool installGame(const Emulator& e, const std::string& entryPath,
@@ -520,13 +700,15 @@ bool installGame(const Emulator& e, const std::string& entryPath,
 
 bool prepare(const Emulator& e, const std::string& entryPath, const std::string& romPath,
              const std::string& saveDir, const std::string& player, const std::string& title,
-             int players, quality::Level level, bool* missingKeys, std::string* err) {
+             int romId, int players, quality::Level level, bool guns,
+             const std::string& platformSlug, bool* missingKeys, std::string* err) {
     *missingKeys = false;
     storage::makeDirs(saveDir);
     if (std::strcmp(e.core, "eden") == 0)
-        return prepareEden(e, saveDir, player, players, level, missingKeys, err);
+        return prepareEden(e, romPath, saveDir, player, players, level, missingKeys, err);
     if (std::strcmp(e.core, "rpcs3") == 0)
-        return prepareRpcs3(e, entryPath, saveDir, player, title, players, level, missingKeys, err);
+        return prepareRpcs3(e, entryPath, saveDir, player, title, players, level, guns,
+                            missingKeys, err);
     if (std::strcmp(e.core, "xemu") == 0)
         return prepareXemu(e, entryPath, players, level, missingKeys, err);
     if (std::strcmp(e.core, "xenia") == 0) return prepareXenia(e, saveDir, err);
@@ -534,9 +716,18 @@ bool prepare(const Emulator& e, const std::string& entryPath, const std::string&
     if (std::strcmp(e.core, "vita3k") == 0)
         return prepareVita3k(e, entryPath, saveDir, player, players, level, missingKeys, err);
     if (std::strcmp(e.core, "sm2emu") == 0)
-        return prepareSm2emu(e, saveDir, players, level, err);
+        return prepareSm2emu(e, saveDir, players, level, guns, err);
     if (std::strcmp(e.core, "supermodel") == 0)
-        return prepareSupermodel(e, romPath, saveDir, players, level, err);
+        return prepareSupermodel(e, romPath, saveDir, players, level, guns, err);
+    if (std::strcmp(e.core, "xemu-chihiro") == 0)
+        return prepareChihiro(e, saveDir, players, level, guns, missingKeys, err);
+    if (std::strcmp(e.core, "linuxloader") == 0)
+        return prepareLindbergh(e, saveDir, players, level, guns,
+                                lindberghBoard(platformSlug), err);
+    if (std::strcmp(e.core, "windowsarcadeloader") == 0)
+        return prepareWindows(e, romPath, saveDir, players, level, guns, err);
+    if (std::strcmp(e.core, "vpinball") == 0)
+        return prepareVpx(e, romPath, romId, players, level, err);
     *err = std::string("nothing prepares ") + e.core;
     return false;
 }
@@ -559,6 +750,36 @@ std::string saveRoot(const Emulator& e, const std::string& saveDir) {
     if (std::strcmp(e.core, "sm2emu") == 0) return sm2emuNvram(saveDir);
     // Model 3: the board's NVRAM, as Supermodel names it.
     if (std::strcmp(e.core, "supermodel") == 0) return supermodelNvram(saveDir);
+    // Chihiro: the board's backup, the media board's, and a player's card,
+    // as xemu-chihiro names them (standalone_chihiro.cpp).
+    if (std::strcmp(e.core, "xemu-chihiro") == 0) return chihiroSaves(saveDir);
+    // Lindbergh: the board's `eeprom.bin` and `sram.bin` and a player's
+    // cards, as Linux Loader is told to name them, and a TeknoParrot game's
+    // layer over its folder, `game/` (standalone_lindbergh.cpp).
+    if (std::strcmp(e.core, "linuxloader") == 0) return lindberghSaves(saveDir);
+    // Windows arcade boards: this person's layers over the game's folder and
+    // the Windows setup (standalone_windows.cpp).
+    if (std::strcmp(e.core, "windowsarcadeloader") == 0) return windowsSaves(saveDir);
+    // Pinball: what VPX and PinMAME write into the table's folder, under
+    // the same paths (standalone_vpx.cpp).
+    if (std::strcmp(e.core, "vpinball") == 0) return vpxSaveRoot(saveDir);
+    return {};
+}
+
+bool hasPictureLevels(const Emulator& e, const std::string& romPath) {
+    if (std::strcmp(e.core, "windowsarcadeloader") != 0) return true;
+    return !arcadematch::windowsGame(arcadematch::windowsGameId(romPath)).options.empty();
+}
+
+bool turnsArcadePads(const Emulator& e, const std::string& romPath) {
+    if (std::strcmp(e.core, "windowsarcadeloader") != 0) return false;
+    const arcadematch::WindowsGame game =
+        arcadematch::windowsGame(arcadematch::windowsGameId(romPath));
+    return game.known && !game.ownPadLayout;
+}
+
+std::string aloneSave(const Emulator& e, const std::string& romPath) {
+    if (std::strcmp(e.core, "xemu-chihiro") == 0) return chihiroAloneSave(e, romPath);
     return {};
 }
 
@@ -568,27 +789,36 @@ std::string saveProfile(const Emulator& e) {
 }
 
 bool beforeStart(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
-                 const std::string& player, const std::string& note, std::string* err) {
+                 const std::string& player, const std::string& note,
+                 const std::string& platformSlug, std::string* err) {
     // The note first, in the person's folder: from here until the save is
     // zipped, the emulator writes there and nothing has been sent.
     if (e.notesPlaying && !writePlayingNote(saveDir, note)) {
         *err = "could not mark " + saveDir + " as playing";
         return false;
     }
-    if (std::strcmp(e.core, "xenia") == 0) return xeniaBeforeStart(saveDir, player, err);
+    if (std::strcmp(e.core, "xenia") == 0) return xeniaBeforeStart(entryPath, saveDir, player, err);
+    if (std::strcmp(e.core, "windowsarcadeloader") == 0)
+        return windowsBeforeStart(e, entryPath, saveDir, err);
+    if (std::strcmp(e.core, "linuxloader") == 0)
+        return lindberghBeforeStart(e, entryPath, saveDir, platformSlug, err);
+    if (std::strcmp(e.core, "vpinball") == 0) return vpxBeforeStart(entryPath, saveDir, note, err);
     if (std::strcmp(e.core, "xemu") != 0) return true;
     return xemuBeforeStart(e, entryPath, saveDir, note, err);
 }
 
 bool afterEnd(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
               std::string* err) {
+    if (std::strcmp(e.core, "windowsarcadeloader") == 0) windowsAfterEnd(e, entryPath, saveDir);
+    if (std::strcmp(e.core, "linuxloader") == 0) unmountGame(e);
+    if (std::strcmp(e.core, "vpinball") == 0) return vpxAfterEnd(entryPath, saveDir, err);
     if (std::strcmp(e.core, "xemu") != 0) return true;
     return xemuAfterEnd(e, entryPath, saveDir, err);
 }
 
 // The note in the person's folder goes, whichever wrote it: beforeStart
 // (`notesPlaying`), or another person's start that brought this person's
-// Xbox saves off the drive for them (App::recoverDriveSaves). Nothing else
+// saves out of a game's folder for them (App::recoverDriveSaves). Nothing else
 // is ever there, and one that is not there costs nothing.
 void finished(const Emulator&, const std::string& saveDir) {
     removePlayingNote(saveDir);
@@ -611,7 +841,7 @@ void removePlayingNote(const std::string& folder) {
 }
 
 bool Run::start(const Emulator& e, const std::string& romPath, const std::string& entryPath,
-                const std::string& saveDir, quality::Level level, std::string* err) {
+                const std::string& saveDir, quality::Level level, bool guns, std::string* err) {
     emu_ = &e;
     ended_ = End::None;
     program_ = -1;
@@ -620,7 +850,10 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
     oldKeys_ = false;
     noLicence_ = false;
     froze_ = false;
+    readyLine_ = std::strcmp(e.core, "vpinball") == 0 ? "Startup done" : nullptr;
+    ready_ = readyLine_ == nullptr;
     frozen_ = false;
+    frozenPids_.clear();
     sawGameTitle_ = false;
     titleCheckMs_ = 0;
     errorCheckMs_ = 0;
@@ -703,8 +936,16 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
             sm2emuArgs(full, dir, saveDir, romPath);
         } else if (std::strcmp(e.core, "supermodel") == 0) {
             supermodelArgs(full, e, dir, romPath);
+        } else if (std::strcmp(e.core, "xemu-chihiro") == 0) {
+            chihiroArgs(full, saveDir, romPath);
+        } else if (std::strcmp(e.core, "linuxloader") == 0) {
+            lindberghArgs(full, e, romPath, entryPath);
+        } else if (std::strcmp(e.core, "windowsarcadeloader") == 0) {
+            windowsArgs(full, e, romPath, entryPath, saveDir);
+        } else if (std::strcmp(e.core, "vpinball") == 0) {
+            vpxArgs(full, dir, romPath);
         } else {
-            full.insert(full.end(), {"--no-gui", "--fullscreen", romPath});
+            rpcs3Args(full, e, romPath, guns);   // the one program in the image left
         }
         root_ = proc::spawn(full, out);
         if (root_ <= 0) {
@@ -753,23 +994,46 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
 
 // The emulator itself, below what was started. A program in the image is
 // bwrap's one child, whatever it calls itself (Cemu names its main thread
-// "cemu"); a Flatpak's is found by its name.
+// "cemu"); a Flatpak's is found by its name, and so is one in a process space
+// of its own (`ownPidSpace`), where bwrap's child is that space's first
+// process and the emulator is below it.
 int Run::findProgram() const {
-    return proc::findDescendant(root_, emu_->binary ? "" : emu_->program);
+    return proc::findDescendant(root_,
+                                emu_->binary && !emu_->ownPidSpace ? "" : emu_->program);
 }
 
 void Run::freeze() {
     if (!active() || frozen_ || stopping()) return;
     if (program_ <= 0) program_ = findProgram();
     if (program_ <= 0) return;
-    ::kill(program_, SIGSTOP);
+    if (emu_->ownPidSpace) {
+        // EVERY PROCESS OF ITS SANDBOX (`ownPidSpace`): the game, Wine's
+        // server and services, the launcher. The same ones are carried on
+        // by thaw, whatever has started since.
+        frozenPids_ = proc::descendants(root_);
+        for (const int pid : frozenPids_) ::kill(pid, SIGSTOP);
+    } else if (emu_->gameIsChild) {
+        // A GAME THE EMULATOR STARTS AS A CHILD (`gameIsChild`) stops with it:
+        // the whole process group, which the sandbox, the emulator and the
+        // game share (proc::spawn).
+        ::kill(-root_, SIGSTOP);
+    } else {
+        ::kill(program_, SIGSTOP);
+    }
     frozen_ = true;
     std::fprintf(stderr, "[standalone] %s frozen\n", emu_->program);
 }
 
 void Run::thaw() {
     if (!frozen_) return;
-    if (program_ > 0) ::kill(program_, SIGCONT);
+    if (emu_->ownPidSpace) {
+        for (const int pid : frozenPids_) ::kill(pid, SIGCONT);
+        frozenPids_.clear();
+    } else if (emu_->gameIsChild) {
+        ::kill(-root_, SIGCONT);
+    } else if (program_ > 0) {
+        ::kill(program_, SIGCONT);
+    }
     frozen_ = false;
     std::fprintf(stderr, "[standalone] %s thawed\n", emu_->program);
 }
@@ -779,7 +1043,15 @@ void Run::stop() {
     thaw();
     stopAtMs_ = nowMs();
     if (program_ <= 0) program_ = findProgram();
-    if (program_ > 0 && emu_->closesByWindow && gTitles.closeWindowsOf(program_) > 0) {
+    if (program_ > 0 && emu_->quitsOnGuide) {
+        // ITS OWN QUIT, on player 1's Guide (`quitsOnGuide`), held until it
+        // has gone: it reads the button once a frame, and a press let go in
+        // the same frame is never seen. Let go with the controllers
+        // (vpad::close, finishStandalone).
+        cab::vpad::button(0, SDL_GAMEPAD_BUTTON_GUIDE, true);
+        std::fprintf(stderr, "[standalone] pressed Guide on player 1's controller to close %s "
+                     "(pid %d)\n", emu_->program, program_);
+    } else if (program_ > 0 && emu_->closesByWindow && gTitles.closeWindowsOf(program_) > 0) {
         std::fprintf(stderr, "[standalone] asked %s's window (pid %d) to close\n",
                      emu_->program, program_);
     } else if (program_ > 0) {
@@ -823,6 +1095,10 @@ bool Run::poll() {
             ended_ = End::CouldNotLoad;
         } else if (stopping()) {
             ended_ = End::Asked;
+        } else if (emu_->neverQuits) {
+            // NOBODY ASKED, AND ITS GAMES NEVER QUIT (`neverQuits`): in the
+            // first minute it could not be started, after it it crashed.
+            ended_ = ran < kLoadWatchMs ? End::CouldNotLoad : End::Crashed;
         } else if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
             ended_ = End::Quit;
         } else {
@@ -835,6 +1111,7 @@ bool Run::poll() {
         program_ = -1;
         stopAtMs_ = 0;
         frozen_ = false;
+        frozenPids_.clear();
         gTitles.close();
         if (qmpFd_ >= 0) ::close(qmpFd_);
         qmpFd_ = -1;
@@ -866,12 +1143,18 @@ bool Run::poll() {
     // which is a crash to the person holding the controller. Read twice a
     // second, only what was added since the last read.
     const bool watchFreeze = emu_->froze && !froze_ && now - logCheckMs_ >= 500;
-    if (!stopping() && (watchLoad || watchFreeze)) {
+    // AND THE LINE THAT SAYS IT IS READY (ready()), five times a second.
+    const bool watchReady = !ready_ && now - logCheckMs_ >= 200;
+    if (!stopping() && (watchLoad || watchFreeze || watchReady)) {
         logCheckMs_ = now;
         if (FILE* f = std::fopen(logPath_.c_str(), "r")) {
             std::fseek(f, logRead_, SEEK_SET);
             char line[1024];
             while (std::fgets(line, sizeof line, f)) {
+                if (!ready_ && std::strstr(line, readyLine_)) {
+                    std::fprintf(stderr, "[standalone] %s is ready\n", emu_->program);
+                    ready_ = true;
+                }
                 if (watchLoad && ((emu_->loadFailed[0] && std::strstr(line, emu_->loadFailed[0])) ||
                                   (emu_->loadFailed[1] && std::strstr(line, emu_->loadFailed[1])))) {
                     std::fprintf(stderr, "[standalone] %s could not load the game: %s",

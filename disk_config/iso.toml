@@ -1,5 +1,9 @@
 # Installer ISO configuration.
 #
+# Derived from the Universal Blue image-template (Apache-2.0):
+#   https://github.com/ublue-os/image-template
+# and changed for CabinetOS. The licence text: licences/ublue-image-template.txt.
+#
 # This produces an Anaconda installer that writes CabinetOS to the target
 # machine's internal drive. It asks one thing, which drive it is about to
 # erase, and keeps one screen, Time & Date; everything else is answered here.

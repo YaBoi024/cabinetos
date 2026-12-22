@@ -10,6 +10,7 @@
 #include <cstdio>
 
 #include "batteryrow.h"
+#include "look.h"
 #include "platform.h"
 #include "storage.h"
 
@@ -252,6 +253,15 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             const float fade = i == BarLinkUp ? linkupBarFade(linkupRoom) : 1.0f;
             const bool on = barFocused && barSlot == i;
             const bool sel = (i == selected);
+            barFocusLook[i].retarget(on ? 1.0f : 0.0f, kFocusDuration);
+            barSelectLook[i].retarget(sel ? 1.0f : 0.0f, kFocusDuration);
+            barFocusLook[i].tick(dt);
+            barSelectLook[i].tick(dt);
+            const float fl = barFocusLook[i].value();
+            const float sl = barSelectLook[i].value();
+            // The pill's tint: the selected one's, rising to the focused
+            // one's as focus arrives.
+            const float tint = kSelectedTint * sl + (kFocusedTint - kSelectedTint * sl) * fl;
             // Greyed in place while the console cannot reach its RomM server, so
             // the bar's items do not move when the server drops or comes back.
             const bool greyed = i == BarLinkUp && linkupOffline();
@@ -262,13 +272,9 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             // system's two tints. A cyan underline under the selected one
             // was tried on 2026-09-21 and withdrawn the same minute —
             // MMagTech, looking at it: *"nevermind drop that looks bad."*
-            //
-            // The objection it was answering is still open and written down
-            // here rather than lost: 0.35 against 0.25 is a difference you
-            // can measure and can barely see from a sofa, so which
-            // destination you are standing in is weakly said. Whatever
-            // answers it next, it is not a second colour on the bar.
-            if (on || sel) {
+            // What it was answering, where you are being weakly said, was
+            // answered by a stronger selected tint instead (design.h).
+            if (tint > 0.0f) {
                 // Treatment 2, the text-control one, the same as Resume: a
                 // tinted pill rather than a scale, because a destination
                 // growing would shove its neighbours along.
@@ -291,11 +297,11 @@ void App::drawBar(bool gameUp, float sc, float dt) {
                 const float ph = barHeight - kBarPillInsetY * 2.0f;
                 renderer.draw(ui::Rect{bx - kBarPillPadX, barTop + kBarPillInsetY,
                                        w + kBarPillPadX * 2.0f, ph, ph * 0.5f,
-                                       ui::Color::white((on ? kFocusedTint
-                                                            : kSelectedTint) * fade)});
+                                       ui::Color::white(look::sheen(tint * fade))});
             }
             text.draw(renderer, kBarLabels[i], bx, barBaseline, barStyle,
-                      ui::Color::white((greyed ? kSettingsUnbuiltAlpha : on || sel ? 1.0f : 0.65f) * fade), sc);
+                      ui::Color::white((greyed ? kSettingsUnbuiltAlpha
+                                               : 0.65f + 0.35f * std::max(fl, sl)) * fade), sc);
             bx += (w + gap) * (i == BarLinkUp ? linkupRoom : 1.0f);
         }
 
@@ -385,10 +391,10 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             const float left = discX - 10.0f - nameW - kChipPillPadX;
             const float right = discX + discD + 12.0f;
             renderer.draw(ui::Rect{left, barTop + kChipPillInsetY, right - left, ph,
-                                   ph * 0.5f, ui::Color::white(kFocusedTint)});
+                                   ph * 0.5f, ui::Color::white(look::sheen(kFocusedTint))});
         }
         renderer.draw(ui::Rect{discX, discY, discD, discD, discD * 0.5f,
-                               ui::Color::white(chipOn ? 0.34f : 0.22f)});
+                               ui::Color::white(look::sheen(chipOn ? 0.34f : 0.22f))});
         // WHERE THE PANEL HANGS FROM. The app knows where the chip is; the
         // screen must not guess, or the panel drifts the day the bar moves.
         accountScreen.setAnchor(discX + discD, barTop + barHeight + 12.0f);
@@ -440,7 +446,7 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             const float ph = barHeight - kInsetY * 2.0f;
             const float px = leftOfChip - 12.0f - ow - kPadX * 2.0f;
             renderer.draw(ui::Rect{px, barTop + kInsetY, ow + kPadX * 2.0f, ph, ph * 0.5f,
-                                   ui::Color::white(0.22f)});
+                                   ui::Color::white(look::sheen(0.22f))});
             text.draw(renderer, kOffline, px + kPadX,
                       barTop + (barHeight - text.lineHeight(os, sc)) * 0.5f +
                           text.ascent(os, sc),
@@ -466,10 +472,11 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             const int64_t got = launchJob.got.load();
             const int64_t total = launchJob.total.load();
             // Installing has no fraction either (RPCS3 says nothing while
-            // it works), so it turns the same way.
+            // it works), nor has setting up Windows, so they turn the same way.
             const bool unpacking =
                 launchJob.stage.load() == LaunchJob::Stage::Unpacking ||
-                launchJob.stage.load() == LaunchJob::Stage::Installing;
+                launchJob.stage.load() == LaunchJob::Stage::Installing ||
+                launchJob.stage.load() == LaunchJob::Stage::SettingUpWindows;
             // Clear of the chip's focus pill (kChipPillPadX), so the two
             // never touch when focus lands on the chip.
             const float chipLeft = leftOfChip;
@@ -503,7 +510,7 @@ void App::drawBar(bool gameUp, float sc, float dt) {
                 ui::Rect track{cx - ringD * 0.5f, cy - ringD * 0.5f, ringD, ringD,
                                ringD * 0.5f, ui::Color::white(0.0f)};
                 track.border = stroke;
-                track.borderColor = ui::Color::white(0.28f);
+                track.borderColor = ui::Color::white(look::sheen(0.28f));
                 renderer.draw(track);
             }
             if (unpacking) {

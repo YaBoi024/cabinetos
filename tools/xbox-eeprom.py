@@ -1,4 +1,21 @@
 #!/usr/bin/env python3
+#
+# NOT MIT LIKE THE REST OF tools/. This file is xemu's EEPROM generator,
+# hw/xbox/eeprom_generation.c at v0.8.136
+# (github.com/xemu-project/xemu, commit fc24584ce88f), translated into Python
+# and changed for CabinetOS: the video flags below are set, and --check is
+# added. That file says:
+#
+#   Copyright (c) 2020 Mike Davis
+#   Copyright (c) 2024 Ryan Wendland
+#
+#   This library is free software; you can redistribute it and/or modify it
+#   under the terms of the GNU Lesser General Public License as published by
+#   the Free Software Foundation; either version 2 of the License, or (at your
+#   option) any later version.
+#
+# So this file is under the same terms. The licence text is
+# licences/xemu-eeprom-lgpl.txt.
 """The one Xbox EEPROM every CabinetOS console uses.
 
 WHY ONE, AND WHY IT NEVER CHANGES. Some Xbox games lock their saves to the

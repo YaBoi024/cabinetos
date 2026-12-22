@@ -3,6 +3,7 @@
 #
 # Derived from the Universal Blue image-template (Apache-2.0):
 #   https://github.com/ublue-os/image-template
+# and changed for CabinetOS. The licence text: licences/ublue-image-template.txt.
 #
 # Pull requests run the lint and the frontend compile; the image is built and
 # published only from main and testing, so a PR from anyone can never
@@ -43,13 +44,16 @@ on:
     # ignoring its folder; the last pattern that matches wins.
     # `.github/**` is named because GitHub's documentation does not say `**`
     # reaches a folder whose name starts with a dot, and a workflow change
-    # built before. ci/promote-tested.sh ignores the same files, and the push
-    # trigger below has the same list; keep all three the same.
+    # built before. `fork-kit/` is the kit for running a version of one's own
+    # in a fork (#860), never in the image. ci/promote-tested.sh ignores the
+    # same files, the push trigger below has the same list, and changelog.yml
+    # filters the same way; keep all four the same.
     paths:
       - '**'
       - '.github/**'
       - '!**.md'
       - '!docs/**'
+      - '!fork-kit/**'
       - 'docs/LICENCES.md'
   push:
     branches:
@@ -67,6 +71,7 @@ on:
       - '.github/**'
       - '!**.md'
       - '!docs/**'
+      - '!fork-kit/**'
       - 'docs/LICENCES.md'
   workflow_dispatch:
 
@@ -261,6 +266,25 @@ jobs:
     if: ${{ !cancelled() && !failure() && needs.promote.outputs.promoted != 'true' && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/build-supermodel.yml
 
+  # SEGA CHIHIRO, xemu-chihiro built from source at a pin
+  # (build-xemu-chihiro.yml), with its catalogue, and the same refusal:
+  # ci/stage-image-payload.sh will not build an image without it.
+  chihiro:
+    name: Chihiro
+    needs: [lint, promote]
+    if: ${{ !cancelled() && !failure() && needs.promote.outputs.promoted != 'true' && github.event_name != 'pull_request' }}
+    uses: ./.github/workflows/build-xemu-chihiro.yml
+
+  # WINDOWS ARCADE, windowsarcadeloader built from source at a pin
+  # (build-windowsarcadeloader.yml), with its catalogue and files list, and
+  # the same refusal: ci/stage-image-payload.sh will not build an image
+  # without it. Its Wine, GE-Proton, is a pinned download (below).
+  windowsarcade:
+    name: Windows Arcade
+    needs: [lint, promote]
+    if: ${{ !cancelled() && !failure() && needs.promote.outputs.promoted != 'true' && github.event_name != 'pull_request' }}
+    uses: ./.github/workflows/build-windowsarcadeloader.yml
+
   # REMOTE PLAY, Sunshine built at its pin with our patch (build-sunshine.yml,
   # #304), with the same refusal: ci/stage-image-payload.sh will not build an
   # image without it.
@@ -284,7 +308,7 @@ jobs:
 
   build_push:
     name: Build and push image
-    needs: [lint, promote, frontend, cores, playstation2, wiiu, model2, model3, sunshine, mame]
+    needs: [lint, promote, frontend, cores, playstation2, wiiu, model2, model3, chihiro, windowsarcade, sunshine, mame]
     if: ${{ !cancelled() && !failure() && needs.promote.outputs.promoted != 'true' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
 
@@ -302,14 +326,16 @@ jobs:
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
 
       # The frontend and the Wii bridge, the cores, PlayStation 2, MAME 0.289,
-      # Wii U, Model 2, Model 3 and Sunshine, from the jobs above. Merged into
-      # one directory, which works because each artifact was staged into the
-      # payload's own folders (bin/, cores/, system/, mame/, cemu/, sm2emu/,
-      # supermodel/, sunshine/) and no two of them hold a file of the same
-      # name: bin/ comes from the frontend, cores/ has one .so per core plus
-      # the PS2 emulator and its libraries, system/ has PPSSPP's, Dolphin's
-      # and PCSX2's files under different directories, mame/, cemu/, sm2emu/,
-      # supermodel/ and sunshine/ one emulator each.
+      # Wii U, Model 2, Model 3, Chihiro, Windows Arcade and Sunshine, from
+      # the jobs above. Merged into one directory, which works because each
+      # artifact was staged into the payload's own folders (bin/, cores/,
+      # system/, mame/, cemu/, sm2emu/, supermodel/, xemu-chihiro/,
+      # windowsarcadeloader/, sunshine/) and no two of them hold a file of the
+      # same name: bin/ comes from the frontend, cores/ has one .so per core
+      # plus the PS2 emulator and its libraries, system/ has PPSSPP's,
+      # Dolphin's and PCSX2's files under different directories, mame/,
+      # cemu/, sm2emu/, supermodel/, xemu-chihiro/, windowsarcadeloader/ and
+      # sunshine/ one emulator each.
       - name: Fetch the frontend and the cores
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # v7.0.0
         with:
@@ -329,7 +355,7 @@ jobs:
         run: ci/stage-image-payload.sh .artifacts
 
       # THE FILES THE IMAGE BUILD WOULD DOWNLOAD FROM OUTSIDE (RPCS3, Xenia
-      # Edge, xemu's drive), kept in the Actions cache so a release site that
+      # Edge, xemu's drive, GE-Proton for Windows Arcade), kept in the Actions cache so a release site that
       # answers 500 cannot fail a build (RPCS3's, 2026-10-12). The key is the
       # install scripts' own pins; the scripts check each sha256 again.
       # ci/fetch-pinned.sh. The key is read on its own line: inside echo's
@@ -349,6 +375,14 @@ jobs:
 
       - name: Pinned downloads, into the payload
         run: ci/fetch-pinned.sh fetch .downloads image_payload/downloads
+
+      # LINUX LOADER'S CATALOGUE (#620): which Lindbergh games it plays, made
+      # from its source at the commit of the release
+      # build_files/install-linuxloader.sh pins, which puts it beside the
+      # cores. The loader itself is that release's AppImage, a pinned download
+      # above, so no job builds it.
+      - name: Linux Loader's catalogue, into the payload
+        run: cores/arcade-sets.sh linuxloader image_payload/linuxloader
 
       # THE VECTREX GAMES' SCREEN SHEETS (#224): libretro/overlay-borders'
       # Game Overlay folder at a pinned commit, each file checked by its
@@ -375,6 +409,10 @@ jobs:
         run: just check
 
       - name: Prepare environment
+        env:
+          # For a fork's first image only: ci/next-version.sh asks GitHub
+          # whether the package exists when its tags cannot be read (#860).
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           IMAGE_NAME=$(just image_name)
@@ -385,8 +423,9 @@ jobs:
             DEFAULT_TAG=testing
           fi
           # The version, 2026.09.28, numbered by the tags already published.
-          # A build that publishes must be able to read them.
-          CABINETOS_VERSION=$(ci/next-version.sh "${IMAGE_REGISTRY,,}/${IMAGE_NAME,,}")
+          # A build that publishes must be able to read them, unless there is
+          # no package yet (a fork's first image).
+          CABINETOS_VERSION=$(ci/next-version.sh --strict "${IMAGE_REGISTRY,,}/${IMAGE_NAME,,}")
           echo "Version: ${CABINETOS_VERSION}, tag: ${DEFAULT_TAG}"
           echo "IMAGE_NAME=${IMAGE_NAME,,}" >> "${GITHUB_ENV}"
           echo "DEFAULT_TAG=${DEFAULT_TAG}" >> "${GITHUB_ENV}"

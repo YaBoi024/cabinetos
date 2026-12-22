@@ -80,6 +80,7 @@ constexpr float kDarkSurface = 0.60f;  // panels
 constexpr float kDarkArtFill = 0.50f;  // the game-art glow, kept
 constexpr float kDarkArtScrim = 0.20f; // added to the black over it
 constexpr float kDarkRestDim = 0.18f;  // added to the black over a resting cover
+constexpr float kDarkSheen = 0.55f;    // every white surface drawn on top (sheen)
 
 constexpr float kChangeSeconds = 1.5f;
 
@@ -206,6 +207,7 @@ ui::Color surface() {
 float artFill(float standard) { return standard * (1.0f - (1.0f - kDarkArtFill) * darkness()); }
 float artScrim(float standard) { return std::min(1.0f, standard + kDarkArtScrim * darkness()); }
 float restDim(float standard) { return std::min(1.0f, standard + kDarkRestDim * darkness()); }
+float sheen(float standard) { return standard * (1.0f - (1.0f - kDarkSheen) * darkness()); }
 
 }  // namespace look
 

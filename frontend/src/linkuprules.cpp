@@ -123,6 +123,10 @@ bool handheldSystem(const std::string& slug) {
     return false;
 }
 
+bool friendCanPlay(bool playsHere, bool needsRemote, bool lightGun) {
+    return playsHere && !needsRemote && !lightGun;
+}
+
 bool systemOnInvite(const SystemSeen& s) {
     if (s.count == 0) return false;
     // Past a first page with none, the rest is read as its grid opens.
@@ -184,6 +188,11 @@ int test() {
     check(systemOnInvite({52, true, true, false}), "a system with a game a friend can play keeps its tile");
     check(!systemOnInvite({4, true, false, false}), "a system left with none a friend can play has no tile");
     check(systemOnInvite({900, true, false, true}), "a first page with none keeps the tile while more are to come");
+    check(friendCanPlay(true, false, false) && !friendCanPlay(false, false, false),
+          "a friend can be invited to a game that plays here, and not to one greyed here");
+    check(!friendCanPlay(true, true, false) && !friendCanPlay(true, false, true),
+          "nor to a Wii game that needs a Remote, nor to a light-gun game a gun plugged in here "
+          "plays");
     check(tidyCode("K7MR4QXT9HPVABCD") == "K7MR-4QXT-9HPV", "a code stops at 12 characters");
     check(codeComplete("K7MR-4QXT-9HPV"), "12 characters in 3 groups is complete");
     check(!codeComplete("K7MR-4QXT"), "8 characters is not");

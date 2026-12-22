@@ -162,7 +162,7 @@ fi
 #                       display in that process at all; see docs/lessons/emulators.md.
 #   WAYLAND_API=OFF     would pull in extra-cmake-modules and Wayland-Egl for a
 #                       windowing path this frontend will never use.
-#   USE_BACKTRACE=OFF   libbacktrace-devel is the one dependency Fedora 44 has
+#   USE_BACKTRACE=OFF   libbacktrace-devel is the one dependency Fedora 45 has
 #                       no package for. It is a crash-reporter nicety.
 #   POSITION_INDEPENDENT_CODE=ON
 #                       upstream's default, and load-bearing here rather than

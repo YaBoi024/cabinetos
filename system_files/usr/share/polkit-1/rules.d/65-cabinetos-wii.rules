@@ -1,4 +1,4 @@
-// "Pair a Wii Remote": the session may start the Wii's own search, the one
+// "Pair a Wii controller": the session may start the Wii's own search, the one
 // part of pairing a Wii Remote that needs root. docs/PROJECT.md open question
 // 35; issue #200; /usr/libexec/cabinetos-wii-search.
 polkit.addRule(function(action, subject) {

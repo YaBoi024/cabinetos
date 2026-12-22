@@ -16,17 +16,30 @@
 //   first car. It gets its number back when it returns.
 // - DURING A GAME, IF EVERY PAD GOES OFF, the first one back is player one.
 //   The two people put the pads down and picked up the wrong ones.
-// - A person can give a pad a number in Settings; the two pads swap. Closing
-//   up keeps the order, so the swap holds while both stay on.
+// - WHOEVER PRESSES PLAY LEADS THE GAME (MMagTech 2026-12-05,
+//   docs/decisions/2026-12-05-whoever-presses-play-leads.md): the controller
+//   that started it is player 1 for that game, and trades places with the
+//   old player 1; nobody else moves. A GUITAR'S START (#782) puts every
+//   guitar first instead: the one that pressed player 1, the other guitars
+//   after it, then the other controllers. Guitar Hero listens only to port 1
+//   in a song. A start by anything with no seat (a light gun, a Wii Remote,
+//   a key, a fifth controller) changes nothing. Play, a save on a game's
+//   page, Home's Resume, a 3DO's Start over on disc N (by the player 1 it
+//   had) and the game a LinkUp host picks all count; so does the Join of a
+//   LinkUp friend, whose session is its game on that console. The numbers go
+//   back as they were when the game ends, also when it never got going.
 //
 // Every pad still drives the menus. This decides only who a game hears.
 //
 // THE RULES ARE A CLASS WITH NO SDL IN IT, `Seats`, so `--players-test` can
-// walk every case headless. The functions below it are the SDL side.
+// walk every case headless. The functions below it are the SDL side. The
+// Sinden light guns are numbered by the same class, two seats of their own
+// (lightgun.cpp, #575).
 
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -38,6 +51,9 @@ struct Stick;
 namespace guitar {
 struct Layout;
 }
+namespace dancemat {
+struct Mat;
+}
 
 namespace players {
 
@@ -46,19 +62,39 @@ constexpr int kMax = 4;
 struct Seat {
     uint32_t id = 0;     // the pad in it now, 0 while held for one that went off
     std::string key;     // what the pad is, across a reconnect (its serial)
+    bool used = false;   // used in this game (Seats::use)
 };
 
 class Seats {
 public:
+    // At most `max` seats: the four players, or the two light guns.
+    explicit Seats(int max = kMax) : max_(max) {}
     // Seats a pad that just connected and returns its player, 0-based, or -1
-    // when all four are taken. A pad already seated keeps its seat.
+    // when every seat is taken. A pad already seated keeps its seat.
     int add(uint32_t id, const std::string& key);
     void remove(uint32_t id);
-    // Leaving a game closes up the seats held for pads that went off.
+    // Leaving a game closes up the seats held for pads that went off, and
+    // puts back the order its start changed (startedBy), also when the game
+    // never got going.
     void setInGame(bool on);
+    // A GAME STARTED BY `starter` (players.h, the rules): it trades seats
+    // with seat 1; when it is a guitar, it takes seat 1, the other guitars
+    // the seats after it and every other pad the rest, each kind in its
+    // order. A starter with no seat changes nothing. True when the order
+    // changed.
+    bool startedBy(uint32_t starter, const std::function<bool(uint32_t)>& isGuitar);
+    // The order is a start's until the game ends.
+    bool reordered() const { return !before_.empty(); }
     // Gives the pad in seat `a` the number `b` and the other pad `a`. Refused
-    // during a game, and for a seat with nobody in it.
+    // during a game, and for a seat with nobody in it. The light guns' Make
+    // player N (lightgun.cpp); the controllers have none.
     bool swap(int a, int b);
+    // A PAD USED IN THIS GAME: one that pressed a button, or moved a stick or
+    // a trigger past the dead zone, since the game started. Marked on its
+    // seat, so a pad that goes off and comes back to it keeps it, and cleared
+    // for every seat as a game starts (setInGame).
+    void use(uint32_t id);
+    bool used(uint32_t id) const;
 
     int playerOf(uint32_t id) const;
     uint32_t idOf(int player) const;
@@ -77,6 +113,8 @@ private:
     void closeUp();
     int seatOf(uint32_t id) const;
     std::vector<Seat> seats_;
+    std::vector<Seat> before_;   // the order before startedBy changed it
+    int max_;
     bool inGame_ = false;
     uint32_t friend_ = 0;
 };
@@ -98,11 +136,30 @@ void loadMappings();
 void added(SDL_JoystickID id);
 void removed(SDL_JoystickID id);
 void setInGame(bool on);
-bool swap(int a, int b);
+// A game is starting, started by the pad `starter` (0 for none): it is player
+// 1 for the game, or a guitar's start puts the guitars first
+// (Seats::startedBy). Called as the launch starts the game, before an
+// emulator is told its ports, and as a LinkUp friend joins.
+void startedBy(SDL_JoystickID starter);
+
+// A PAD GOING OFF PAUSES A GAME ONLY IF IT WAS USED IN IT (MMagTech,
+// 2026-11-28): a controller lying unused that went to sleep paused a two-gun
+// game nobody had touched it in. `used` marks the pad as it presses a button
+// or moves a stick or trigger past the dead zone (input.cpp, and
+// standalone_play.cpp while an emulator of its own has the controllers);
+// `usedInGame` is asked as it goes off, before `removed`. THE HOME BUTTON IS
+// NOT PLAY (2026-11-28): switching a controller off by hand is holding its
+// Home button (Xbox, PS, Switch alike), so counting that press made every
+// controller switched off by hand pause the game; `countsAsUse` says which
+// presses mark the pad, asked by both callers before `used`.
+bool countsAsUse(int button);
+void used(SDL_JoystickID id);
+bool usedInGame(SDL_JoystickID id);
 
 // REMOTE PLAY'S CONTROLLERS (issue #286, decided with MMagTech 2026-10-07).
 // A pad that arrives through a stream (Sunshine's virtual controller, known
-// by the name Sunshine gives it) is seated apart from the console's own. While
+// by the name Sunshine gives it or, for its PlayStation pad, by where it says
+// it is plugged in) is seated apart from the console's own. While
 // a stream is on, a game hears the stream's pads, players 1, 2... in the order
 // they came, and the console's own pads are set aside; when it ends, the
 // console's pads have their numbers back exactly as they were, and the
@@ -145,6 +202,9 @@ const fightstick::Stick* stick(SDL_JoystickID id);
 // The layout an open pad plays with as a guitar (guitar.h), or null for a pad
 // that is not one: told once, as the pad is opened, as a fight stick is.
 const ::guitar::Layout* guitar(SDL_JoystickID id);
+// The dance mat an open pad is (dancemat.h), or null for a pad that is not
+// one: told once, as the pad is opened, as a guitar is.
+const ::dancemat::Mat* danceMat(SDL_JoystickID id);
 int playerOf(SDL_JoystickID id);
 // How many players there are, counting a seat held for a pad that went off.
 int count();
@@ -152,7 +212,7 @@ int count();
 struct Pad {
     int player = -1;
     SDL_JoystickID id = 0;
-    std::string name;      // as the pad gives it; "Guitar" for a guitar
+    std::string name;      // as the pad gives it; "Guitar" for a guitar, "Dance mat" for a mat
     std::string address;   // "AA:BB:CC:DD:EE:01", Bluetooth only
 };
 // The seated pads that are on, player one first.
@@ -165,6 +225,7 @@ struct Held {
     int player = -1;
     std::string key;    // the pad, across a reconnect (its address or serial)
     std::string dir;
+    std::string address;   // its Bluetooth address, from the key; empty for a wired pad
     SDL_Gamepad* gp = nullptr;
     bool stream = false;   // a stream's pad: its battery entry is Sunshine's, not the pad's
 };

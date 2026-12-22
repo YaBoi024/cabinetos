@@ -136,7 +136,7 @@ void App::fillGrid(screens::Tile& t) {
     gridFills.push_back(std::move(f));
 }
 
-void App::openTile(const screens::Result& res) {
+void App::openTile(const screens::Result& res, bool quiet) {
     const auto& tiles = libraryScreen.visible();
     if (res.value < 0 || res.value >= static_cast<int>(tiles.size())) return;
     // THE GAMES ARE FETCHED HERE AND NOWHERE EARLIER — open
@@ -209,7 +209,33 @@ void App::openTile(const screens::Result& res) {
     fillGrid(*t);
     gridScreen.setLoadingMore(t->fetched < t->total);
     stack.push_back(Screen::Grid);
-    sound::play(sound::Cue::Activate);
+    if (!quiet) sound::play(sound::Cue::Activate);
+}
+
+// THE GRID A TAB SWITCH LEFT, opened again as the Library comes up
+// (goToDestination). Through openTile, so it is read again after a minute
+// like any reopening and shows what RomM has now; then focus goes back to the
+// game, wherever it has moved. Quiet: the tab switch made its own sound. A
+// tile no longer there (renamed, emptied, the other tab) leaves the Library
+// at its root, which is where it always started before.
+void App::reopenKeptGrid() {
+    const std::string query = keptGridQuery;
+    keptGridQuery.clear();
+    if (query.empty() || linkUp.picking) return;
+    const auto& tiles = libraryScreen.visible();
+    for (size_t i = 0; i < tiles.size(); ++i) {
+        if (tiles[i].query != query) continue;
+        const std::string title = tiles[i].title;
+        libraryScreen.focusTile(static_cast<int>(i));
+        openTile(screens::Result{screens::Action::OpenTile, static_cast<int>(i)},
+                 /*quiet=*/true);
+        if (here() != Screen::Grid) return;
+        gridScreen.focusGame(keptGridGame, cards);
+        const int c = gridScreen.focusedCard();
+        std::fprintf(stderr, "[library] back in %s at %s\n", title.c_str(),
+                     c >= 0 ? cards[static_cast<size_t>(c)].title.c_str() : "nothing");
+        return;
+    }
 }
 
 // ---- LinkUp's invite: the systems with a game a friend can play ----------

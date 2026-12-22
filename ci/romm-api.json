@@ -354,10 +354,6 @@
       "title": "Char Index",
       "type": "object"
      },
-     "filter_values": {
-      "$ref": "#/components/schemas/RomFiltersDict",
-      "description": "The options for the filter dropdowns. Every list is empty when `with_filter_values` is false."
-     },
      "items": {
       "items": {
        "$ref": "#/components/schemas/SimpleRomSchema"
@@ -404,8 +400,7 @@
      "limit",
      "offset",
      "char_index",
-     "rom_id_index",
-     "filter_values"
+     "rom_id_index"
     ],
     "title": "CustomLimitOffsetPage[SimpleRomSchema]",
     "type": "object"
@@ -3917,118 +3912,6 @@
      "category"
     ],
     "title": "RomFileSchema",
-    "type": "object"
-   },
-   "RomFiltersDict": {
-    "properties": {
-     "age_ratings": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Age Ratings",
-      "type": "array"
-     },
-     "collections": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Collections",
-      "type": "array"
-     },
-     "companies": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Companies",
-      "type": "array"
-     },
-     "developers": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Developers",
-      "type": "array"
-     },
-     "franchises": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Franchises",
-      "type": "array"
-     },
-     "game_modes": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Game Modes",
-      "type": "array"
-     },
-     "genres": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Genres",
-      "type": "array"
-     },
-     "languages": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Languages",
-      "type": "array"
-     },
-     "platforms": {
-      "items": {
-       "type": "integer"
-      },
-      "title": "Platforms",
-      "type": "array"
-     },
-     "player_counts": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Player Counts",
-      "type": "array"
-     },
-     "publishers": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Publishers",
-      "type": "array"
-     },
-     "regions": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Regions",
-      "type": "array"
-     },
-     "tags": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Tags",
-      "type": "array"
-     }
-    },
-    "required": [
-     "genres",
-     "franchises",
-     "collections",
-     "companies",
-     "publishers",
-     "developers",
-     "game_modes",
-     "age_ratings",
-     "player_counts",
-     "regions",
-     "languages",
-     "tags",
-     "platforms"
-    ],
-    "title": "RomFiltersDict",
     "type": "object"
    },
    "RomFlashpointMetadata": {
@@ -9155,7 +9038,7 @@
  },
  "info": {
   "title": "RomM API",
-  "version": "5.5.0-beta.1"
+  "version": "5.5.0-beta.3"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -10165,14 +10048,14 @@
       }
      },
      {
-      "description": "The number of items to return, such as 72. Defaults to 50. The maximum is 10,000.",
+      "description": "The number of items to return, such as 72. Defaults to 50. The maximum is 1,000.",
       "in": "query",
       "name": "limit",
       "required": false,
       "schema": {
        "default": 50,
-       "description": "The number of items to return, such as 72. Defaults to 50. The maximum is 10,000.",
-       "maximum": 10000,
+       "description": "The number of items to return, such as 72. Defaults to 50. The maximum is 1,000.",
+       "maximum": 1000,
        "minimum": 1,
        "title": "Limit",
        "type": "integer"
@@ -10316,18 +10199,6 @@
        "default": true,
        "description": "Whether to return `char_index`: a map from each first letter to the position in the full result where it starts, for an A to Z jump bar. `{\"A\": 0, \"B\": 38}` means the first rom starting with B is at position 38. It is empty when the sort is not alphabetical or a search is ranked by relevance.",
        "title": "With Char Index",
-       "type": "boolean"
-      }
-     },
-     {
-      "description": "Whether to return `filter_values`: the options for the filter dropdowns, as lists of the distinct genres, franchises, collections, companies, publishers, developers, game modes, age ratings, player counts, regions, languages, tags and platforms. The values come from all roms in the current platform, collection or search, ignoring the other filters, so selecting a value never removes the other options from the same dropdown.",
-      "in": "query",
-      "name": "with_filter_values",
-      "required": false,
-      "schema": {
-       "default": true,
-       "description": "Whether to return `filter_values`: the options for the filter dropdowns, as lists of the distinct genres, franchises, collections, companies, publishers, developers, game modes, age ratings, player counts, regions, languages, tags and platforms. The values come from all roms in the current platform, collection or search, ignoring the other filters, so selecting a value never removes the other options from the same dropdown.",
-       "title": "With Filter Values",
        "type": "boolean"
       }
      },
@@ -10504,7 +10375,7 @@
       }
      },
      {
-      "description": "Platform internal ids. Multiple values are allowed by repeating the parameter, and results that match any of the values will be returned.",
+      "description": "Platform internal ids. Multiple values are allowed by repeating the parameter, and results that match any of the values will be returned, or none of them when `platforms_logic` is 'none'.",
       "in": "query",
       "name": "platform_ids",
       "required": false,
@@ -10520,12 +10391,28 @@
          "type": "null"
         }
        ],
-       "description": "Platform internal ids. Multiple values are allowed by repeating the parameter, and results that match any of the values will be returned.",
+       "description": "Platform internal ids. Multiple values are allowed by repeating the parameter, and results that match any of the values will be returned, or none of them when `platforms_logic` is 'none'.",
        "title": "Platform Ids"
       }
      },
      {
-      "description": "Collection internal id.",
+      "description": "Logic operator for the platforms filter: 'any' (OR) or 'none' (NOT). A rom has one platform, so 'all' is not accepted.",
+      "in": "query",
+      "name": "platforms_logic",
+      "required": false,
+      "schema": {
+       "default": "any",
+       "description": "Logic operator for the platforms filter: 'any' (OR) or 'none' (NOT). A rom has one platform, so 'all' is not accepted.",
+       "enum": [
+        "any",
+        "none"
+       ],
+       "title": "Platforms Logic",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The ID of the collection.",
       "in": "query",
       "name": "collection_id",
       "required": false,
@@ -10539,12 +10426,12 @@
          "type": "null"
         }
        ],
-       "description": "Collection internal id.",
+       "description": "The ID of the collection.",
        "title": "Collection Id"
       }
      },
      {
-      "description": "Virtual collection internal id.",
+      "description": "The ID of the virtual collection.",
       "in": "query",
       "name": "virtual_collection_id",
       "required": false,
@@ -10557,12 +10444,12 @@
          "type": "null"
         }
        ],
-       "description": "Virtual collection internal id.",
+       "description": "The ID of the virtual collection.",
        "title": "Virtual Collection Id"
       }
      },
      {
-      "description": "Smart collection internal id.",
+      "description": "The ID of the smart collection.",
       "in": "query",
       "name": "smart_collection_id",
       "required": false,
@@ -10576,7 +10463,7 @@
          "type": "null"
         }
        ],
-       "description": "Smart collection internal id.",
+       "description": "The ID of the smart collection.",
        "title": "Smart Collection Id"
       }
      },
@@ -11082,6 +10969,44 @@
       }
      },
      {
+      "description": "Associated game mode, such as `Co-operative`. Multiple values are allowed by repeating the parameter, and results that match any of the values will be returned.",
+      "in": "query",
+      "name": "game_modes",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Associated game mode, such as `Co-operative`. Multiple values are allowed by repeating the parameter, and results that match any of the values will be returned.",
+       "title": "Game Modes"
+      }
+     },
+     {
+      "description": "Logic operator for game modes filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+      "in": "query",
+      "name": "game_modes_logic",
+      "required": false,
+      "schema": {
+       "default": "any",
+       "description": "Logic operator for game modes filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
+       "title": "Game Modes Logic",
+       "type": "string"
+      }
+     },
+     {
       "description": "Logic operator for genres filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
       "in": "query",
       "name": "genres_logic",
@@ -11089,6 +11014,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for genres filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Genres Logic",
        "type": "string"
       }
@@ -11101,6 +11031,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for franchises filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Franchises Logic",
        "type": "string"
       }
@@ -11113,6 +11048,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for collections filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Collections Logic",
        "type": "string"
       }
@@ -11125,6 +11065,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for companies filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Companies Logic",
        "type": "string"
       }
@@ -11137,6 +11082,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for publishers filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Publishers Logic",
        "type": "string"
       }
@@ -11149,6 +11099,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for developers filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Developers Logic",
        "type": "string"
       }
@@ -11161,6 +11116,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for age ratings filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Age Ratings Logic",
        "type": "string"
       }
@@ -11173,6 +11133,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for statuses filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Statuses Logic",
        "type": "string"
       }
@@ -11185,6 +11150,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for regions filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Regions Logic",
        "type": "string"
       }
@@ -11197,6 +11167,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for languages filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Languages Logic",
        "type": "string"
       }
@@ -11209,6 +11184,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for player counts filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Player Counts Logic",
        "type": "string"
       }
@@ -11221,6 +11201,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for metadata providers filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Metadata Providers Logic",
        "type": "string"
       }
@@ -11233,6 +11218,11 @@
       "schema": {
        "default": "any",
        "description": "Logic operator for tags filter: 'any' (OR), 'all' (AND) or 'none' (NOT).",
+       "enum": [
+        "any",
+        "all",
+        "none"
+       ],
        "title": "Tags Logic",
        "type": "string"
       }
@@ -11276,14 +11266,94 @@
       }
      },
      {
-      "description": "The number of items to return, such as 72. Defaults to 50. The maximum is 10,000.",
+      "description": "Earliest release year to include, in UTC. Roms without a release date are excluded.",
+      "in": "query",
+      "name": "release_year_min",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 9999,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Earliest release year to include, in UTC. Roms without a release date are excluded.",
+       "title": "Release Year Min"
+      }
+     },
+     {
+      "description": "Latest release year to include, in UTC. Roms without a release date are excluded.",
+      "in": "query",
+      "name": "release_year_max",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 9999,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Latest release year to include, in UTC. Roms without a release date are excluded.",
+       "title": "Release Year Max"
+      }
+     },
+     {
+      "description": "Minimum average rating from the metadata providers, on a scale of 0 to 100. Roms without a rating are excluded.",
+      "in": "query",
+      "name": "average_rating_min",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 100,
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Minimum average rating from the metadata providers, on a scale of 0 to 100. Roms without a rating are excluded.",
+       "title": "Average Rating Min"
+      }
+     },
+     {
+      "description": "Maximum average rating from the metadata providers, on a scale of 0 to 100. Roms without a rating are excluded.",
+      "in": "query",
+      "name": "average_rating_max",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 100,
+         "minimum": 0,
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Maximum average rating from the metadata providers, on a scale of 0 to 100. Roms without a rating are excluded.",
+       "title": "Average Rating Max"
+      }
+     },
+     {
+      "description": "The number of items to return, such as 72. Defaults to 50. The maximum is 1,000.",
       "in": "query",
       "name": "limit",
       "required": false,
       "schema": {
        "default": 50,
-       "description": "The number of items to return, such as 72. Defaults to 50. The maximum is 10,000.",
-       "maximum": 10000,
+       "description": "The number of items to return, such as 72. Defaults to 50. The maximum is 1,000.",
+       "maximum": 1000,
        "minimum": 1,
        "title": "Limit",
        "type": "integer"
@@ -11517,7 +11587,7 @@
       }
      },
      {
-      "description": "Comma-separated formats the client can read, such as `zso,iso`. The stored file is served when its format is listed, else a converted copy: 202 with Retry-After while it converts, 406 when no listed format can be produced. Single-file downloads only.",
+      "description": "Comma-separated formats the client can read, such as `zso,iso`. The stored file is served when its format is listed. Otherwise, a converted copy is served: 202 with Retry-After while it converts, 406 when no listed format can be produced. Single-file downloads only.",
       "in": "query",
       "name": "format",
       "required": false,
@@ -11530,7 +11600,7 @@
          "type": "null"
         }
        ],
-       "description": "Comma-separated formats the client can read, such as `zso,iso`. The stored file is served when its format is listed, else a converted copy: 202 with Retry-After while it converts, 406 when no listed format can be produced. Single-file downloads only.",
+       "description": "Comma-separated formats the client can read, such as `zso,iso`. The stored file is served when its format is listed. Otherwise, a converted copy is served: 202 with Retry-After while it converts, 406 when no listed format can be produced. Single-file downloads only.",
        "title": "Format"
       }
      }
@@ -12527,8 +12597,8 @@
   }
  },
  "x-cabinetos": {
-  "image": "docker.io/rommapp/romm@sha256:6a3e6d1a6110fefb1ce25b677b49f2f5aa8180bc560e1aa5e531838107e6f90e",
+  "image": "docker.io/rommapp/romm@sha256:19e96bae5980e6a55a7ee2fe31382d40205b39984d0556e45efc1f17d8c83859",
   "made by": "ci/fetch-romm-api.sh; never edited by hand",
-  "release": "5.5.0-beta.1"
+  "release": "5.5.0-beta.3"
  }
 }

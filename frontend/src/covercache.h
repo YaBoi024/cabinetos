@@ -58,8 +58,30 @@ void setServer(const std::string& address);
 // ImageCache's worker threads.
 std::vector<uint8_t> read(const std::string& key);
 
+// Marks a key's file as just used, so the size limit (evict) takes others
+// before it, and returns its size; 0 when it is not here. One stat and one
+// time stamp, no read: for the covers fetched ahead in the background
+// (covertiles.h), which pass over every game at every start.
+int64_t touch(const std::string& key);
+
+// THE COVERS FETCHED AHEAD ARE TAKEN LAST. Without this, a long scroll
+// through a library larger than the budget pushed out the shelves' covers,
+// which were fetched again at the next start, and pushed out what the scroll
+// had fetched in turn (measured 2026-12-06: 122 of 157 fetched again). The
+// ahead worker names each cover of its pass here; evict takes every other
+// file first. Cleared at the start of each pass.
+void keepAhead(const std::string& key);
+void keepNoneAhead();
+
 // Stores bytes under a key. Best effort in every direction: a failure to write
 // is not reported, because a console that cannot cache its art still draws it.
+//
+// IT KEEPS THE CACHE UNDER ITS BUDGET AS IT GOES. Once the start-up sweep has
+// counted what is here (evict), each write adds to the count, and a write that
+// takes it past budget() trims the least recently used on the writer's thread,
+// never the frame's, to a thirty-second under. Until 2026-12 the budget was
+// only checked at start-up, so a long evening's browsing of a large library
+// could pass it by any amount until the next.
 //
 // IT REFUSES TO WRITE INTO THE SYSTEM RESERVE. cache.h's rule is that a disk
 // full of games is a console that cannot update itself, and artwork is no more
@@ -125,15 +147,21 @@ void sweep(const std::vector<int>& livePlatformIds);
 // platform may still be listed. True when something went.
 bool forgetGame(int romId);
 
-// Deletes least-recently-used files until the cache is under `budgetBytes`.
-// The reserve check on write is a backstop that keeps the console updatable;
-// this is the actual policy.
+// Deletes least-recently-used files until the cache is under `budgetBytes`,
+// and counts what is left for write's running total. The reserve check on
+// write is a backstop that keeps the console updatable; this is the actual
+// policy. One at a time: a second call while one runs returns at once.
 void evict(int64_t budgetBytes);
 
-// What the cache is allowed to grow to. A library's whole art is about 332 MB
-// on the reference server and roughly 4 GB at twenty thousand games, so this
-// bites only on a large library or a small disk — which is the point, because
-// the alternative is that it bites on neither until the disk is full.
+// What the cache is allowed to grow to. A tile's cover (covertiles.h) is
+// about 100 KB, so this is every cover of a library of about ten thousand
+// games; a larger one keeps those it used last, and fetches the rest again as
+// they are scrolled to. It bites only on a large library or a small disk,
+// which is the point: the alternative is that it bites on neither until the
+// disk is full.
 inline constexpr int64_t kBudgetBytes = 1LL << 30;   // 1 GB
+int64_t budget();
+// For the self-test only: a budget small enough to pass with a few files.
+void setBudget(int64_t bytes);
 
 }  // namespace covercache

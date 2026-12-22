@@ -124,7 +124,9 @@ if [[ -s "$WORK/headers" ]]; then
 fi
 sort -u -o "$WORK/objects" "$WORK/objects"
 
-git archive "$BASE" frontend/Makefile frontend/src frontend/third_party wiibridge \
+# frontend/ps2 too: src/ps2.cpp includes ../ps2/CabinetPS2Slots.h, PCSX2's side
+# of the save slots, and without it the base cannot compile (#822).
+git archive "$BASE" frontend/Makefile frontend/src frontend/third_party frontend/ps2 wiibridge \
     | tar -x -C "$WORK/base"
 : > "$WORK/frontend-base.log"
 : > "$WORK/bridge-base.log"

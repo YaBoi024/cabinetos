@@ -152,7 +152,7 @@ mount "${loop}p4" "$work/root"
 deployments=("$work"/root/root/ostree/deploy/default/deploy/*.0)
 [[ ${#deployments[@]} == 1 && -f ${deployments[0]}.origin ]] ||
   fail "expected one deployment and its .origin, found ${deployments[*]}"
-origin=$(sed -E 's#^container-image-reference=.*ghcr\.io/mmagtech/cabinetos:.*#container-image-reference=ostree-image-signed:docker://ghcr.io/mmagtech/cabinetos:latest#' "${deployments[0]}.origin")
+origin=$(sed -E 's#^container-image-reference=.*ghcr\.io/yaboi024/cabinetos:.*#container-image-reference=ostree-image-signed:docker://ghcr.io/yaboi024/cabinetos:latest#' "${deployments[0]}.origin")
 grep -q '^container-image-reference=ostree-image-signed:' <<<"$origin" ||
   fail "the builder's .origin no longer names this image: $(cat "${deployments[0]}.origin")"
 printf '%s\n' "$origin" >"${deployments[0]}.origin"

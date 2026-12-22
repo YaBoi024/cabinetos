@@ -1,7 +1,9 @@
 // The RomM client's transport: every request goes out from here (get,
-// postJson and sendJson, postMultipart, fetchToFile, fetchBytes, fetchRange),
-// each on its own CURL handle, with the console-wide flag that says whether
-// the server is away. One does not: setFavorite makes a person's first
+// postJson and sendJson, postMultipart, fetchToFile, fetchBytes, fetchRange,
+// and fetchSaveAs, a save in another emulator's form), each on its own CURL
+// handle, with the console-wide flag that says whether the server is away,
+// the time a client gives up by or the flag that stops it (giveUpBy,
+// stopWhen), and which tokens are still in use (tokenHeld). One does not: setFavorite makes a person's first
 // Favorites collection on a handle of its own (romm_playdata.cpp). The client's other files (romm_pairing.cpp,
 // romm_library.cpp, romm_playdata.cpp, romm_snapshots.cpp, romm_codes.cpp)
 // ask through these.
@@ -22,6 +24,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -453,12 +456,16 @@ struct FileSink {
     int64_t got = 0;
     int64_t total = 0;
     bool aborted = false;
+    int failed = 0;   // the errno of a write the drive refused
 };
 
 size_t writeToFile(char* p, size_t sz, size_t n, void* user) {
     auto* s = static_cast<FileSink*>(user);
     const size_t bytes = sz * n;
-    if (std::fwrite(p, 1, bytes, s->f) != bytes) return 0;   // short write aborts curl
+    if (std::fwrite(p, 1, bytes, s->f) != bytes) {   // a short write aborts curl
+        s->failed = errno;
+        return 0;
+    }
     s->got += static_cast<int64_t>(bytes);
     return bytes;
 }
@@ -476,7 +483,8 @@ int reportProgress(void* user, curl_off_t dlTotal, curl_off_t dlNow, curl_off_t,
 }  // namespace
 
 bool Client::fetchToFile(const std::string& path, const std::string& destPath,
-                         const ProgressFn& onProgress, std::string* err) const {
+                         const ProgressFn& onProgress, std::string* err, bool* noRoom) const {
+    if (noRoom) *noRoom = false;
     CURL* c = curl_easy_init();
     if (c) tlsca::apply(c);
     if (!c) { if (err) *err = "curl init failed"; return false; }
@@ -488,6 +496,7 @@ bool Client::fetchToFile(const std::string& path, const std::string& destPath,
     FileSink sink;
     sink.f = std::fopen(partPath.c_str(), "wb");
     if (!sink.f) {
+        if (noRoom) *noRoom = cab::noRoom(errno);
         if (err) *err = "cannot write " + partPath;
         curl_easy_cleanup(c);
         return false;
@@ -531,10 +540,14 @@ bool Client::fetchToFile(const std::string& path, const std::string& destPath,
     // so neither is needed. A body that failed is thrown away, so only a
     // whole one is written out.
     const bool whole = !sink.aborted && rc == CURLE_OK && status < 300;
-    const bool written = whole && std::fflush(sink.f) == 0 &&
-                         (cab::keepsSizeWithBytes(partPath) || unsettled::note({destPath}) ||
+    bool written = whole && std::fflush(sink.f) == 0;
+    if (whole && !written) sink.failed = errno;
+    written = written && (cab::keepsSizeWithBytes(partPath) || unsettled::note({destPath}) ||
                           ::fsync(fileno(sink.f)) == 0);
+    if (whole && !written && !sink.failed) sink.failed = errno;
     const bool closed = std::fclose(sink.f) == 0;
+    if (!closed && !sink.failed) sink.failed = errno;
+    if (noRoom) *noRoom = cab::noRoom(sink.failed);
     if (hdrs) curl_slist_free_all(hdrs);
     curl_easy_cleanup(c);
 
@@ -717,16 +730,28 @@ std::vector<uint8_t> Client::fetchHead(const Game& g, size_t bytes) const {
 }
 
 std::vector<uint8_t> Client::fetchRange(const Game& g, uint64_t offset, size_t bytes) const {
-    std::vector<uint8_t> data;
-    if (bytes == 0 || g.id == 0) return data;
+    if (g.id == 0) return {};
     // The name in the path is RomM's and is escaped whole (encodeSegment):
     // `Sonic & Sega All-Stars Racing` must not become a query.
-    const std::string name = encodeSegment(g.fsName);
+    return rangeAt("/api/roms/" + std::to_string(g.id) + "/content/" + encodeSegment(g.fsName),
+                   offset, bytes);
+}
+
+std::vector<uint8_t> Client::fetchRange(int romId, const RomFile& f, uint64_t offset,
+                                        size_t bytes) const {
+    if (romId == 0 || f.id == 0) return {};
+    return rangeAt(romFilePath(romId, f), offset, bytes);
+}
+
+std::vector<uint8_t> Client::rangeAt(const std::string& path, uint64_t offset,
+                                     size_t bytes) const {
+    std::vector<uint8_t> data;
+    if (bytes == 0) return data;
     CURL* c = curl_easy_init();
     if (c) tlsca::apply(c);
     if (!c) return data;
     const Where at = where();
-    const std::string url = at.base + "/api/roms/" + std::to_string(g.id) + "/content/" + name;
+    const std::string url = at.base + path;
     const std::string range = std::to_string(offset) + "-" + std::to_string(offset + bytes - 1);
     curl_slist* hdrs = nullptr;
     if (!at.token.empty())

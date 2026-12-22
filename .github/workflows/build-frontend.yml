@@ -12,7 +12,7 @@
 # every core.
 #
 # What this asserts is modest and worth having: the tree compiles from a bare
-# checkout, in the same Fedora 44 container the cores and the VM use, with the
+# checkout, in the same Fedora 45 container the cores and the VM use, with the
 # warnings the Makefile asks for. It runs only what needs no screen: the option
 # tables and the self-tests (ci/run-self-tests.sh). The rest needs a Wayland
 # display and a GPU, and the test machine remains where that happens.
@@ -47,6 +47,7 @@ on:
     paths:
       - 'frontend/**'
       - 'wiibridge/**'
+      - 'normalpriority/**'
       - 'linkup/**'
       - 'cores/options/**'
       - '.github/workflows/build-frontend.yml'
@@ -127,6 +128,17 @@ jobs:
             exit 1
           fi
 
+      # THE NORMAL-PRIORITY LIBRARY (#840, normalpriority/): Linux Loader's
+      # games' real-time threads at normal priority, 32- and 64-bit, in the
+      # same container, and its test, a thread asked for at real-time
+      # priority with each build preloaded. A failure fails the job at once:
+      # without it Raw Thrills games end a second after their start.
+      - name: Compile and test the normal-priority library
+        run: |
+          set -euo pipefail
+          podman run --rm -v "$PWD/normalpriority":/src:Z -w /src cabinetos-builder \
+            make test 2>&1 | tee -a /tmp/build.log
+
       # LINKUP'S PROGRAM (#654, linkup/): its own program, in the same container, so a firewall can tell
       # it from the frontend. Built here so the image carries it beside the frontend that starts it. It
       # borrows the frontend's fileio.cpp and linkup_wire.h, so the whole repository is mounted.
@@ -204,7 +216,7 @@ jobs:
             frontend/build/cabinetos-frontend --check-option-tables cores/options
 
       # THE SELF-TESTS THAT NEED NO SCREEN, SERVER OR CONSOLE (#398): the
-      # table in CONTRIBUTING.md, "Running and testing", each in a scratch
+      # table in docs/reference/self-tests.md, each in a scratch
       # storage root, HOME and drive search. ci/run-self-tests.sh lists them
       # and the ones that cannot run here. Report only until
       # REPORT_ONLY_UNTIL, then a failure.
@@ -235,7 +247,12 @@ jobs:
           cp frontend/build/cabinetos-frontend artifact/bin/
           cp wiibridge/cabinetos-wii-bridge artifact/bin/
           cp linkup/cabinetos-linkup artifact/bin/
-          file artifact/bin/cabinetos-frontend artifact/bin/cabinetos-wii-bridge artifact/bin/cabinetos-linkup
+          for d in lib lib64; do
+            install -D -m 0755 "normalpriority/$d/libcabinetos-normal-priority.so" \
+              "artifact/normalpriority/$d/libcabinetos-normal-priority.so"
+          done
+          file artifact/bin/cabinetos-frontend artifact/bin/cabinetos-wii-bridge artifact/bin/cabinetos-linkup \
+            artifact/normalpriority/*/libcabinetos-normal-priority.so
 
       - name: Upload the frontend
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1

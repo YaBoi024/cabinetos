@@ -13,8 +13,8 @@
 //   still waiting to reach RomM is ever touched.
 //
 // NEVER ON A TIMER. A cached game on a half-empty disk costs nothing, and
-// deleting it only buys a re-download. Eviction happens when a download needs
-// the room and at no other moment. The one other removal is a game RomM no
+// deleting it only buys a re-download. Eviction happens when a download or a
+// system update needs the room (makeRoom) and at no other moment. The one other removal is a game RomM no
 // longer has, at a start with the server there (gonegames.h, #625): there is
 // nothing left to re-download.
 //
@@ -69,6 +69,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "pending.h"
@@ -190,11 +191,20 @@ struct Entry {
 };
 
 // Everything in `cache/` on this location, oldest first. There is nothing to
-// exclude and no rule to remember: if it is in there, it may go.
+// exclude and no rule to remember: if it is in there, it may go, but for a
+// game holding saves still only in its folder (holdsSavesInPlay).
 std::vector<Entry> candidates(const std::string& location);
 
+// Whether a game's folder holds saves still only in it: an Xbox game's drive
+// between the start of a game and the saves coming off it
+// (standalone::beforeStart's `.cabinetos-playing` note). Such a folder is
+// never deleted or emptied until they are off, which the next start of the
+// console sees to.
+bool holdsSavesInPlay(const std::string& entryPath);
+
 // Deletes least-recently-used games until `needBytes` are free, plus a margin so
-// the next few launches cost nothing. Returns the number of bytes freed.
+// the next few launches cost nothing, plus the room the drive keeps free for
+// itself (keptFree). Returns the number of bytes freed.
 //
 // `protectRomId` is the game being launched or running, which is never a
 // candidate however old its entry looks. Pass 0 when there is none.
@@ -205,6 +215,34 @@ std::vector<Entry> candidates(const std::string& location);
 // person.
 int64_t evictUntilFree(const std::string& location, int64_t needBytes,
                        int protectRomId = 0);
+
+// WHAT evictUntilFree CLEARS THE CACHE DOWN TO: `needBytes`, the margin on
+// it (kMarginFraction), and keptFree(location).
+int64_t evictionTarget(const std::string& location, int64_t needBytes);
+
+// THE ROOM A DRIVE KEEPS FREE FOR ITSELF (#766): the save floor below on
+// every drive, and on the console's own drive (storage::root()) the system
+// reserve too. The saves, the save states, the upload queue, the covers and,
+// on an installed console, the system update's download all land on the
+// console's own drive (`/var` and `/sysroot` are one btrfs volume); the one
+// save written elsewhere is an Xbox game's, into the drive image in its own
+// game folder while it plays (standalone_xemu.cpp), which can be on a games
+// drive, so that drive keeps the save floor and not the system reserve.
+// Without it a download cleared only what it asked for, so once cached
+// games filled the drive a save, a state or an update found none, and
+// nothing ever cleared any for them. A keep is refused against the same
+// room (mayKeep).
+int64_t keptFree(const std::string& location);
+
+// THE ONE ROOM CHECK BEFORE ANYTHING IS WRITTEN, on every route: clears the
+// cache (evictUntilFree) so `needBytes`, what the step will peak at, are free
+// with the drive's own room (keptFree) on top, and says whether `needBytes`
+// are free now. False is "Not enough space". The drive's own room is
+// cleared for but never refused for: a step that fits goes ahead, and only
+// what is not the cache (kept games, the game being played) can then hold it.
+// With `needBytes` 0 it only clears the cache down to the drive's own room,
+// for a step that writes there by itself (the system update, updateflow.cpp).
+bool makeRoom(const std::string& location, int64_t needBytes, int protectRomId = 0);
 
 // ONE GAME OUT OF THE CACHE, on every drive that is here, the way eviction
 // removes one: its entry and its manual, and never a folder holding saves not
@@ -222,6 +260,24 @@ inline constexpr double kMarginFraction = 0.10;
 // bytes is where filesystems begin to fail in interesting ways, and staying off
 // it costs nothing.
 inline constexpr double kOverheadFraction = 0.05;
+
+// THE ROOM FILES STILL TO COME DOWN ASK, with kOverheadFraction on top: each
+// file's size as the server gives it (`first`) when the copy here (`second`,
+// -1 when there is none) is not already that size. A file the server gives
+// no size for is fetched but counts nothing, since nothing is known of it.
+// The firmware step's (launch_routes.cpp), which fetches exactly those.
+int64_t roomForMissing(const std::vector<std::pair<int64_t, int64_t>>& wantHave);
+
+// THE ROOM A GAME TAKES AT ONCE while it comes down and unpacks: the file
+// downloaded and what it unpacks to, both on the drive until the unpacking
+// ends, and kOverheadFraction of the download on top. `unpackedBytes` is
+// what RomM lists the archive's members at, which are the sizes they unpack
+// to; with it 0 (not known) what it unpacks to is taken as the download's own
+// size again, and the route asks once more by the archive's own index
+// (romfile::unpackedSize) once it is down. The peak every route that unpacks
+// asks for before its first byte (launch_routes.cpp), and Download's
+// (launch.cpp, keptBytes).
+int64_t roomToUnpack(int64_t downloadBytes, int64_t unpackedBytes);
 
 // Marks a game as used now, so that oldest-first means anything at all.
 void touch(const std::string& entryPath);
@@ -246,17 +302,26 @@ void touch(const std::string& entryPath);
 //   the same games on a 4 TB drive as on a 32 GB one.
 //
 //   THE SYSTEM RESERVE protects the machine's ability to update itself, which
-//   needs room for a whole image. 5 GB, and the larger of the two. The cache is
-//   the system's to take, so this is checked when KEEPING and never against the
-//   cache.
+//   needs room for a whole image. 8 GB, and the larger of the two.
+//
+// BOTH ON THE CONSOLE'S OWN DRIVE, AND ONLY THE SAVE FLOOR ON A GAMES DRIVE
+// (keptFree): the system and the upload queue are never on a games drive, so
+// a games drive with room for a game takes it. The cache never holds either:
+// every room check clears it down to them (makeRoom), so they are refused for
+// only when KEEPING.
 //
 // Neither floor can protect data from itself: somebody offline for a week fills
 // the disk with their own upload queue and no reserve helps. That is recorded
 // in docs/PROJECT.md as a conversation rather than a number.
 
 // Room for a whole system image. The reserve is a constant because an image is
-// a constant; it does not grow with the disk it sits on.
-inline constexpr int64_t kSystemReserveBytes = 5LL << 30;
+// a constant; it does not grow with the disk it sits on. 8 GiB since
+// 2026-11-30: the published image (`testing` and `latest`, read from GHCR's
+// manifests that day) was 146 layers, 6.25 GiB compressed, so a full
+// re-pull, which a change of base image makes, no longer fit in the 5 GiB
+// set on 2026-09-22 for a 5.0 GB image (docs/PROJECT.md). Today's image
+// with room to grow.
+inline constexpr int64_t kSystemReserveBytes = 8LL << 30;
 
 // 2 GB, or 5% of this filesystem, whichever is smaller.
 int64_t saveFloorBytes(const std::string& path);

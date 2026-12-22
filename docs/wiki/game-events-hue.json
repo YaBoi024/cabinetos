@@ -78,7 +78,7 @@
       "id": "153819ca-970e-4f86-8ddf-1ab29b586092",
       "name": "Shrink the cover",
       "type": "n8n-nodes-base.editImage",
-      "typeVersion": 1,
+      "typeVersion": 2,
       "position": [
         720,
         -100

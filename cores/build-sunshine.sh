@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Builds Sunshine, Remote Play's streaming host, as a Fedora 44 package: the
+# Builds Sunshine, Remote Play's streaming host, as a Fedora 45 package: the
 # pinned release, with our change for #304 on it, by LizardByte's own recipe.
 #
 # WHY WE BUILD IT AT ALL (MMagTech, 2026-10-09, #304). Until then the image
@@ -27,7 +27,7 @@
 # WHAT IT CANNOT: that a stream shows a picture. That is seen on the A9.
 #
 # Usage: cores/build-sunshine.sh
-# Output: cores/build/sunshine/{Sunshine-<version>-1.fc44.x86_64.rpm, VERSION}
+# Output: cores/build/sunshine/{Sunshine-<version>-1.fc45.x86_64.rpm, VERSION}
 
 set -euo pipefail
 
@@ -156,8 +156,8 @@ if ! grep -qxF -- "-- Using FFmpeg from build-deps tag: $FFMPEG_TAG" "$WORK/rpmb
 fi
 
 # --- what goes into the image ----------------------------------------------
-rpm=$(find "$WORK/rpmbuild/RPMS" -name "Sunshine-$VERSION-1.fc44.x86_64.rpm" | head -1)
-[ -n "$rpm" ] || { echo "rpmbuild made no Sunshine-$VERSION-1.fc44.x86_64.rpm" >&2; exit 1; }
+rpm=$(find "$WORK/rpmbuild/RPMS" -name "Sunshine-$VERSION-1.fc45.x86_64.rpm" | head -1)
+[ -n "$rpm" ] || { echo "rpmbuild made no Sunshine-$VERSION-1.fc45.x86_64.rpm" >&2; exit 1; }
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp "$rpm" "$OUT/"

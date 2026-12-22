@@ -6,6 +6,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 namespace catalog {
 
@@ -28,5 +29,9 @@ std::map<std::string, std::string> optionOverrides(const std::string& coreName);
 // check (optcheck.h) can test every answer on any machine.
 std::map<std::string, std::string> optionOverrides(const std::string& coreName, bool vulkan,
                                                    bool sensorBarAbove);
+// What a game's regions on RomM decide on top: a CD-i game's PAL or NTSC
+// (#821). Empty for every other core.
+std::map<std::string, std::string> regionOptions(const std::string& coreName,
+                                                 const std::vector<std::string>& regions);
 
 }  // namespace catalog

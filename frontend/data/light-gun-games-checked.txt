@@ -1,0 +1,76 @@
+# What tools/light-gun-games.py changes in Batocera's list of home gun games,
+# each with the source that settled it (#575). Not installed: the tool reads it.
+#
+#   + <slug> <id> [<gun> [<options>]] ; <source>   a game Batocera misses, by an id
+#                                                   as Batocera writes them, found
+#                                                   in every region's release
+#   - <slug> <id> ; <source>                        a Batocera id dropped
+#   = <slug> "<release>" [<gun>] ; <source>         one release added by its name
+#   x <slug> "<release>" ; <source>                 one release dropped by its name
+#
+# <slug> is RomM's; <gun> is "gun" (the system's own) unless named. A game is
+# added when its gun plays the game, a whole stage or a mode of it; a gun used
+# only in a bonus game, a minigame or an easter egg is not enough, and neither
+# is a source that names the game without saying what the gun does. Checked
+# 2026-11-28 against the pages named, read that day, unless a line gives its
+# own date.
+
+# NES
++ nes laserinvasion ; Wikipedia "Laser Invasion": its gun segments "can be played with the Zapper or the LaserScope" (Gun Sight, Batocera's gunsight, is its Japanese release)
++ nes adventuresofbayoubilly ; Wikipedia "The Adventures of Bayou Billy": stages 2 and 7 with the Zapper; MAME hash/nes.xml at its pin marks the cartridge peripheral=zapper
++ nes madcity ; MAME hash/nes.xml at its pin: Mad City (Japan), the Japanese Bayou Billy, marked peripheral=zapper
++ nes loneranger ; Wikipedia "The Lone Ranger (video game)": its first-person battles "can also be played using the NES Zapper"; MAME hash/nes.xml marks peripheral=zapper
+
+# SNES
++ snes lamborghiniamericanchallenge ; Wikipedia "Lamborghini American Challenge": a Super Scope mode in which you shoot your opponents
+
+# Sega CD
++ segacd snatcher justifier ; Wikipedia "Snatcher (video game)": the Sega CD version supports the Konami Justifier in its shooting segments; Wikipedia "Konami Justifier" lists it
+
+# Master System
+x sms "Assault City (Europe) (Joypad)" ; No-Intro names it the pad version: only the Light Phaser version, Assault City (Europe, Brazil) (En) (Light Phaser), takes the gun
+x sms "Hang On & Safari Hunt (USA)" ; Hang-On, the cartridge's other game, is played with the pad in port 1, where the Light Phaser goes (the Master System Light Phaser decision of 2026-11-28)
+
+# PlayStation
++ psx diehardtrilogy justifier ; Wikipedia "Die Hard Trilogy": its Die Hard 2 game plays with the Konami Justifier, and not with the GunCon
++ psx diehardtrilogy2vivalasvegas ; Wikipedia "GunCon" and "Konami Justifier" list it: Arcade Mode Sharpshooting and Movie Mode Sharpshooting
++ psx residentevilsurvivor ; Wikipedia "Resident Evil Survivor": a GunCon game in Europe; "light gun compatibility was removed from the North American release"
++ psx biohazardgunsurvivor ; Wikipedia "Resident Evil Survivor": Biohazard Gun Survivor, the Japanese release, takes the GunCon
+x psx "Resident Evil - Survivor (USA)" ; Wikipedia "Resident Evil Survivor": the North American release has no light gun
+x psx "Moorhuhn Kart (Germany)" ; a kart racing game, matched only by its name holding Batocera's id moorhuhn
+
+# Saturn
+- saturn crimepatrol ; Wikipedia "Crime Patrol (video game)": the Saturn port was cancelled; Redump lists no Saturn release
++ saturn diehardtrilogy ; Wikipedia "Die Hard Trilogy": its Die Hard 2 game plays with Sega's gun (the Stunner, the Virtua Gun)
++ saturn policenauts ; Wikipedia "Policenauts": the Saturn version takes the light gun in its shooting scenes
+
+# 3DO
+- 3do shootoutatoldtucson ; Wikipedia "GameGun": it ran on 3DO hardware as an arcade game; Redump lists no home 3DO release
+
+# Philips CD-i (read 2026-12-10). Wikipedia "Peacekeeper Revolver" lists the CD-i's
+# light gun's games, bundled with Mad Dog McCree; each American Laser Games
+# title is a light-gun shooter, its gun the whole game.
++ philips-cd-i maddogmccree ; Wikipedia "Peacekeeper Revolver": the gun came bundled with it; Wikipedia "Mad Dog McCree": a light-gun shooter
++ philips-cd-i maddogii ; Wikipedia "Peacekeeper Revolver" lists Mad Dog II: The Lost Gold; Mad Dog II - El Oro Perdido is its Spanish release
++ philips-cd-i maddog2 ; Wikipedia "Peacekeeper Revolver" lists Mad Dog II: The Lost Gold; Mad Dog 2 - Le Tresor Perdu is its French release
++ philips-cd-i crimepatrol ; Wikipedia "Peacekeeper Revolver" lists it; Wikipedia "Crime Patrol (video game)": a light-gun shooter
++ philips-cd-i drugwars ; Wikipedia "Peacekeeper Revolver" lists Crime Patrol 2: Drug Wars, released on CD-i as Drug Wars
++ philips-cd-i thelastbountyhunter ; Wikipedia "The Last Bounty Hunter": a light-gun shooter, whose CD-i version takes a mouse or a light gun; Wikipedia "Peacekeeper Revolver" lists it
++ philips-cd-i whoshotjohnnyrock ; Wikipedia "Peacekeeper Revolver" lists Who Shot Johnny Rock?; Wikipedia "Who Shot Johnny Rock?": a light-gun shooter, on CD-i in 1995
++ philips-cd-i thunderinparadise ; Wikipedia "Thunder in Paradise (video game)": its Island and Lab encounters are shooting, and CD-i Magazine found it worth playing only with the gun made for it; Wikipedia "Peacekeeper Revolver" lists it
+
+# PlayStation 2
++ ps2 dinostalker ; Wikipedia "Dino Stalker" and "GunCon": the GunCon 2 plays the whole game
++ ps2 gunsurvivor3dinocrisis ; Wikipedia "Dino Stalker": Gun Survivor 3: Dino Crisis is its Japanese release
++ ps2 residentevilsurvivor2codeveronica ; Wikipedia "Resident Evil Survivor 2 Code: Veronica": "Both modes offer light-gun support, including the GunCon 2"
++ ps2 gunsurvivor2biohazardcodeveronica ; Wikipedia "Resident Evil Survivor 2 Code: Veronica": Gun Survivor 2, its Japanese release
++ ps2 residentevildeadaim ; Wikipedia "Resident Evil: Dead Aim": the GunCon 2 "was also confirmed to be compatible with the game"
++ ps2 gunsurvivor4biohazardheroesneverdie ; Wikipedia "Resident Evil: Dead Aim": Gun Survivor 4, its Japanese release
++ ps2 police247 justifier ; Wikipedia "Konami Justifier" lists Police 24/7 (Europe) for Konami's gun
++ ps2 shinjuku24ji justifier ; Wikipedia "Konami Justifier" lists The Keisatsukan: Shinjuku Ni Juu Yon Ji (Japan), Police 24/7's Japanese release
++ ps2 starskyhutch ; Wikipedia "GunCon": the GunCon 2 in its co-op mode, where one player drives and the other shoots
+
+# PlayStation 3
++ ps3 rambothevideogame ; Wikipedia "Rambo: The Video Game": "The PlayStation 3 version supports the PlayStation Move peripheral"
+- ps3 timecrisis4 ; Wikipedia "Time Crisis 4" (read 2026-11-29): the PS3 version, out in 2007, came with the GunCon 3, and the game took the PlayStation Move only in its 2010 re-release in Time Crisis: Razing Storm; Wikipedia "PlayStation Move": released from 15 September 2010. The console gives a PS3 game its guns as Moves only (the PS3 light gun decision of 2026-11-28)
++ ps3 toystorymania ; Wikipedia "List of light-gun games" and its category "PlayStation Move-compatible games"

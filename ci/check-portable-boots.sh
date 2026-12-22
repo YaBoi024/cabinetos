@@ -227,7 +227,7 @@ start_vm serial.log /usr/share/OVMF/OVMF_CODE_4M.fd vars.fd usb.img raw -machine
 first_run serial.log first-run.png
 grep -aqF 'No karg changes needed' serial.log ||
   fault "Bazzite's hardware setup wants another boot setting: add it to make-portable-image.sh's boot line, or a first start writes a deployment and restarts"
-grep -aqF 'cabinetos-update-source: follows ghcr.io/mmagtech/cabinetos:latest, signed: nothing to do' serial.log ||
+grep -aqF 'cabinetos-update-source: follows ghcr.io/yaboi024/cabinetos:latest, signed: nothing to do' serial.log ||
   fault "the first start had to set the update source: on a stick that job can time out and never run again"
 if grep -aqF 'Starting cabinetos-flatpak-setup.service' serial.log; then
   fault "the emulators started with the first start: on a stick that starves everything else"

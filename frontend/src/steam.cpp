@@ -122,12 +122,11 @@ void removeTree(const std::string& path) {
 }
 
 // Clears cached games, oldest first and once, so the main drive has `bytes`
-// free beyond the console's floors and the cache's headroom.
+// free beyond the console's floors (which evictUntilFree keeps free on it,
+// cache::keptFree) and the cache's headroom.
 void makeRoom(int64_t bytes) {
     const std::string main = mainLocation();
-    const int64_t need =
-        bytes + cache::saveFloorBytes(main) + cache::kSystemReserveBytes + kCacheHeadroomBytes;
-    const int64_t freed = cache::evictUntilFree(main, need);
+    const int64_t freed = cache::evictUntilFree(main, bytes + kCacheHeadroomBytes);
     std::fprintf(stderr, "[steam] made room for %lld bytes (%lld freed from the cache)\n",
                  static_cast<long long>(bytes), static_cast<long long>(freed));
 }

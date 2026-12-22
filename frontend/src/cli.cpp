@@ -16,27 +16,40 @@
 #include "arcadesettings.h"
 #include "controls.h"
 #include "core.h"
+#include "screenparts.h"
 #include "disc.h"
 #include "discs.h"
+#include "dancemat.h"
 #include "fightstick.h"
 #include "guitar.h"
+#include "gunaim.h"
+#include "guncamera.h"
+#include "lightgun.h"
+#include "mamehome.h"
+#include "multitap.h"
+#include "ps2.h"
 #include "files.h"
 #include "firstrun.h"
 #include "gonegames.h"
 #include "idle.h"
 #include "launch.h"
 #include "linkup_pad.h"
+#include "looks.h"
 #include "netblock.h"
 #include "samenames.h"
+#include "screenfx.h"
 #include "screenview.h"
 #include "savepicture.h"
 #include "savepush.h"
 #include "selftests.h"
+#include "standalone.h"
 #include "storage.h"
+#include "sunshinelog.h"
 #include "tilt.h"
 #include "tokenrevoke.h"
 #include "update.h"
 #include "vdualsense.h"
+#include "vgun.h"
 #include "xboxhdd.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
@@ -105,6 +118,14 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             }
             std::fprintf(stderr, "[home] bar top %.0f height %.0f gap %.0f\n",
                          barTop, barHeight, barGapBelow);
+        } else if (SDL_strcmp(argv[i], "--cover-meter") == 0) {
+            coverMeter = true;
+            screens::setCoverMeter(true);
+        } else if (SDL_strcmp(argv[i], "--hold-test") == 0 && i + 1 < argc) {
+            // MEASURING: after start, a direction held as a pad holds it,
+            // "right,8" for eight seconds, then let go; the cover meter's
+            // totals printed four seconds later, and the console quits.
+            holdTest = argv[++i];
         } else if (SDL_strcmp(argv[i], "--home-backdrop") == 0 && i + 1 < argc) {
             // fill,scrim,texels — e.g. --home-backdrop 0.6,0.22,28
             float f = backdropFill, s = backdropScrim, t = backdropTexels;
@@ -233,6 +254,8 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             discTestMode = true;
         } else if (SDL_strcmp(argv[i], "--files-test") == 0) {
             filesTestMode = true;
+        } else if (SDL_strcmp(argv[i], "--ps3-install-test") == 0) {
+            ps3InstallTestMode = true;
         } else if (SDL_strcmp(argv[i], "--vectrex-sheets-test") == 0) {
             vectrexSheetsTestMode = true;
         } else if (SDL_strcmp(argv[i], "--gpu-choice-test") == 0) {
@@ -312,14 +335,56 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             playersTestMode = true;
         } else if (SDL_strcmp(argv[i], "--tilt-test") == 0) {
             return tilt::test();
+        } else if (SDL_strcmp(argv[i], "--multitap-test") == 0) {
+            return multitap::test();
         } else if (SDL_strcmp(argv[i], "--motion-device-test") == 0) {
             return cab::vpad::motionTest();
+        } else if (SDL_strcmp(argv[i], "--arcade-pad-test") == 0) {
+            return cab::vpad::arcadePadTest();
+        } else if (SDL_strcmp(argv[i], "--windows-setup-test") == 0) {
+            return cab::standalone::windowsSetupTest();
         } else if (SDL_strcmp(argv[i], "--dualsense-test") == 0) {
             return cab::vdualsense::test();
         } else if (SDL_strcmp(argv[i], "--fightstick-test") == 0) {
             return fightstick::test();
         } else if (SDL_strcmp(argv[i], "--guitar-test") == 0) {
             return guitar::test();
+        } else if (SDL_strcmp(argv[i], "--sunshine-log-test") == 0) {
+            return remoteplay::logTest();
+        } else if (SDL_strcmp(argv[i], "--dance-mat-test") == 0) {
+            return dancemat::test();
+        } else if (SDL_strcmp(argv[i], "--light-gun-test") == 0) {
+            // The guns' rules, which home games take one, when each gun's
+            // copy of Sinden's software runs, and what a core is answered for
+            // them.
+            const int guns = lightgun::test();
+            const int aim = gunaim::test();
+            const int answers = cab::Core::gunAnswersTest();
+            return guns || aim || answers;
+        } else if (SDL_strcmp(argv[i], "--stick-lever-test") == 0) {
+            return cab::Core::stickLeverTest();
+        } else if (SDL_strcmp(argv[i], "--virtual-gun-test") == 0) {
+            return cab::vgun::test();
+        } else if (SDL_strcmp(argv[i], "--program-gun-test") == 0) {
+            return cab::standalone::gunTest();
+        } else if (SDL_strcmp(argv[i], "--program-settings-test") == 0) {
+            return cab::standalone::settingsTest();
+        } else if (SDL_strcmp(argv[i], "--pinball-memory-test") == 0) {
+            return cab::standalone::tableMemoryTest();
+        } else if (SDL_strcmp(argv[i], "--gun-camera-test") == 0) {
+            return guncamera::test();
+        } else if (SDL_strcmp(argv[i], "--light-guns-for-capture") == 0 && i + 1 < argc) {
+            // As if these guns were plugged in (1 gun 1, 2 gun 2, 3 both),
+            // for a capture of Settings' Light guns row, its panel's and
+            // the top bar's guns on a machine with none.
+            // lightgun.h, pretendForCapture.
+            lightgun::pretendForCapture(static_cast<unsigned>(SDL_atoi(argv[++i])));
+        } else if (SDL_strcmp(argv[i], "--mame-home-test") == 0) {
+            return mamehome::test();
+        } else if (SDL_strcmp(argv[i], "--ps2-widescreen-test") == 0) {
+            return ps2::widescreenTest();
+        } else if (SDL_strcmp(argv[i], "--ps2-multitap-test") == 0) {
+            return ps2::multitapTest();
         } else if (SDL_strcmp(argv[i], "--arcade-settings-test") == 0) {
             return arcadesettings::test();
         } else if (SDL_strcmp(argv[i], "--arcade-match-test") == 0) {
@@ -328,6 +393,10 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             return arcadematch::changes(argv[i + 1], argv[i + 2]);
         } else if (SDL_strcmp(argv[i], "--screen-view-test") == 0) {
             return screenview::test();
+        } else if (SDL_strcmp(argv[i], "--screen-look-test") == 0) {
+            return screenfx::looksTest();
+        } else if (SDL_strcmp(argv[i], "--look-input-test") == 0) {
+            return screenfx::test();
         } else if (SDL_strcmp(argv[i], "--controls-test") == 0) {
             return controls::test();
         } else if (SDL_strcmp(argv[i], "--netblock-test") == 0) {
@@ -346,6 +415,8 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             return savepush::test();
         } else if (SDL_strcmp(argv[i], "--save-picture-test") == 0) {
             return savepicture::test();
+        } else if (SDL_strcmp(argv[i], "--press-writer-test") == 0) {
+            return presswriter::test();
         } else if (SDL_strcmp(argv[i], "--game-events-test") == 0) {
             return gameevents::test();
         } else if (SDL_strcmp(argv[i], "--battery-test") == 0) {
@@ -383,6 +454,12 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             return arcadeTileTest();
         } else if (SDL_strcmp(argv[i], "--library-refresh-test") == 0) {
             return libraryrefresh::test();
+        } else if (SDL_strcmp(argv[i], "--wii-board-test") == 0) {
+            return wiiboard::test();
+        } else if (SDL_strcmp(argv[i], "--rows-glide-test") == 0) {
+            return screens::rowsGlideTest();
+        } else if (SDL_strcmp(argv[i], "--grid-moves-test") == 0) {
+            return screens::gridMovesTest();
         } else if (SDL_strcmp(argv[i], "--same-names") == 0) {
             sameNamesMode = true;
         } else if (SDL_strcmp(argv[i], "--romm-probe") == 0) {
@@ -396,6 +473,8 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             return romm::raceTest(argv[i + 1], SDL_atoi(argv[i + 2]));
         } else if (SDL_strcmp(argv[i], "--romm-snapshots-test") == 0) {
             return romm::snapshotsTest();
+        } else if (SDL_strcmp(argv[i], "--game-codes-test") == 0) {
+            return romm::codesTest();
         } else if (SDL_strcmp(argv[i], "--token-revoke-test") == 0) {
             return tokenrevoke::test();
         } else if (SDL_strcmp(argv[i], "--romm-channels") == 0 && i + 1 < argc) {

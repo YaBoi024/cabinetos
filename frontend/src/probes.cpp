@@ -684,6 +684,7 @@ std::optional<int> earlyProbe(const EarlyProbeOptions& o) {
     const bool playtimeTestMode = o.playtimeTestMode;
     const bool discTestMode = o.discTestMode;
     const bool filesTestMode = o.filesTestMode;
+    const bool ps3InstallTestMode = o.ps3InstallTestMode;
     const bool vectrexSheetsTestMode = o.vectrexSheetsTestMode;
     const bool gpuChoiceTestMode = o.gpuChoiceTestMode;
     const bool tailscaleSwitchTestMode = o.tailscaleSwitchTestMode;
@@ -714,6 +715,7 @@ std::optional<int> earlyProbe(const EarlyProbeOptions& o) {
     if (playtimeTestMode) return playtime::test();
     if (discTestMode) return disc::test();
     if (filesTestMode) return filesTest();
+    if (ps3InstallTestMode) return ps3InstallTest();
     if (vectrexSheetsTestMode) return vectrexsheets::test();
     if (gpuChoiceTestMode) return cab::gpu::test();
     if (tailscaleSwitchTestMode) return tailscale::test();
@@ -946,7 +948,7 @@ std::optional<int> storageProbe(const StorageProbeOptions& o) {
                         loc.c_str(),
                         loc == cache::keepLocation(0) ? "   <- the next kept game goes here" : "");
             std::printf("  free          %10.2f GB\n", cache::freeBytes(loc) / 1e9);
-            std::printf("  save floor    %10.2f GB\n", cache::saveFloorBytes(loc) / 1e9);
+            std::printf("  kept free     %10.2f GB\n", cache::keptFree(loc) / 1e9);
             std::printf("  evictable     %10.2f GB  in %zu game(s)\n",
                         evictableBytes / 1e9, evictable.size());
             // Oldest first is the whole eviction order, so printing it in order

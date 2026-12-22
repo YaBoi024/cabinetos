@@ -7,18 +7,46 @@ player's RomM server.
 
 ## Read first
 
-For a session working with MMagTech; an outside contributor needs only the
-first three.
+Read by job, not whole files. To read a section, find its heading with
+`grep -n '^#' <file>` and read from it to the next heading of the same
+level. An outside contributor reads what AGENTS.md lists instead.
 
-1. [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, what CI checks,
-   how a change reaches a console, and the project's rules.
-2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the map of the code, what
-   each part owns and must never do, the main flows, where to look.
-3. [docs/lessons/README.md](docs/lessons/README.md): the ten rules, then the
-   lessons file for the area in hand.
-4. [docs/NEXT-SESSION.md](docs/NEXT-SESSION.md): what is being worked on now.
-5. [docs/WORKING.md](docs/WORKING.md): how MMagTech works: the loop, the
-   testing branch, merges, judging on the television.
+**A build brief comes first.** Work planned in another session has a build
+brief: a comment headed "Build brief" on its issue (docs/WORKING.md, "Build
+briefs"). Read it first, and not the rest of the issue. What it names to
+read replaces the table below; it never replaces this file or the
+every-session list.
+
+**Every session reads:**
+
+- [docs/lessons/README.md](docs/lessons/README.md): the ten rules, and which
+  lessons file is for what.
+- CONTRIBUTING.md, "The rules".
+- docs/WORKING.md, "How MMagTech wants this done".
+
+**A session that changes any file also reads** docs/WORKING.md, "Branches,
+worktrees and sessions", and CONTRIBUTING.md, "Pull requests and issues".
+
+| Job | Read |
+|---|---|
+| Planning any piece of work | docs/NEXT-SESSION.md; docs/WORKING.md, "Keeping the cost down", "Build briefs" and "Other projects and players"; docs/ARCHITECTURE.md, sections 2, 4, 5 and 6; the issue. Search docs/decisions/README.md for the area; do not read it through. A new emulator, core or system: the plan-new-emulator skill. |
+| Adding an emulator or core | CONTRIBUTING.md, "Building" and "Running and testing"; docs/ARCHITECTURE.md, sections 2 and 4, and in section 3 "Pressing Play on a game" and "Saves and states reaching RomM"; docs/lessons/emulators.md, its first four sections and the one for this emulator if there is one; docs/lessons/testing.md, "Testing emulators headless"; docs/WORKING.md, "Patches to an emulator's code"; the opening of docs/reference/other-projects.md. |
+| Building a feature or screen | CONTRIBUTING.md, "Building" and "Running and testing"; docs/ARCHITECTURE.md, sections 2, 4, 6 and 7, and the flow in section 3 it changes; docs/lessons/frontend.md; docs/lessons/testing.md, "Judging what you see"; for a Settings screen, its part of docs/SETTINGS.md. |
+| Troubleshooting a bug | CONTRIBUTING.md, "Running and testing", and "Building" to build a fix; docs/ARCHITECTURE.md, sections 2, 4, 6 and 7, and the flow in section 3 where it happens; docs/lessons/testing.md, "Logs", and "The A9 and the TV" if it shows on a console; the lessons file for its area, whole. |
+| Image and CI work | CONTRIBUTING.md, "Building", "What CI checks on your pull request" and "How a change reaches a console"; docs/ARCHITECTURE.md, "The repository"; docs/lessons/image-and-ci.md; docs/WORKING.md, "The image, the build and CI"; the opening of docs/reference/other-projects.md, and for a base update its "Moved by the Bazzite base" and "Moved by terra at each image build, or on their own". |
+| A testing push or TV run | docs/WORKING.md, "The loop", "At the TV" and "Machines"; docs/lessons/testing.md, "The thirty-second loop on the TV", "Judging what you see", "The A9 and the TV" and "Logs"; docs/lessons/image-and-ci.md, "Promotion, the testing channel and updates"; CONTRIBUTING.md, "Running and testing". |
+| Anything else | Ask MMagTech which row fits. If he is away, read the closest row and say which. |
+
+Work that reaches a second area also reads that area's lessons file, as
+docs/lessons/README.md lists them.
+
+**Look up, never read through:** docs/ARCHITECTURE.md, "frontend/src"
+(every source file: grep it); everything in docs/reference/;
+docs/decisions/README.md; docs/SETTINGS.md; docs/PROJECT.md.
+
+**Always:** before a push to `testing` or a merge, read docs/WORKING.md,
+"The loop". Before starting other sessions or agents, read docs/WORKING.md,
+"Keeping the cost down".
 
 ## Build, run, test
 
@@ -26,7 +54,7 @@ first three.
   frontend builds in the `cabinetos-builder` container on Linux
   (CONTRIBUTING.md, "Building"): in CI, or in that container on the
   reference console in the maintainer's loop (`tools/ui-loop.sh`).
-- Headless runs and the self-tests: CONTRIBUTING.md, "Running and testing".
+- Headless runs: CONTRIBUTING.md, "Running and testing". Every report and self-test flag: docs/reference/self-tests.md.
 - Never write to a RomM server you do not own. Test through
   `tools/romm-readonly-relay.py` (its server comes from
   `CABINETOS_RELAY_UP`). A test that has to write goes to the project's
@@ -74,7 +102,12 @@ MMagTech's seven, for this code:
    If you touched docs/PROJECT.md, the pull request says what you added,
    what you removed, and that none of it is a fault.
    List every file created, deleted or moved, and check the docs still
-   match. If a check fails, say so; never work around it.
+   match. Then read your diff once more and ask three things: does what
+   you added serve the purpose of the file it is in; does every comment
+   you moved past still sit above what it describes; does a test you
+   added still leave the feature the bigger part of its file (if not, it
+   moves to a file of its own, docs/decisions/2026-12-12-a-test-moves-when-it-crowds-its-file.md).
+   If a check fails, say so; never work around it.
 7. **Decisions live in docs/decisions/, one small file each.** Write one
    when you or MMagTech chose between real options and a later reader would
    ask why it is this way: what was decided, the date, why, the issue or

@@ -13,10 +13,19 @@
 #include <string>
 #include <vector>
 
+#include "glide.h"
 #include "screens.h"
 #include "tapspots.h"
 
 namespace screens {
+
+// WHICH ANSWER IS WHICH when a panel's answers are replaced: the same words
+// and value, else the same words, each taken once, in order. Where among the
+// old answers each new one was, -1 for one that came (glide::follow).
+std::vector<int> answersFrom(const std::vector<std::string>& wasOptions,
+                             const std::vector<std::string>& wasValues,
+                             const std::vector<std::string>& options,
+                             const std::vector<std::string>& values);
 
 class ChoiceScreen {
 public:
@@ -32,9 +41,17 @@ public:
     // into a list: labels go to the left. Call after open; empty for none.
     void setValues(std::vector<std::string> values) { values_ = std::move(values); }
     // New answers while open (a Wi-Fi scan landing), keeping focus on the
-    // same label if it is still there.
+    // same label if it is still there, or on answer `focus` when one is
+    // given: for answers that share a label, as the Light guns panel's two
+    // guns do, where only the caller knows which is which. AN ANSWER THAT
+    // COMES OR GOES GLIDES, as Settings' rows do (glide.h): what stayed
+    // slides to its new place, a new one fades in at its own, one that went
+    // fades out where it was, and the panel grows or shrinks to fit with
+    // them, staying centred: a controller, a light gun or a Wi-Fi network
+    // coming or going while its panel is up. Not on a level of the pause
+    // menu, whose rows only change their words.
     void replace(std::vector<std::string> options, std::vector<std::string> values,
-                 std::string detail);
+                 std::string detail, int focus = -1);
     // STAYS UP WHEN AN ANSWER IS CHOSEN, for a window that acts on a choice
     // in place (Add a controller pairs the pad it lists). Back still closes.
     // open() clears it.
@@ -73,10 +90,10 @@ public:
     // with it, is drawn under (the App sets it as it draws the menu).
     void setMenuFade(float a) { menuFade_ = a; }
     // A LIST THAT FILLS WHILE IT IS OPEN GROWS SMOOTHLY. It opens one row
-    // tall with `placeholder` said in it, and glides taller as rows arrive.
-    // Add a controller first jumped from a small panel to a big one, which
-    // read as a second window; then it opened six rows tall, which left an
-    // empty band (MMagTech, 2026-09-26). open() clears it.
+    // tall with `placeholder` said in it, and glides taller as rows arrive
+    // (replace). Add a controller first jumped from a small panel to a big
+    // one, which read as a second window; then it opened six rows tall,
+    // which left an empty band (MMagTech, 2026-09-26). open() clears it.
     void setGrows(std::string placeholder) {
         grows_ = true;
         placeholder_ = std::move(placeholder);
@@ -154,7 +171,11 @@ public:
     Outcome key(Nav n);
     void tick(float dt);
     // For a capture: the resting frame.
-    void settle() { appear_.settle(1.0f); focus_.settle(1.0f); }
+    void settle() {
+        appear_.settle(1.0f);
+        focus_.settle(1.0f);
+        scroll_.settle(static_cast<float>(top_));
+    }
     void draw(Ctx& c);
     // FORK (handheld): a finger. The answer drawn under (x, y) last frame, or -1; whether there
     // are answers to tap at all; and focus put on one, as Up and Down would.
@@ -182,8 +203,6 @@ private:
     void drawMenuRows(Ctx& c, float a);
     bool grows_ = false;
     std::string placeholder_;
-    design::Animated listH_;
-    bool listHSet_ = false;
     std::string title_, detail_, titleWas_;
     float titleChange_ = 10.0f;
     std::vector<std::string> options_;
@@ -198,8 +217,36 @@ private:
     }
     int slot_ = 0;
     int top_ = 0;              // first answer shown, once there are too many
+    // top_ eased, as every list that scrolls glides (settings.cpp, achlist.cpp).
+    // A panel that opens or changes its answers starts where it is
+    // (scrollFresh_); only a move glides.
+    design::Animated scroll_;
+    bool scrollFresh_ = true;
+    float scrolled();
     design::Animated appear_;
     design::Animated focus_;
+    design::LeftFocus left_;  // the answer focus just left
+
+    // ---- The answers gliding to a change (replace, glide.h) ----
+    // The panel's size and where its answers start in it, as last drawn and
+    // as it was when the answers changed; where each answer last drawn was,
+    // from the top of the answers, mid-glide too; and, of answers that
+    // changed, the ones they were, where those were drawn and where each
+    // answer now was among them, for the draw that starts it and the ones
+    // fading out.
+    struct Frame {
+        float panelW = 0.0f, rowW = 0.0f, listTop = 0.0f, listH = 0.0f;
+    };
+    Frame drawnFrame_, wasFrame_;
+    int sinceDrawn_ = 2;       // frames since it was drawn, since it opened: on screen at 0 or 1
+    std::vector<float> drawnY_;
+    std::vector<std::string> wasOptions_, wasValues_;
+    std::vector<bool> wasDisabled_;
+    std::vector<float> wasY_;
+    std::vector<int> from_;
+    bool glideNext_ = false;
+    glide::Glide glide_;
+    void stopGlide();
 };
 
 }  // namespace screens

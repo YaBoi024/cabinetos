@@ -4,6 +4,592 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## 2026.12.22.3 {#v2026-12-22-3}
+
+- **Fixed:** a [Wii Balance Board](controllers.md#wii-balance-board) was
+  switched off when you quit a Wii game, so the next board game did not take
+  it until you pressed its button. It now stays on between games, and is still
+  switched off after five minutes with no Wii game.
+
+## 2026.12.22 {#v2026-12-22}
+
+- **New:** a [Wii Balance Board](controllers.md#batteries)'s battery shows in
+  the top bar as **WB** while it is on, and a notice says when it runs low.
+- **Fixed:** the board's blue light went out in some games while the board was
+  in use. It now stays on while the board is connected, as on a Wii.
+
+## 2026.12.21.2 {#v2026-12-21-2}
+
+- **New:** a real [Wii Balance Board](controllers.md#wii-balance-board) works
+  in the Wii games made for it. It pairs where Wii Remotes do, with its red
+  sync button.
+- **Changed:** in Settings, Controllers, **Wii Remotes** is now **Wii
+  controllers**, and **Pair a Wii Remote** is **Pair a Wii controller**.
+
+## 2026.12.21 {#v2026-12-21}
+
+- **Fixed:** a Wii U game kept in a folder of its own on RomM, as RomM's
+  upload makes one when a manual goes beside it, is no longer greyed as
+  *Needs a Wii U GamePad* when it plays on a controller. Wii and GameCube
+  games in folders that RomM has no game code for are read the same way, so
+  a Wii game is greyed only when it needs a Wii Remote, and a GameCube
+  game's saves reach RomM.
+
+## 2026.12.19.4 {#v2026-12-19-4}
+
+- **Fixed:** in [Remote Play](remote-play.md#several-players-on-one-device),
+  players each on a device of their own keep playing when one of them
+  leaves. Before, the first to leave handed the game back to the TV's
+  controllers, and the others' buttons did nothing until someone connected
+  again.
+- **Changed:** in [Remote Play](remote-play.md#while-a-device-is-streaming),
+  a stream nobody presses anything in for the time in **Turn off screen
+  after** now ends even in the middle of a game, and the game waits paused
+  for the player to connect again. Before, a stream left open in a game held
+  the console until it was quit.
+
+## 2026.12.19.3 {#v2026-12-19-3}
+
+- **Fixed:** a save made while the server was away now reaches RomM when
+  the server is back, even if somebody else is signed in by then. Before, it
+  waited on the console until its owner signed in again. Switching person
+  no longer waits for a save to finish uploading. See
+  [Switch person](players.md#switch-person).
+
+## 2026.12.19.2 {#v2026-12-19-2}
+
+- **New:** in [Remote Play](remote-play.md#several-players-on-one-device),
+  three or four players on one device play PS1, PS2, Saturn, SNES, NES and
+  the four-player Genesis games through the console's 4-player adapter, as
+  in the room. Before, a stream kept two players there.
+
+## 2026.12.19 {#v2026-12-19}
+
+- **Fixed:** in [Remote Play](remote-play.md), a PlayStation controller on
+  the device, or another controller with motion sensors or a touchpad, plays.
+  Before, its buttons did nothing.
+
+## 2026.12.18 {#v2026-12-18}
+
+- **New:** a USB dance mat plays PlayStation and PlayStation 2 dance games
+  as a mat, jumps included: left and right, or up and down, stepped on
+  together reach the game as both. Plug it in and start the game; hold the
+  mat's Select for two seconds for the pause menu. Konami's PlayStation 3
+  mat was tried. See [Dance mats](controllers.md#dance-mats) (#854).
+
+## 2026.12.15.7 {#v2026-12-15-7}
+
+- **Fixed:** in Library, moving onto a platform or collection could make its
+  name jump to one line (Master System, Game Boy Advance) and the game count
+  under it move up. A tile now grows as it is, name and count included,
+  smoothly. A game without a cover, on Home, in a grid or in Search, grows
+  the same way with its name on it.
+
+## 2026.12.15.6 {#v2026-12-15-6}
+
+- **New:** Triforce arcade games play, in the Arcade tile: Mario Kart Arcade
+  GP, Mario Kart Arcade GP 2 and F-Zero AX were tried. Put each game's disc
+  in RomM's `triforce` folder, and `segaboot.gcm` as that folder's firmware.
+  Both Mario Karts start with no camera error and no wait for linked
+  cabinets, and a player's card is part of your save. Hold Start for a
+  second for the board's test menu. See
+  [Triforce](arcade.md#triforce) (#618).
+
+## 2026.12.15.5 {#v2026-12-15-5}
+
+- **Changed:** opening a game from Search, and going back, is one smooth
+  fade, as from Home. The keyboard no longer disappears at once as the game's
+  page opens, or slides up as you come back: it fades with the rest of
+  Search.
+
+## 2026.12.15.4 {#v2026-12-15-4}
+
+- **Fixed:** a Lindbergh game whose folder also holds the cabinet's start
+  script went back to Home at once. Linux Loader is now told which program
+  to start.
+- **Fixed:** a game whose files include names in Japanese or another
+  language outside plain English letters unpacked only in part and said Not
+  supported. Every name now unpacks, and a game that cannot be unpacked
+  whole says "Couldn't open this game's file" rather than half starting.
+
+## 2026.12.15.3 {#v2026-12-15-3}
+
+- **Fixed:** after a game's file changed in RomM, such as an updated
+  pinball table or a better copy of a game, its saves stayed on the console
+  and never reached RomM again, with nothing said. They now go into a new
+  save channel for the new file, carrying on from where you were (#841).
+
+## 2026.12.15.2 {#v2026-12-15-2}
+
+- **Changed:** going back from a game's page to Search, after looking or
+  after playing, brings the keyboard back with what you typed, and leaves you
+  on the game you opened. Before, the keyboard stayed away until you pressed
+  Down.
+
+## 2026.12.15 {#v2026-12-15}
+
+- **Fixed:** a Windows Arcade game took a picture for its save every few
+  seconds while you played, writing to the drive each time. It now takes
+  one as you leave the game, as Lindbergh and Chihiro games do.
+
+## 2026.12.14.2 {#v2026-12-14-2}
+
+- **New:** games from arcade boards that run Linux, Raw Thrills' and a few
+  other makers', play in the Arcade tile, as an experiment. Put each one in
+  your TeknoParrot folder as a zip of its folder, the way Windows Arcade
+  games go, but without running the Windows Arcade script on it. Gun games
+  play with a Sinden light gun plugged in; leave by the pause menu, and what
+  the game remembers is your save. A Unity game needs Unity's player added
+  to its folder first. See [Linux arcade games](linux-arcade.md) (#840).
+- **New:** Linux arcade games that need PhysX or FMOD, such as Terminator
+  Salvation, Jurassic Park and Halo: Fireteam Raven, play once the library's
+  owner adds `linux-arcade-files.tar` to the TeknoParrot platform's firmware
+  in RomM, made with CabinetOS's script. Without it they say *Needs
+  linux-arcade-files.tar on the server*. See
+  [Linux arcade games](linux-arcade.md#setting-it-up-for-the-librarys-owner) (#840).
+- **Changed:** Lindbergh games run on a newer Linux Loader, the one these
+  games need. They should play as before (#840).
+- **Fixed:** a Lindbergh or Linux arcade game that could not start went
+  back to its page without a word. It now says *Couldn't start this game*,
+  and one that closes later on its own says it closed unexpectedly (#840).
+- **Fixed:** many Raw Thrills games closed a second after they started, or
+  showed only a black screen. They ask for more of the computer's attention
+  than a console gives a game, and now start at the normal level instead
+  (#840).
+- **Fixed:** the 64-bit Raw Thrills and ICE games said Not supported when
+  their copy came from TeknoParrot. They are now known the way Linux Loader
+  knows them (#840).
+- **Fixed:** Linux arcade games that read the controls with code of their
+  own, Halo: Fireteam Raven and the Unity games such as NERF Arcade, could
+  not read the console's list of buttons and guns. The console now writes it
+  the one way every part of Linux Loader reads (#840).
+- **Fixed:** a light-gun game that closed within a second of starting could
+  leave Sinden light guns doing nothing, in the menus and in every game,
+  until each gun was unplugged, even after a restart. The console now lets
+  Sinden's software finish starting before it stops it (#840).
+
+## 2026.12.13 {#v2026-12-13}
+
+- **Fixed:** in a Naomi or Atomiswave game played with a joystick, such as
+  a shooter or a fighting game, the left stick did nothing and only the
+  d-pad moved. The left stick moves too now. Games with analog controls,
+  such as driving games, steer on the stick as before (#675).
+
+## 2026.12.12.5 {#v2026-12-12-5}
+
+- **Changed:** Settings, About, Credits names Vita3K, the PlayStation Vita's
+  emulator, which was missing from the list. The licence texts the console
+  carries now include every project it credits.
+
+## 2026.12.12.4 {#v2026-12-12-4}
+
+- **Fixed:** an Xbox Series controller connected over Bluetooth shows its
+  battery in the top bar, and the low-battery notice warns when it runs low.
+  This matters because the controller turns its own rumble off when its
+  batteries get low. The same works for any Bluetooth controller that
+  reports its battery the way the Xbox one does (#815).
+
+## 2026.12.12.2 {#v2026-12-12-2}
+
+- **Changed:** Windows Arcade games run on windowsarcadeloader's newest
+  release and a newer Wine. It knows more games, some games that stopped on
+  an error screen at start now play, and most games start sooner. The first
+  Windows Arcade game you start after updating brings the console's Windows
+  setup up to date first, once. The Windows files already in RomM stay good,
+  so there is nothing to redo (#762).
+
+## 2026.12.11 {#v2026-12-11}
+
+- **New:** Philips CD-i games play, on RomM's `philips-cd-i` platform. Put
+  `cdimono1.zip` in the platform's firmware and the games on your server as
+  CHD, and scan. The D-pad moves the CD-i's pointer, and A and B are its two
+  buttons. A game on two discs changes disc from the pause menu, and a
+  Sinden gun plays the gun games, such as Mad Dog McCree. Saves sync, and
+  save states work. More in [Philips CD-i](systems.md#philips-cd-i) (#821).
+
+## 2026.12.10.2 {#v2026-12-10-2}
+
+- **New:** OpenBOR games play, on RomM's `openbor` platform. Put each game
+  on your server as a zip of its whole download, or as its one `.pak`, and
+  scan. X attacks, A jumps and B does the special move; L2, R2, L3 and R3 do
+  a character's special moves for you. Saves and high scores sync, and save
+  states work. More in [OpenBOR](systems.md#openbor) (#819).
+
+## 2026.12.10 {#v2026-12-10}
+
+- **Fixed:** on a console with a slow drive, an update could stop with
+  "Couldn't update" / "Stalled" after it had downloaded, while it was being
+  set up. The console then said "Up to date" while still on the old
+  version. Setting up an update now gets the time it needs, and an update
+  that was downloaded but never set up is offered again: pressing Update
+  finishes it without downloading it again.
+
+## 2026.12.09.2 {#v2026-12-09-2}
+
+- **New:** pinball. Tables made for Visual Pinball X play on RomM's
+  `pinball` platform: put each table on your server as its folder, with its
+  one `.vpx` file, and scan. The flippers are L2 and R2 (or L1 and R1), A
+  launches the ball, Select adds a coin and Start starts. Each person's high
+  scores are kept in their save. The other buttons, what a table's folder
+  can hold, and what to do about a quiet machine are in
+  [Pinball](pinball.md) (#812).
+
+## 2026.12.06.3 {#v2026-12-06-3}
+
+- **Changed:** game covers on Home, in a system's games and in Search are
+  sharp on a 4K television. Before, they were small pictures stretched to
+  fit, and looked soft. The console keeps a copy of each game's cover made
+  at the size it shows, and fetches the rest in the background while no
+  game is on, so a fast scroll finds them ready. Covers use no more of the
+  drive than before: at most 1 GB, the covers you saw most recently kept,
+  and the rest fetched again when you scroll to them.
+- **Changed:** a game with no cover shows its name on a tile in your
+  colour theme, instead of a bright colour of its own. While a cover is on
+  its way, its tile is the same colour, without the name.
+
+## 2026.12.06.2 {#v2026-12-06-2}
+
+- **New:** Switch, PlayStation 3 and Xbox 360 games play with their
+  updates and DLC. Put them on your server in the game's folder, in an
+  `update` folder and a `dlc` folder beside the game, and scan. The console
+  uses the newest update made for the game and every DLC, whatever the
+  files are named. Take one off the server and the console follows at the
+  next Play; a PlayStation 3 game installs itself again from what is left.
+  A file the console leaves out, and why, is in the diagnostic report. See
+  [Game updates and DLC](game-updates-and-dlc.md).
+
+## 2026.12.06 {#v2026-12-06}
+
+- **Changed:** whoever starts a game is player 1 for it. Press Play, a save
+  on a game's page or Resume on Home with any controller, and it trades
+  numbers with player 1 for that game; nobody else moves, and the numbers go
+  back when you leave the game. A guitar's start still puts the guitars
+  first. Before, the controller turned on first stayed player 1, so a guitar
+  turned on first left the pad that started the game unheard. Changing to
+  another disc keeps the same player 1. In LinkUp, the controller you pick
+  the game with is player one, and your friend plays with the controller
+  they pressed Join with. Settings, Controllers no longer has **Make player
+  N** for a controller; the light guns keep theirs. See
+  [Controllers](controllers.md#players).
+
+## 2026.12.05.3 {#v2026-12-05-3}
+
+- **Fixed:** in four-player Saturn games, player 2 no longer also counts as
+  a fifth player, so a game that lists who is plugged in no longer gives
+  player 2 two characters. The console's Saturn adapter now sits in the
+  second controller socket, and four controllers are exactly four players.
+- **New:** four players on Genesis, in the games the console knows take
+  Sega's Team Player or EA's 4 Way Play. Turn on a third and a fourth
+  controller before you start the game. Any other Genesis game plays as
+  before, with two, and more games are added as they are tried. See
+  [Controllers](controllers.md#players).
+
+## 2026.12.05.2 {#v2026-12-05-2}
+
+- **Fixed:** in Settings, a setting you change with left and right no
+  longer jumps sideways as its arrows come and go. Its value slides over
+  as the arrows fade in, and slides back as they fade out.
+- **Changed:** the button or row you move off now fades back instead of
+  dropping its highlight at once: in the pause and Power menus, the menus
+  that open over a screen, Downloads, the account list, LinkUp, the
+  Library's Platforms and Collections, and a game's page. The top bar's
+  highlight and Home's "Press A" prompt ease in and out too.
+- **Changed:** the top bar marks the screen you are on more clearly when
+  you switch screens with the shoulder buttons.
+- **Fixed:** in Dark, the PIN pad's keys, the buttons of the pause menu and
+  the small menus, and the rows of the account list and the achievements
+  list show their boxes again, and the button you are on is lighter than
+  the rest instead of darker.
+- **Fixed:** scrolling a game's achievements, a row going out of the list
+  slides under its top and bottom edges instead of showing over the count
+  above it or in the margin below.
+- **Changed:** the long lists in the menus that open over a screen (Wi-Fi
+  networks, the dark hours, credits, removing an account, changing a disc),
+  Downloads, and first-time setup's lists now glide a row as you move,
+  like Settings and the Library, instead of jumping. First-time setup's
+  list also stays where it is when you go down to its buttons.
+- **Fixed:** first-time setup no longer stays on "Looking for networks…"
+  forever on a console whose Wi-Fi takes longer than eight seconds to
+  scan. It threw each scan's results away as it started the next.
+
+## 2026.12.05 {#v2026-12-05}
+
+- **New:** four players on PS1, PS2, Saturn, SNES and NES. Turn on a third
+  and a fourth controller before you start the game, and the console plugs
+  in that system's own 4-player adapter, so players 3 and 4 play in games
+  made for more than two. With one or two controllers on, a guitar, a light
+  gun or Remote Play, nothing changes. A player who joins during a game
+  plays once the game is started again. See
+  [Controllers](controllers.md#players).
+
+## 2026.12.04.8 {#v2026-12-04-8}
+
+- **Changed:** Dark is darker everywhere, not only behind the menus. The
+  rows, pills, panels and platform tiles drawn over the background go down
+  with it, while the words, the covers and the one you are on stay as
+  clear as before.
+
+## 2026.12.04.7 {#v2026-12-04-7}
+
+- **Changed:** when games move in a system's grid or in Search's results,
+  because a Wii Remote or a light gun came or went or because you typed
+  another letter, they glide to their new places and their grey fades in
+  or out, instead of jumping all at once. Every glide on the console is a
+  little slower, so it reads as a move.
+  ([#781](https://github.com/MMagTech/cabinetos/issues/781))
+- **New:** sound themes. In Settings, **Sound**, the **Sounds** row keeps
+  the clicks you know, or picks a theme: Cosmic, Marimba, Dreamy, Chiptune
+  or Twinkle. A theme plays a little tune as you move around, one note per
+  press, a different tune on each screen, and every other menu sound in
+  the same voice. Press left or right on the row to hear each one. Each
+  person signed in picks their own, like their colour.
+  [Display and Sound](picture.md#sound)
+- **Changed:** Settings' **Display and Sound** is now two: **Display**
+  (picture, appearance, colour, screen off) and **Sound** (interface
+  sounds, the new Sounds row, and the achievement sound). Your settings
+  are as they were.
+- **Changed:** in Settings, the highlight is as bright on a row as on a
+  category, the category you are in stays clearly marked while you change
+  its rows, and every move eases in and out, between the list and the
+  rows, row to row and category to category, instead of jumping.
+
+## 2026.12.04.6 {#v2026-12-04-6}
+
+- **Changed:** a Wii game that needs a Wii Remote is greyed whenever no
+  Remote is on, not only before the first one is paired, and lights up as
+  soon as you turn one on. It says *Turn on a Wii Remote*, or *Needs a Wii
+  Remote* when none is paired. A game started with the Remote off could not
+  see it come on. Wii games you can play with a Classic Controller or a
+  GameCube pad, like Mario Kart Wii, never grey.
+  ([#781](https://github.com/MMagTech/cabinetos/issues/781))
+- **Fixed:** Search said *Nothing matches* for a game its system shows
+  greyed, such as a light-gun game with no gun plugged in. Search now finds
+  it, greyed and saying why.
+  ([#758](https://github.com/MMagTech/cabinetos/issues/758))
+- **Fixed:** Wii Remotes connected but the console ignored them: no W1 in
+  the top bar, no player light, and Wii games that need a Remote stayed
+  dimmed. It started with the update that moved CabinetOS to Fedora 45.
+- **Fixed:** a guitar did nothing in the song when another controller was
+  on and player 1. A game started with a guitar now makes that guitar
+  player 1, and a second guitar player 2, until the game ends. Started with
+  any other controller, nothing changes.
+  ([#782](https://github.com/MMagTech/cabinetos/issues/782))
+- **Changed:** a downloaded game is now marked by a small cyan tab in its
+  cover's top-right corner instead of a dot, and it no longer looks smaller
+  on the game you are on.
+- **Changed:** leaving a system's or a collection's games with L1, R1 or the
+  top bar no longer loses your place: the Library opens them again, on the
+  same game, when you come back. **B** out of them, or a change of account,
+  starts the Library at its list as before.
+
+## 2026.12.04.4 {#v2026-12-04-4}
+
+- **Changed:** Switch and Xbox games run on newer builds of their
+  emulators' support files and graphics driver. The emulators themselves
+  are the same versions, and saves carry over. The first time you play each
+  Switch or Xbox game after this update, it may stutter for a moment while
+  its shaders are prepared again.
+  ([#778](https://github.com/MMagTech/cabinetos/issues/778))
+
+## 2026.12.04.2 {#v2026-12-04-2}
+
+- **Fixed:** a system update could fail with "Invalid argument" while
+  writing, when the update moved CabinetOS to a newer Fedora.
+  ([#785](https://github.com/MMagTech/cabinetos/pull/785))
+- **Changed:** the system CabinetOS is built on moves to Bazzite
+  45.20261125, on Fedora 45, with Linux 7.3.5. The new kernel has fixes for
+  Radeon graphics, Wi-Fi, Bluetooth, controllers and sound, and the firmware
+  and the parts that start the console and play the sound are newer
+  versions. The emulators CabinetOS builds itself are built again for it.
+  ([#784](https://github.com/MMagTech/cabinetos/pull/784))
+
+## 2026.11.30.2 {#v2026-11-30-2}
+
+- **New:** Sinden light guns. Plug in one or two and play the light-gun
+  games of the arcade boards and of the home consoles that had guns: NES,
+  Master System, Genesis, Sega CD, SNES, Saturn, Dreamcast, 3DO,
+  PlayStation, PlayStation 2 and PlayStation 3. Settings, Controllers,
+  **Light guns** has calibration and recoil. Everything else, button by
+  button and console by console: [Sinden light guns](light-guns.md).
+  ([#575](https://github.com/MMagTech/cabinetos/issues/575))
+- **Fixed:** once played games filled the console's storage, a save or a
+  save state could fail to write and a system update said *Not enough
+  space*. Games you only played are now cleared to keep room for saves,
+  states and updates, and a system update clears them before it downloads.
+  ([#766](https://github.com/MMagTech/cabinetos/issues/766))
+- **Fixed:** on full storage, a game kept as a zip inside a folder, or an
+  original Xbox game kept as a full disc dump, said *Couldn't open this
+  game's file* at every try. It now clears room for what it unpacks to, and
+  says *Not enough space* only when there is none.
+  ([#767](https://github.com/MMagTech/cabinetos/issues/767),
+  [#768](https://github.com/MMagTech/cabinetos/issues/768))
+- **Fixed:** Download now counts what a zipped game unpacks to, not only its
+  zip, so it goes to a drive with room for all of it and keeps room for your
+  saves. ([#769](https://github.com/MMagTech/cabinetos/issues/769))
+- **Changed:** in a system's or a collection's games, Right on the last game
+  of a row goes on to the first game of the next row, and Left on the first
+  goes back to the last of the row above. Holding the D-pad still stops at
+  the end of a row, so a held press never runs through the whole list.
+  ([#765](https://github.com/MMagTech/cabinetos/issues/765))
+- **Fixed:** Windows Arcade games now start on a console that had never
+  played one. The first start sets Windows up on the console, and that
+  setup failed every time, so no Windows game would start.
+  ([#772](https://github.com/MMagTech/cabinetos/issues/772))
+- **Fixed:** Download no longer refuses a game for an extra games drive that
+  has room for it. Only the console's own storage keeps room for system
+  updates.
+- **Changed:** the console keeps 8 GB free for system updates, up from 5 GB,
+  since updates have grown.
+
+## 2026.11.30 {#v2026-11-30}
+
+- **Changed:** a controller that switches off in a game pauses it only if
+  it was used in that game. One lying unused that goes to sleep, or that
+  somebody switches off with its Home button, no longer pauses a game
+  somebody else is playing.
+- **Changed:** in Settings, a row that appears or goes while you look now
+  fades in or out, and the rows below it slide to make room or close up,
+  instead of popping: **Dark hours** when you set **Appearance** to
+  Scheduled, or **Shortcuts use** when you switch **In-game shortcuts**. The
+  panels opened from Settings do the same when a controller, a light gun or a
+  Wi-Fi network comes or goes.
+- **Fixed:** with the CRT aperture look, a game drawn larger than the TV
+  shows it went black: Dreamcast, Naomi and Atomiswave games at Picture
+  **Quality** on a 1080p TV, and vertical Naomi games at **Quality** on a 4K
+  TV. They show now. Over those games the other CRT looks change very
+  slightly too.
+- **Fixed:** a second player's controller now works in 3DO games, such as
+  Samurai Shodown and Way of the Warrior.
+
+## 2026.11.28 {#v2026-11-28}
+
+- **New:** Windows Arcade, games from arcade boards that run Windows, played
+  in windowsarcadeloader. It is very experimental: some games will not
+  start, and some will start and not play right. Your library's owner sets
+  it up first: they run CabinetOS's script on their computer once to make
+  the Windows files and put them in RomM, then once for each game, and put
+  the games under RomM's TeknoParrot platform. The first game you start sets up
+  Windows on the console, which takes a few minutes. Select puts in a coin,
+  Start starts, and holding **R3** opens a game's operator settings where it
+  has them. On a pad a game's buttons are on **A**, **B**, **X** and **Y** as
+  in the other arcade games, unless the game has a pad layout of its own. See [Windows Arcade](windows-arcade.md).
+  ([#762](https://github.com/MMagTech/cabinetos/issues/762))
+- **Fixed:** on a console whose drive was full of games, a system's first
+  start could say its BIOS or firmware was not on the server when it was.
+  The console now makes room for those files as it does for a game, and
+  says *Not enough space* only when there is none.
+- **Fixed:** a Lindbergh game could run out of room while it unpacked on a
+  full drive, and say *Couldn't open this game's file* at every try. The
+  console now asks for all the room a game unpacks to, clears a half-unpacked
+  game before the next try, and says *Not enough space* when that is the
+  reason, on every system.
+- **Fixed:** a Lindbergh game kept as one large zip that RomM could not read
+  inside stayed *Not supported* after RomM had read it. It is asked about
+  again by itself.
+
+## 2026.11.26.4 {#v2026-11-26-4}
+
+- **New:** Sega Lindbergh arcade games, as an experiment: Hummer, Initial D,
+  Virtua Fighter 5, OutRun 2 SP and more. See [Linux arcade games](linux-arcade.md).
+  ([#620](https://github.com/MMagTech/cabinetos/issues/620))
+
+## 2026.11.26.3 {#v2026-11-26-3}
+
+- **New:** Sega Chihiro arcade games play: OutRun 2, Crazy Taxi High Roller
+  and more. Put each game, converted to one `.bin` file, in your Chihiro
+  folder, and `chihiro.zip` and `seganetw.zip` in its bios folder. The gun
+  games wait for light guns. Steer with the left stick or the d-pad, the
+  right trigger accelerates and the left brakes, the shoulders change gear,
+  Select puts in a coin and **Y** puts in a card. See
+  [Arcade](arcade.md#chihiro).
+  ([#619](https://github.com/MMagTech/cabinetos/issues/619))
+
+## 2026.11.26.2 {#v2026-11-26-2}
+
+- **Fixed:** Naomi, Naomi 2 and Atomiswave games said they had no
+  achievements and earned none, though RetroAchievements has sets for many of
+  them. They show and earn them now. Your server has to give each game its
+  achievement hash: RomM 5.5.0-beta.1 gives none to a game it files as Naomi,
+  Naomi 2, Naomi GD-ROM or Atomiswave rather than Arcade, or to one with a
+  CHD. RomM's next release fixes both; then run Recalculate hashes on those
+  folders. ([Achievements](achievements.md),
+  [#740](https://github.com/MMagTech/cabinetos/issues/740))
+
+## 2026.11.26 {#v2026-11-26}
+
+- **Fixed:** the diagnostic report now hides a PlayStation 3 game's licence
+  key. ([Reporting a problem](troubleshooting.md#reporting-a-problem),
+  [#750](https://github.com/MMagTech/cabinetos/issues/750))
+
+## 2026.11.25.3 {#v2026-11-25-3}
+
+- **Fixed:** a PlayStation 3 game that comes as a trial with a small unlock
+  key played as the trial, even with the key and its licence on your server.
+  It is now the full game. One already on your console fetches its key the
+  next time you start it, and nothing else downloads again. Keep the key, the
+  game's `.pkg` and the `.rap` together in the game's folder.
+  ([Systems](systems.md), [#748](https://github.com/MMagTech/cabinetos/issues/748))
+- **Fixed:** PlayStation 3, PlayStation Vita and original Xbox games also
+  downloaded the updates and DLC kept in a game's `update` and `dlc` folders
+  on your server, and a PlayStation 3 game installed them. A disc game could
+  stop starting. They now download only the game itself, as on every other
+  system, until updates and DLC are supported. A PlayStation 3 game you
+  already have keeps an update it installed.
+  ([#749](https://github.com/MMagTech/cabinetos/issues/749))
+
+## 2026.11.25.2 {#v2026-11-25-2}
+
+- **New:** arcade high scores go to your server with the game's save, so your
+  other CabinetOS consoles, or this one after a reinstall, have them. So does
+  everything else the game's board remembers. It covers every arcade game:
+  FinalBurn Neo, MAME 2003-Plus and MAME 0.289, Naomi, Naomi 2, Naomi GD-ROM
+  and Atomiswave (Model 2 and Model 3 games already did this). There is nothing
+  to turn on: leave a game and its scores go up, start it and they are there.
+  Scores already on a console go up the next time that game changes them. If
+  two consoles each hold their own scores for a game, the first to send its
+  scores wins, and the other keeps its old ones aside on its drive. What stays
+  on a console: settings made in MAME's own menu, and what a MAME game writes
+  to its hard disk. Update all your consoles. ([Arcade](arcade.md),
+  [#353](https://github.com/MMagTech/cabinetos/issues/353))
+
+## 2026.11.25 {#v2026-11-25}
+
+- **Fixed:** arcade games FinalBurn Neo plays (CPS1, CPS2 and most other
+  boards) forgot their high scores when you left the game, unless the board
+  kept them itself, as Neo Geo boards do. They are now kept on this console,
+  each person's own, for every game FinalBurn Neo has in its own list of
+  high scores: nearly all of CPS1 and CPS2, half of CPS3, and most others.
+  ([Arcade](arcade.md), [#608](https://github.com/MMagTech/cabinetos/issues/608))
+- **Fixed:** a save state of a CPS3 game loaded at another start came back
+  with a scrambled picture. A state made from now on loads as it was saved.
+  A CPS3 state made before this update cannot be used any more: the console
+  says *Couldn't load that state*.
+  ([#608](https://github.com/MMagTech/cabinetos/issues/608))
+
+## 2026.11.24.4 {#v2026-11-24-4}
+
+- **Fixed:** taking a screenshot or saving a state stopped the game and cut its
+  sound for a moment, on every system: up to a second at Quality, less at
+  Performance. The game now plays on while the picture is made, and *State
+  saved* or *Screenshot saved* appears once it is on the drive. Saving a state
+  on 3DS still stops the game for about half a second, the time its emulator
+  takes to make one. ([Screenshots](screenshots.md),
+  [Save states](saves.md#save-states),
+  [#726](https://github.com/MMagTech/cabinetos/issues/726))
+
+## 2026.11.24.3 {#v2026-11-24-3}
+
+- **Fixed:** vertical arcade games were drawn in the wrong shape on boards
+  whose pixels are not square: too thin on PGM and CPS-2, too wide on most
+  boards of the 1980s. They now have the shape of the arcade cabinet's screen.
+  ([#725](https://github.com/MMagTech/cabinetos/issues/725))
+- **Fixed:** the pictures sent to RomM (screenshots, and the pictures of save
+  states and saves) were stretched or squeezed on most systems, Nintendo 64's
+  most of all. They now have the shape the game has on the TV, in RomM and
+  under *Continue from*. Pictures already in RomM stay as they are.
+  ([Screenshots](screenshots.md),
+  [#725](https://github.com/MMagTech/cabinetos/issues/725))
+
 ## 2026.11.24.2 {#v2026-11-24-2}
 
 - **Fixed:** an original Xbox game's saves went back onto its drive with the

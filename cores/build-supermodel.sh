@@ -16,7 +16,7 @@
 # sdl2-compat, on the image's SDL 3), SDL2_net, OpenGL, GLU and zlib from
 # Fedora (cores/supermodel-builder/Containerfile); everything else it builds
 # from its own Src/Pkgs at the pin. SDL2_net is not in the image, so its
-# Fedora 44 library goes in lib/ beside the program, which finds it by a run
+# Fedora 45 library goes in lib/ beside the program, which finds it by a run
 # path of $ORIGIN/../lib: Supermodel stays in its own image layer.
 #
 # WHAT IT ASSERTS: the source is at the pin; every command-line flag and
@@ -24,7 +24,7 @@
 # frontend/src/standalone_supermodel.cpp itself so the two cannot drift
 # (which is why build-supermodel.yml's cache key covers that file); SIGTERM
 # ends its loop and NVRAM is saved on the way out; the patch applies exactly;
-# every library it still asks the system for is in Fedora 44, and SDL2_net is
+# every library it still asks the system for is in Fedora 45, and SDL2_net is
 # taken from lib/.
 # WHAT IT CANNOT: that a game runs. That is seen on the A9 for every move of
 # the pin.
@@ -97,6 +97,14 @@ for k in "${keys[@]}"; do
     # LoadFromConfig).
     grep -qE "Set(<[a-z:_ ]+>)?\(\"$k\"" "$MAIN" && continue
     [[ "$k" == Input* ]] && grep -qE "Add[A-Za-z0-9]*Input *\(\"${k#Input}\"" "$INPUTS" && continue
+    # One joystick's axis setting, which Supermodel makes from "InputJoy",
+    # the joystick's number, the axis's id and the setting
+    # (Src/Inputs/InputSystem.cpp, ReadJoySettings).
+    if [[ "$k" =~ ^InputJoy[1-4](X|Y|Z|RX|RY|RZ)DeadZone$ ]] &&
+        grep -qF 'baseKey + axisId + "DeadZone"' "$SRC/Src/Inputs/InputSystem.cpp" &&
+        grep -qF "\"${BASH_REMATCH[1]}\"," "$SRC/Src/Inputs/InputSystem.cpp"; then
+        continue
+    fi
     echo "Supermodel reads no $k setting at the pin" >&2
     fail=1
 done
@@ -176,7 +184,7 @@ rm -f "$OUT/share/supermodel/Assets/DIR.txt"
 printf '%s\n' "$COMMIT" > "$OUT/VERSION"
 
 # ITS VERSION, ITS RUN PATH, AND EVERY LIBRARY IT STILL ASKS THE SYSTEM FOR
-# RESOLVING in Fedora 44, the image's base, with SDL2_net from lib/ (the
+# RESOLVING in Fedora 45, the image's base, with SDL2_net from lib/ (the
 # builder's own copy moved away first); the image's install step checks the
 # same against the image itself. In the builder, which has binutils.
 # Not grep -q on strings: it stops reading at the first match, strings dies
@@ -194,7 +202,7 @@ if grep -q 'NO RUN PATH' <<<"$check"; then
     exit 1
 fi
 if grep -q 'not found' <<<"$check"; then
-    echo "Supermodel needs libraries Fedora 44 does not have:" >&2
+    echo "Supermodel needs libraries Fedora 45 does not have:" >&2
     grep 'not found' <<<"$check" >&2
     exit 1
 fi

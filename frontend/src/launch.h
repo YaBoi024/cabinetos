@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "disc.h"
+#include "lightgun.h"
+#include "lightgun_games.h"
 #include "romm.h"
 #include "saves.h"
 #include "standalone.h"
@@ -30,7 +32,18 @@
 // bytes go straight to disk. The client was deliberately built synchronous so
 // that callers could do exactly this, the same way ImageCache already does.
 struct LaunchJob {
-    enum class Stage { Idle, Firmware, Downloading, Unpacking, Installing, Ready, Failed };
+    // SettingUpWindows: a Windows arcade game's Windows setup being built,
+    // once, after its download (standalone.h, windowsSetup).
+    enum class Stage {
+        Idle,
+        Firmware,
+        Downloading,
+        Unpacking,
+        Installing,
+        SettingUpWindows,
+        Ready,
+        Failed
+    };
 
     std::atomic<Stage> stage{Stage::Idle};
     // How long this job has been doing something a person would wait for, in
@@ -107,6 +120,8 @@ struct LaunchJob {
     std::string raHash;
     // RomM's `md5_hash`, for the Vectrex sheets (vectrexsheets.h).
     std::string md5;
+    // RomM's regions, for a CD-i game's PAL or NTSC (catalog::regionOptions).
+    std::vector<std::string> regions;
     // The server's own file name for this game, with its extension removed —
     // `Ikaruga (Japan)`, `lethalen`. This console's copy of a save and the
     // save a snapshot carries are named after it (GameSession::fsStem).
@@ -114,13 +129,44 @@ struct LaunchJob {
     std::string corePath;
     // AN ARCADE GAME (catalog::Coverage::arcade): its emulator was named at
     // the press by its zip's name, and the worker asks again of its files
-    // (arcadematch.h). `arcadePicked` once it has; `coreChanged` when the
+    // (arcadematch.h). `arcadePicked` once it has, and from the press for a
+    // game its folder names the emulator of (arcadematch::playsByFolder,
+    // Triforce's), whose files are never asked; `coreChanged` when the
     // files named another emulator, `coreName` and `corePath` then being
     // that one's, which the frame thread loads behind the curtain
     // (pumpLaunch). Written by the worker before Ready, as `romPath` is.
     bool arcade = false;
     bool arcadePicked = false;
     bool coreChanged = false;
+    // A LIGHT-GUN GAME by the arcade lists (arcadematch::Answer::gun), set
+    // with the pick, or a home game by the console's list (`homeGun`), set
+    // as the worker finishes: the guns go to its emulator (#575, lightgun.h).
+    bool lightGunGame = false;
+    // WHAT THE HOME LIST SAYS OF THE GAME, by what its file holds
+    // (lightgun_games.h): its gun, and the list's other words for it. Empty
+    // for an arcade game and every home game not on the list.
+    lightgun::HomeGame homeGun;
+    // THE ADAPTER THE LIST OF FOUR-PLAYER GAMES NAMES for it, by what its
+    // file holds (multitap.h, listed), set as the worker finishes: a Genesis
+    // game's "4wayplay", "teamplayer1" or "teamplayer2"; empty for every
+    // game not on it.
+    std::string fourPlayerAdapter;
+    // STARTED BY A LIGHT GUN: the press on Play that started the game came
+    // from a gun (App::lastPressFromGun; a gun's presses in the menus carry
+    // its own pad id, lightgun::isGun). Whoever starts a home light-gun game
+    // decides (#575): a gun's start has its guns in from the start, any other
+    // has them wait for their trigger (lightgun::gunsWaitForTrigger), and on
+    // the 3DO the start orders the ports (lightgun::portsFor). False for
+    // every other start, a controller's, a Wii Remote's, LinkUp's, a Resume
+    // or a state: cleared by beginLaunch, set by the Play press (actions.cpp).
+    bool startedByGun = false;
+    // THE CONTROLLER WHOSE PRESS STARTED THE GAME (App::lastPressPad), 0
+    // for none: it is player 1 for the game, or a guitar's start puts the
+    // guitars first (players::startedBy). Cleared by beginLaunch, set after
+    // it by Play (actions.cpp), a state (states.cpp), Home's Resume
+    // (home.cpp), a LinkUp host's pick (linkupsession.cpp) and Start over
+    // on disc N, which keeps the player 1 the game had (discs.cpp).
+    uint32_t startedByPad = 0;
     std::string title;
     std::string message;
     // THE GAME'S SAVE AS RomM HOLDS IT, fetched by the worker once the game
@@ -141,7 +187,7 @@ struct LaunchJob {
     bool busy() const {
         const Stage st = stage.load();
         return st == Stage::Firmware || st == Stage::Downloading || st == Stage::Unpacking ||
-               st == Stage::Installing;
+               st == Stage::Installing || st == Stage::SettingUpWindows;
     }
     // Finished, and not yet taken by the frame loop (takeFinishedJob): a
     // Ready game waits there while the curtain comes down. No new launch
@@ -157,6 +203,40 @@ struct LaunchJob {
 bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
                  const std::string& coreDir, std::string* err,
                  bool playWhenReady = true, bool keepWhenReady = false);
+
+// WHAT A DOWNLOADED GAME TAKES AT ITS PEAK (#769), for where beginLaunch puts
+// it and whether it may be kept: the room its route asks before the first
+// byte. A Lindbergh or Windows arcade game, the zip and what it unpacks to
+// (lindberghprograms::unpackedKept); a game of one zip or 7z its core does not
+// open itself (`validExts`, `blockExtract`), the zip and what it unpacks to, by
+// RomM's list of its members as the game's page read it (romm_types.h,
+// Facts::unpacked), else the zip's own size again (cache::roomToUnpack); any
+// other game, its size.
+int64_t keptBytes(const romm::Game& game, const cab::standalone::Emulator* emu,
+                  const std::string& validExts, bool blockExtract);
+
+namespace cab {
+class Core;
+}
+
+// THE LIGHT GUNS SET UP ON A CORE BEFORE IT LOADS THE GAME (#575), the one
+// setup a library launch (App::restoreBeforeLoad) and the developer launch
+// (App::startDeveloperLaunch, --core) share, so a headless gun run proves the
+// path a player takes. The caller says what the game is: `game`, the gun its
+// list names; `gunGame`, whether it is a light-gun game at all; `homeGame`
+// and `startedByGun`, as Core::setGuns reads them. Here: how the core takes a
+// gun (lightgun::takes), the guns put in its ports (Core::setGuns), and for a
+// gun game the options that turn its gun on (lightgun::coreOptions) and MAME
+// 0.289's own crosshair off (mamehome::crosshairsOff), in `saveDir`, for the
+// set `romPath` names. The answer: gun 1's device, 0 when the core is handed
+// no gun, and whether the core puts its own gun in.
+struct GunStart {
+    unsigned device = 0;
+    bool byCore = false;
+};
+GunStart setUpGuns(cab::Core& core, const std::string& coreName, const std::string& platformSlug,
+                   const lightgun::GunGame& game, bool gunGame, bool startedByGun, bool homeGame,
+                   const std::string& saveDir, const std::string& romPath);
 
 // --ps2-upscale and --ps2-aniso, from the command line (cli.cpp). The two values
 // live in launch.cpp, the only place that reads them; see the comment there.

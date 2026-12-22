@@ -65,6 +65,7 @@ Examples:
 |---|---|
 | PlayStation, Dreamcast, Sega CD | Insert and Insert and restart. |
 | Saturn | Both. Opening the lid always takes a Saturn to its CD player screen, as on the real console: press **Start** there to boot the new disc, then load your save. Insert and restart skips that screen. |
+| Philips CD-i | Insert and Insert and restart. |
 | 3DO | Insert and restart only: its emulator cannot swap a disc during play. |
 | GameCube | No menu. The game asks for the disc it needs and it goes in by itself. A GameCube game always starts from disc 1 and shows no *Disc N of M*. |
 

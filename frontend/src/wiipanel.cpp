@@ -1,5 +1,5 @@
-// Wii Remotes: the panel, Pair a Wii Remote and its window, and the panel
-// kept in step with the Remotes (#200) (#398, restructure batch e).
+// Wii controllers: the panel, Pair a Wii controller and its window, and the panel
+// kept in step with the Remotes and Balance Boards (#200) (#398, restructure batch e).
 
 #include "app.h"
 
@@ -19,7 +19,7 @@ void App::openWiiPairWindow() {
         wiiPair.address.clear();
     }
     wiiPairFirst = wiiremote::known().empty();
-    askChoice("Pair a Wii Remote", "Press the red sync button", {}, 0, [](int) {});
+    askChoice("Pair a Wii controller", "Press the red sync button", {}, 0, [](int) {});
     choiceScreen.setStaysOpen(true);
     choiceScreen.setFixedWidth(kPadWindowWidth);
     wiiPairOpen = true;
@@ -40,7 +40,7 @@ void App::openWiiPairWindow() {
             if (!wiiremote::search(&found, &err, &job.stop)) {
                 if (job.stop) break;
                 std::fprintf(stderr, "[wiiremote] search: %s\n", err.c_str());
-                say("Couldn't search for Wii Remotes");
+                say("Couldn't search for Wii controllers");
                 break;
             }
             for (const std::string& address : found) {
@@ -62,7 +62,7 @@ void App::openWiiPairWindow() {
 // NOT JOINED HERE (#481, SETTINGS-23): wiiremote::pair takes no stop, so a
 // Back during "Pairing..." held the picture until the pairing ended, up to
 // about a minute. The search stops at once; a pairing finishes behind the
-// panel, and Pair a Wii Remote waits for it (openWiiPanelAt's press).
+// panel, and Pair a Wii controller waits for it (openWiiPanelAt's press).
 void App::closeWiiPairWindow() {
     wiiPair.stop = true;
     wiiPairOpen = false;
@@ -70,8 +70,8 @@ void App::closeWiiPairWindow() {
 
 // BY PLAYER: the connected Remotes in light order, then any that are off
 // (MMagTech, 2026-10-03; Bluetooth's own order put Player 2 above Player
-// 1). Sorted when the panel is drawn; while it is open the values follow
-// the Remotes in place, so a row never moves under the cursor.
+// 1), then the Balance Boards. Sorted when the panel is drawn; while it is
+// open the values follow in place, so a row never moves under the cursor.
 std::vector<wiiremote::Paired> App::wiiPanelRemotes() {
     std::vector<wiiremote::Paired> rows = wiiremote::known();
     std::stable_sort(rows.begin(), rows.end(),
@@ -81,6 +81,7 @@ std::vector<wiiremote::Paired> App::wiiPanelRemotes() {
                          };
                          return rank(a) < rank(b);
                      });
+    for (wiiremote::Paired& b : wiiboard::known()) rows.push_back(std::move(b));
     return rows;
 }
 
@@ -97,13 +98,13 @@ std::vector<std::string> App::wiiPanelValues(const std::vector<wiiremote::Paired
 void App::openWiiPanelAt(int focus) {
     wiiRowsShown = wiiPanelRemotes();
     std::vector<std::string> names;
-    for (size_t j = 0; j < wiiRowsShown.size(); ++j) names.push_back("Wii Remote");
+    for (const wiiremote::Paired& w : wiiRowsShown) names.push_back(w.board ? "Balance Board" : "Wii Remote");
     const std::vector<std::string> values = wiiPanelValues(wiiRowsShown);
     const int pairAt = static_cast<int>(names.size());
-    names.push_back("Pair a Wii Remote");
+    names.push_back("Pair a Wii controller");
     const int barAt = static_cast<int>(names.size());
     names.push_back("Sensor bar");
-    askChoice("Wii Remotes", "", names, std::clamp(focus, 0, barAt), [&, pairAt, barAt](int i) {
+    askChoice("Wii controllers", "", names, std::clamp(focus, 0, barAt), [&, pairAt, barAt](int i) {
         if (i == barAt) {
             wiiremote::setSensorBarAbove(!wiiremote::sensorBarAbove());
             sound::play(sound::Cue::Move);
@@ -122,13 +123,14 @@ void App::openWiiPanelAt(int focus) {
         }
         if (i < 0 || i >= static_cast<int>(wiiRowsShown.size())) return;
         const wiiremote::Paired w = wiiRowsShown[static_cast<size_t>(i)];
-        askChoice("Remove this Wii Remote?", "", {"Remove", "Cancel"}, 1, [&, w, i](int k) {
+        askChoice(w.board ? "Remove the Balance Board?" : "Remove this Wii Remote?", "", {"Remove", "Cancel"}, 1, [&, w, i](int k) {
             if (k == 0) {
                 std::string err;
                 if (wiiremote::remove(w.address, &err))
                     std::fprintf(stderr, "[wiiremote] removed %s\n", w.address.c_str());
                 else
-                    menuNotice.say("Couldn't remove the Wii Remote", Tone::Problem);
+                    menuNotice.say(w.board ? "Couldn't remove the Balance Board" : "Couldn't remove the Wii Remote",
+                                   Tone::Problem);
                 rebuildSettingsRows();
             }
             openWiiPanelAt(i);
@@ -143,14 +145,14 @@ void App::openWiiPanelAt(int focus) {
 
 void App::openWiiPanel() { openWiiPanelAt(0); }
 
-// THE WII REMOTES PANEL FOLLOWS THE REMOTES while it is open: one
+// THE WII CONTROLLERS PANEL FOLLOWS THEM while it is open: one
 // switched on, off, or connecting a moment after its pairing (it
 // read "Off" with its light on, MMagTech 2026-10-03). Values only,
 // in place.
 void App::followWiiRemotes() {
-    if (choiceScreen.isOpen() && choiceScreen.title() == "Wii Remotes" &&
+    if (choiceScreen.isOpen() && choiceScreen.title() == "Wii controllers" &&
         here() == Screen::Settings) {
-        std::vector<wiiremote::Paired> now = wiiremote::known();
+        const std::vector<wiiremote::Paired> now = wiiPanelRemotes();
         std::vector<wiiremote::Paired> inPlace;
         for (const wiiremote::Paired& shown : wiiRowsShown)
             for (const wiiremote::Paired& w : now)
@@ -168,15 +170,15 @@ void App::followWiiRemotes() {
 
 void App::pumpWiiPairing() {
     if (wiiPairOpen) {
-        // Pair a Wii Remote: closed by Back, or paired. EITHER WAY BACK
-        // TO THE WII REMOTES PANEL it was opened from, one step, as Back
-        // goes everywhere else: on Pair a Wii Remote after Back, on the
-        // new Remote after a pairing (MMagTech, 2026-10-03).
+        // Pair a Wii controller: closed by Back, or paired. EITHER WAY BACK
+        // TO THE WII CONTROLLERS PANEL it was opened from, one step, as Back
+        // goes everywhere else: on Pair a Wii controller after Back, on the
+        // new Remote or board after a pairing (MMagTech, 2026-10-03).
         if (!choiceScreen.isOpen() || here() != Screen::Settings) {
             const bool back = here() == Screen::Settings;
             choiceScreen.close();
             closeWiiPairWindow();
-            if (back) openWiiPanelAt(static_cast<int>(wiiremote::known().size()));
+            if (back) openWiiPanelAt(static_cast<int>(wiiPanelRemotes().size()));
         } else {
             bool fresh = false, done = false;
             std::string detail, address;
@@ -191,16 +193,19 @@ void App::pumpWiiPairing() {
             if (done) {
                 choiceScreen.close();
                 closeWiiPairWindow();
-                menuNotice.say("Wii Remote paired", Tone::Done);
                 buildSettings();
                 int at = 0;
+                bool board = false;
                 const auto paired = wiiPanelRemotes();
                 for (size_t j = 0; j < paired.size(); ++j)
-                    if (strcasecmp(paired[j].address.c_str(), address.c_str()) == 0)
+                    if (strcasecmp(paired[j].address.c_str(), address.c_str()) == 0) {
                         at = static_cast<int>(j);
+                        board = paired[j].board;
+                    }
+                menuNotice.say(board ? "Balance Board paired" : "Wii Remote paired", Tone::Done);
                 // THE SENSOR BAR, asked with the first Remote as a Wii's
                 // own settings ask it; the panel's row changes it later.
-                if (wiiPairFirst) {
+                if (wiiPairFirst && !board) {
                     askChoice("Sensor bar", "", {"Below the TV", "Above the TV"},
                               wiiremote::sensorBarAbove() ? 1 : 0, [&, at](int k) {
                         if (k >= 0) wiiremote::setSensorBarAbove(k == 1);

@@ -2,6 +2,7 @@
 #
 # Derived from the Universal Blue image-template (Apache-2.0):
 #   https://github.com/ublue-os/image-template
+# and changed for CabinetOS. The licence text: licences/ublue-image-template.txt.
 #
 # None of this runs on macOS. `build` needs podman on Linux. These are called
 # by .github/workflows/build.yml (check, image_name, generate-default-tag,

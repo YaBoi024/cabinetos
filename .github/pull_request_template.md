@@ -31,7 +31,7 @@ names its reason, A to E, and the evidence.
 
 <!--
 How you know it works: the build, the self-tests you ran
-(CONTRIBUTING.md, "Running and testing"), shellcheck on scripts you touched,
+(docs/reference/self-tests.md), shellcheck on scripts you touched,
 and the option tables check if you touched a core or an option. Name each
 unused-code name the report lists in the files you touched, removed or kept
 with the reason. Say what you could not check, such as anything seen or

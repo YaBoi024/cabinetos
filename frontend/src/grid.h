@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "glide.h"
 #include "screens.h"
 #include "tapspots.h"
 #include "touchscroll.h"
@@ -40,6 +41,17 @@ public:
     // from under the slot the person is focused on.
     void append(const std::vector<int>& more, const std::vector<design::Card>& all);
 
+    // THE SAME GAMES IN ANOTHER ORDER, as a game stops or starts being greyed
+    // under it (gridOrder; the controllers coming or going, App::followControllersOnScreen):
+    // focus stays on the game it was on, wherever that has gone, and the
+    // scroll follows it there as a press would move it. A game no longer in
+    // the list leaves focus on the place it had.
+    void reorder(std::vector<int> cards, const std::vector<design::Card>& all);
+
+    // Focus on the game with this RomM id, if the grid has it; otherwise focus
+    // stays where it is. The grid a tab switch left (App::reopenKeptGrid).
+    void focusGame(int id, const std::vector<design::Card>& all);
+
     // Whether more is still coming, so the heading can say so rather than
     // showing a count that is about to change.
     void setLoadingMore(bool on) { loadingMore_ = on; }
@@ -68,7 +80,9 @@ public:
         return (slot_ >= 0 && slot_ < static_cast<int>(cards_.size())) ? cards_[slot_] : -1;
     }
     void tick(float dt, Ctx& c);
-    Result key(Nav n);
+    // `held`: the press is a held direction's repeat (App::repeatHeld), which
+    // stops at the end of a row rather than going on to the next (gridStep).
+    Result key(Nav n, bool held = false);
     // FORK (handheld): a finger on the screen. True when it landed on a cover,
     // with what pressing that would do in `out`. See tapspots.h.
     bool tapAt(float x, float y, Result* out);
@@ -85,8 +99,13 @@ private:
     int firstInView_ = -1;  // FORK (phones): the first cover wholly on screen
     int columns() const;
     float coverWidth() const;
+    // Where the cover in this slot sits, from the top left of the covers,
+    // whatever the grid has scrolled to.
+    glide::Point place(int slot) const;
 
     int letterOf(int slot) const;
+    // The letter index, from cards_ (open, reorder).
+    void indexLetters(const std::vector<design::Card>& all);
     // The letter index, drawn on its own: it is not part of the heading and
     // must not go when the heading scrolls away (see drawGlass).
     void drawIndex(Ctx& c);
@@ -113,6 +132,26 @@ private:
     // gliding from one letter to the next rather than snapping, so a held
     // trigger reads as a swell rolling down the alphabet.
     design::Animated wave_;
+    // A reorder gliding (reorder): the list it had, for the games that left.
+    glide::Glide glide_;
+    std::vector<int> wasCards_;
 };
+
+// WHERE A DIRECTION TAKES FOCUS IN A GRID OF GAMES, `count` games `cols` to
+// a row, from `slot`; `slot` itself when it goes nowhere. Every grid of games
+// is a GridScreen (a platform, a collection, the Arcade tile), so this is
+// the one rule for all of them; Search's results are one row and need none.
+//
+// A GRID READS LIKE A PAGE (#765): Right on the last game of a row goes to
+// the first of the next, Left on the first to the last of the row above. Only
+// a fresh press: a held one (`held`) stops at the end of the row, so holding
+// the pad does not run through the whole platform. The very first and the
+// very last game go nowhere. Down from a column the ragged last row does not
+// have lands on its last game; Up from the top row and Down from the last go
+// nowhere here (Up there is the bar's, GridScreen::key).
+int gridStep(int slot, int count, int cols, Nav n, bool held);
+
+// `--grid-moves-test`: gridStep, with no screen. 0 when all pass.
+int gridMovesTest();
 
 }  // namespace screens

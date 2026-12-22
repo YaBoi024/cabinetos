@@ -28,10 +28,15 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 struct retro_memory_map;
+
+namespace lightgun {
+struct Takes;
+}
 
 namespace cab {
 
@@ -43,6 +48,49 @@ struct AVInfo {
     unsigned maxWidth = 0, maxHeight = 0;
     float aspectRatio = 0.0f;  // 0 means "derive it from the pixel dimensions"
 };
+
+// THE SHAPE A GAME IS SHOWN IN, width over height: on the screen
+// (App::drawGamePicture) and in every picture made of it (Core::snapshot), so
+// the two cannot come apart (#725). What the core declares, or its frame's own
+// pixels, turned with the picture, when it declares nothing.
+//
+// A TURNED BOARD'S DECLARED SHAPE IS ALREADY TURNED, so it is taken as it
+// comes and never inverted: FBNeo says 0.75, the cabinet's tube on its side,
+// for a 448x224 frame. The four cores that turn their picture all do (FBNeo,
+// MAME 2003-Plus, MAME 0.289 and Flycast, read at their pins, 2026-11-23).
+float shownAspect(float declared, bool quarterTurn, unsigned frameWidth, unsigned frameHeight);
+
+// THE SIZE A PICTURE OF A GAME IS MADE AT, from its frame as it is shown
+// (turned already) and the shape it is shown in: one side stretched to that
+// shape, so no pixel of a small frame is lost. Never past 1920x1080, or the
+// frame's own size where that is larger: a frame that big has pixels to
+// spare, so its longer side comes in instead, and its PNG does not grow. No
+// wider than `maxWidth`, unless that is 0.
+struct PictureSize {
+    unsigned width = 0, height = 0;
+};
+PictureSize pictureSize(unsigned shownWidth, unsigned shownHeight, float aspect,
+                        unsigned maxWidth);
+
+// A GAME'S FRAME AS IT WAS READ (#726; Core::readFrame), not yet a picture:
+// finishFrame, on any thread, makes it one. Never copied: the pixels are as
+// many as 48 MB, and are not cleared before they are read into.
+struct FrameRead {
+    std::unique_ptr<uint8_t[]> px;               // RGBA
+    unsigned width = 0, height = 0;              // as read
+    unsigned pictureWidth = 0, pictureHeight = 0;   // the picture's, before its turn
+    unsigned quarterTurns = 0;                   // anticlockwise, 0 to 3
+    bool bottomUp = false;                       // the first row is the picture's last
+    bool ps2Window = false;                      // PCSX2 has it, fetchPs2Window gets it
+    unsigned maxWidth = 0;                       // PS2's window only
+};
+// PCSX2's copy of the picture in its own window (#226), waited for up to a
+// second, into `frame`. Any thread, one at a time. False when PCSX2 gave none.
+bool fetchPs2Window(FrameRead& frame);
+// The picture of a frame, as Core::snapshot describes it: the rows top first,
+// in the game's shape, turned upright, opaque. Any thread. The frame's pixels
+// are gone after it. False for a frame with none.
+bool finishFrame(FrameRead& frame, std::vector<uint8_t>& rgba, unsigned& width, unsigned& height);
 
 // libretro's RetroPad, which every core speaks regardless of what the real
 // hardware had. Repeated here rather than pulling libretro.h into the UI: the
@@ -83,6 +131,18 @@ struct PadState {
     // A pad whose triggers are digital — a Switch Pro Controller's ZL and ZR
     // are switches, not springs — simply reports 0 or 1 here.
     float leftTrigger = 0, rightTrigger = 0;
+};
+
+// A LIGHT GUN (lightgun.h, #575), as a core that asks the gun's port for
+// RETRO_DEVICE_LIGHTGUN is answered (core_input.cpp): whether the gun is
+// plugged in, where it aims on the game's picture in libretro's screen
+// numbers, -32767 to 32767 across the picture, or that it is off the picture,
+// and its buttons (lightgun::Button).
+struct GunState {
+    bool present = false;
+    bool onPicture = false;
+    int16_t x = 0, y = 0;
+    uint16_t buttons = 0;
 };
 
 // One of a game's joypad buttons as the core declared it
@@ -164,6 +224,11 @@ public:
     // core's own stated default. An override is for the cases where CabinetOS
     // wants something other than what the core ships with.
     void setOptionOverrides(const std::map<std::string, std::string>& overrides);
+    // MORE CHOICES ON TOP OF THOSE, known only once the launch has looked
+    // inside the game, after load() and before loadGame(): a light-gun game's
+    // (lightgun::coreOptions), for a core that reads its options as the game
+    // loads, as both MAMEs do. The command line still wins.
+    void addOptionOverrides(const std::map<std::string, std::string>& overrides);
 
     // One option from the command line (`--core-option key=value`,
     // repeatable), for finding out what a value does before it goes into
@@ -239,6 +304,10 @@ public:
     // starting it. Only PPSSPP has a thread like this, but the question is
     // asked of every core because "is it running yet" is not core-specific.
     bool running() const { return audioFramesTotal() > 0; }
+    // Whether the core, having said it loaded this game, has since refused
+    // it (#819): AnyBOR's error line, at error level, by the mark core.cpp
+    // keeps for it. The play loop closes such a game (App::watchCoreRefusal).
+    bool refusedGame() const;
 
     // Uploads the most recent frame into `texture()`. Call on the GL thread.
     // Returns false if the core has not produced a picture yet.
@@ -310,10 +379,12 @@ public:
 
     // True when the turn is an odd number of quarters, which is the case that
     // changes the SHAPE of the picture: a 320x240 board becomes a 240x320
-    // picture, so the aspect ratio inverts and the window on a 16:9 panel is
-    // tall rather than wide. Callers laying the picture out need this; callers
-    // drawing it just pass rotation() through.
+    // picture, tall rather than wide on a 16:9 panel. Callers laying the
+    // picture out need this; callers drawing it just pass rotation() through.
     bool rotatedQuarterTurn() const { return (rotation() & 1u) != 0u; }
+
+    // The shape the frame in hand is shown in (cab::shownAspect, above).
+    float shownAspect() const;
 
     // Whether the loaded core is rendering through GL rather than handing back
     // a buffer. For the audit and for the catalog, not for the draw path —
@@ -325,6 +396,9 @@ public:
     const std::vector<int16_t>& drainAudio();
 
     void setPad(int port, const PadState& pad);
+    // Gun `n` (0 or 1), once a frame beside the pads. Which port it answers
+    // on is the core's rules' (setGuns).
+    void setGun(int n, const GunState& gun);
     // A key of the core's keyboard, as libretro numbers it (RETROK_*), held
     // or let go, for port 0: asked by the core, and told to a core that
     // gave its keyboard callback, as it changes. No real keyboard is passed
@@ -358,6 +432,63 @@ public:
     // Remote is plugged in, and Dolphin seats each Remote the OS has connected
     // in the first free one, now or mid-game. Cleared when the game unloads.
     void setRealRemotesFrom(int firstPort);
+
+    // LIGHT GUNS (#575), set before loadGame for every game on a core that
+    // takes a gun, as the core takes them (lightgun::Takes):
+    //  - where the console puts the gun in, and only in a light-gun game the
+    //    lists name (`gunGame`): each gun in `gunsPlugged`, one bit each, has
+    //    its port told its device is plugged in, in place of a pad, or on the
+    //    3DO before or after the controllers as whoever started the game
+    //    decides (`startedByGun`, lightgun::portsFor), when the core offers
+    //    that device there (RETRO_ENVIRONMENT_SET_CONTROLLER_INFO); a port
+    //    past the ones the core names is told nothing and holds the gun all
+    //    the same (MAME 0.289's player 2);
+    //  - where the core puts it in itself: its ports are left to it
+    //    (lightgun::Takes::corePorts), and a gun answers wherever the core
+    //    reads one (gunPortsRead).
+    // In a home game (`homeGame`) a gun's press on Play did not start, no gun
+    // is in as it loads, and each waits for its trigger; in any game, so does
+    // a gun whose port is the pad beside gun 1's, the Master System's gun 2
+    // (gunWaits, lightgun::gunsWaitForTrigger).
+    // And whether the core takes a player's Start and coin only from the pad
+    // in that player's port (lightgun::startAndCoinOnPad): in a light-gun game
+    // a gun's Start and coin are then that pad's Start and Select too.
+    // Cleared when the game unloads; nothing, the default, for every other
+    // core.
+    void setGuns(const lightgun::Takes& takes, bool gunGame, unsigned gunsPlugged,
+                 bool startAndCoinOnPad, bool startedByGun, bool homeGame);
+    // Gun `n` came mid-game, where the console puts the guns in: its port is
+    // told the gun is plugged in now, as a pad's is (setPlayers), or past the
+    // ports the core names holds it told nothing; where
+    // whoever started the game orders the ports, only while that port is
+    // empty; and only once it is in (gunWaits). Never unplugged: a gun that
+    // went keeps its port, answered as off the picture with nothing pressed,
+    // so a gun that drops off USB and comes back carries on (#575 rule 6).
+    void plugGun(int n);
+    // WHOEVER STARTED A HOME GAME DECIDES (lightgun::gunsWaitForTrigger): in
+    // one a gun did not start, gun `n` waits for its trigger, and is not in:
+    // it has no port and answers the core nothing, as in a game that takes no
+    // gun. So does a gun whose port is the pad beside gun 1's, however the
+    // game started, that pad staying there meanwhile. letGunIn, on its first
+    // trigger pull in the game, puts it in for the rest of the game, where
+    // plugGun then hands it its port; true when it was waiting. gunsIn:
+    // whether any gun is in, or not every gun waits, which a light-gun game
+    // needs before it is drawn and played as one (App::gunGameHasScreen).
+    bool gunWaits(int n) const;
+    bool letGunIn(int n);
+    bool gunsIn() const;
+    // THE PORTS THE CORE HAS READ A LIGHT GUN FROM since the game loaded, one
+    // bit each. libretro has no call by which a core says which device it put
+    // in a port, so where the core puts its guns in itself, this is how the
+    // console learns a game is a gun game and where its guns are.
+    unsigned gunPortsRead() const;
+    // Run by --light-gun-test, with no core loaded: what a core asking a port
+    // for a light gun, or the pad beside one, is answered, for each core's
+    // guns as lightgun::takes gives them.
+    static int gunAnswersTest();
+    // Run by --stick-lever-test, with no core loaded: the left stick as a
+    // board's lever in Flycast (#675), from the buttons a game declares.
+    static int stickLeverTest();
 
     // WHAT EACH PORT'S BUTTONS DO IN THIS GAME, as the core last declared
     // them and in its order: the joypad's ids, index 0, for the four ports
@@ -522,12 +653,19 @@ public:
     // picture a save state carries (#99) and a save's (#346, savepicture.h).
     // Read from the game's frame, never from the screen, so the pause menu
     // drawn over it is not in it. Rows top first, flipped and quarter-turned
-    // exactly as the player draws it, at the core's own resolution (as
-    // Cabinet sent), or no wider than `maxWidth` as shown, made that small on
-    // the graphics chip before it is read where the core draws there. False
-    // with nothing to read: no frame yet. Call on the GL thread.
+    // and in the shape the player draws it (shownAspect, #725), at
+    // pictureSize's size: made smaller on the graphics chip before it is read
+    // where the core draws there, stretched on the processor. False with
+    // nothing to read: no frame yet. Call on the GL thread. readFrame and
+    // finishFrame in one, for a picture small enough to make at once.
     bool snapshot(std::vector<uint8_t>& rgba, unsigned& width, unsigned& height,
                   unsigned maxWidth = 0) const;
+    // THE FRAME READ ALONE (#726), for a picture made on a worker
+    // (presswriter.h): the pixels copied off the graphics chip, or out of the
+    // core's own buffer, and nothing more done to them. False with nothing to
+    // read. Call on the GL thread. PlayStation 2 in its own window reads
+    // nothing here: fetchPs2Window does, on the worker.
+    bool readFrame(FrameRead& out, unsigned maxWidth = 0) const;
 
     // Emulated frames run since the game loaded, and audio frames produced.
     // Audio against the core's own sample rate is the only direct read on

@@ -16,8 +16,8 @@ podman build -t cabinetos-builder -f Containerfile .
 podman run --rm -v "$PWD":/src:Z -w /src cabinetos-builder make
 ```
 
-The result is `build/cabinetos-frontend`. `Containerfile` pins Fedora 44, which
-is what Bazzite 44 is built from, so glibc and every runtime library match the
+The result is `build/cabinetos-frontend`. `Containerfile` pins Fedora 45, which
+is what Bazzite 45 is built from, so glibc and every runtime library match the
 image the binary runs on. **If the base image's Fedora release moves, move that
 with it.**
 
@@ -63,6 +63,8 @@ no person. Not under the root: the sign-in tokens and the PIN
 (`/var/lib/cabinetos/remoteplay/`, `src/remoteplay.cpp`). The layout is
 `src/storage.h`; the decision is docs/PROJECT.md, open question 18.
 
-Running, testing and the flags are in [CONTRIBUTING.md](../CONTRIBUTING.md),
-"Running and testing"; the rest of this file as it stood in September 2026 is
+Running and testing are in [CONTRIBUTING.md](../CONTRIBUTING.md),
+"Running and testing", and every flag in
+[docs/reference/self-tests.md](../docs/reference/self-tests.md); the rest of
+this file as it stood in September 2026 is
 [docs/history/frontend-readme-2026-09.md](../docs/history/frontend-readme-2026-09.md).

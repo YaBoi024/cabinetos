@@ -26,11 +26,16 @@
 namespace switchsave {
 
 // A Switch game as Sigil reads it from its dump: the game's title ID (an
-// update or a DLC gives the game's, whose folder its saves are in) and the
-// folder its saves are in.
+// update or a DLC gives the game's, whose folder its saves are in), the
+// folder its saves are in, and from the file's own content record what it
+// is and its version (#181: which update Eden is given, standalone_eden.cpp).
+// Kind and version are 0 when only the file's name gave the ID.
 struct Game {
+    enum Kind { Unknown = 0, Base, Update, Dlc };
     std::string titleId;
     std::string saveId;
+    Kind kind = Unknown;
+    uint32_t version = 0;
 };
 
 // Reads the game in `dump` (.nsp, .xci, .nsz, .xcz) with `keys`, a prod.keys

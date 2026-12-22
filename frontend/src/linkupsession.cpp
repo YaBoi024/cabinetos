@@ -622,7 +622,8 @@ void App::linkupStartGame() {
     // With its name: a session's next game is not the one the invite named.
     linkupTellPeer("starting", linkupGame);
     std::fprintf(stderr, "[linkup] starting the game for both\n");
-    if (!launchById(linkupGameId)) std::fprintf(stderr, "[linkup] that game would not start\n");
+    if (launchById(linkupGameId)) launchJob.startedByPad = linkupLead;   // players::startedBy
+    else std::fprintf(stderr, "[linkup] that game would not start\n");
 }
 
 void App::linkupConnectFailed(const std::string& reason) {
@@ -708,7 +709,8 @@ void App::linkupPassToEmulator() {
 
 // True when the game alone is on this console's screen.
 bool App::linkupGameAloneOnScreen() const {
-    if (choiceScreen.isOpen() || pinScreen.isOpen() || keyboard.isOpen()) return false;
+    if (choiceScreen.isOpen() || pinScreen.isOpen() || keyboard.isOpen() || gunCal.open())
+        return false;
     if (standaloneRun.active())
         return !standalonePaused && !overlayOpen && overlayFade.value() <= 0.001f;
     return playing && !overlayOpen && overlayFade.value() <= 0.001f && !stateHold && !stateHoldWaiting &&
@@ -783,6 +785,7 @@ void App::linkupHostGameEnded() {
 void App::linkupPauseGame() {
     if (standaloneRun.active()) {
         if (!standalonePaused) openStandaloneMenu();
+        else if (!overlayOpen) toggleOverlay();   // paused for the calibration screen
     } else if (playing && !overlayOpen) {
         toggleOverlay();
     }
@@ -1253,6 +1256,7 @@ void App::runLinkUpScript() {
             linkupGuestId = f->id;
             linkupGuest = f->name;
             linkupGameId = std::atoi(b.c_str());
+            linkupLead = 0;   // nothing pressed: the numbers stay
             // As --launch does (testhooks.cpp): nothing has walked into this game's grid.
             std::string title = "Game " + b;
             bool known = false;
@@ -1283,6 +1287,7 @@ void App::runLinkUpScript() {
         }
     } else if (word == "next") {
         linkupGameId = std::atoi(a.c_str());
+        linkupLead = 0;
         std::string title = "Game " + a;
         romm::Game g;
         std::string err;

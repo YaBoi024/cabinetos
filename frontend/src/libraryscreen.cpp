@@ -1,6 +1,7 @@
 // The Library: every system and every collection on the server, as tiles
-// under the switcher (LibraryScreen, libraryscreen.h), with the pills the
-// switcher is drawn from. Moved out of screens.cpp in the restructure (#398).
+// under the switcher (LibraryScreen, libraryscreen.h); the switcher's pills
+// are drawn by screenparts.cpp (drawPill). Moved out of screens.cpp in the
+// restructure (#398).
 
 #include "libraryscreen.h"
 
@@ -12,14 +13,6 @@
 #include "sound.h"
 
 namespace screens {
-
-namespace {
-
-// A capsule pill, treatment 2 in the design system: tinted blur, text to full
-// white, scale 1.06. `selected` and `focused` are INDEPENDENT and both visible
-// at once — a controller UI where focus can move away from the current
-// selection has to show both or the person loses their place.
-}  // namespace
 
 // ---------------------------------------------------------------------------
 // The Library
@@ -498,7 +491,7 @@ void LibraryScreen::draw(Ctx& c) {
         // difference a person has to be able to see from a sofa.
         ui::Rect plate{x, y, w, h, design::kTileRadius,
                        t.enterable ? look::surface()
-                                   : ui::Color::white(0.06f)};
+                                   : ui::Color::white(look::sheen(0.06f))};
         // NO RIM: a platform tile is a composite element, art mixed with
         // its own text, and a rectangle drawn round it crosses the text.
         applyArtworkFocus(plate, f, /*rim=*/false);
@@ -523,7 +516,7 @@ void LibraryScreen::draw(Ctx& c) {
             // own colours rather than a flat panel. Clipped to the tile.
             if (img.ready) {
                 c.r.drawTextured(x, y, w, h, img.texture, 0, 0, 1, 1,
-                                 ui::Color{1, 1, 1, 0.35f * img.fade}, false,
+                                 ui::Color{1, 1, 1, look::artFill(0.35f) * img.fade}, false,
                                  design::kBackdropBlur, x, y, w, h,
                                  design::kTileRadius);
             }
@@ -548,25 +541,38 @@ void LibraryScreen::draw(Ctx& c) {
         // "Arcade (FinalBurn Neo)" and "Arcade (MAME 2003-Plus)" — the two
         // this console goes to some trouble to tell apart — both came out as
         // "Arcade (...". A tile nobody can identify is not a tile.
-        const float textW = artW > 0 ? (artX - x - pad - design::kTileArtGap)
-                                     : (w - pad * 2.0f);
+        //
+        // LAID OUT ONCE, AT THE TILE'S RESTING SIZE, THEN DRAWN AS BIG AS THE
+        // TILE IS. The break used to come from the grown width, so a name
+        // that took two lines at rest fitted on one partway through focus:
+        // "Sega Master System" jumped to one line and the game count under
+        // it moved up. Focus makes the same tile bigger, and nothing in it
+        // reflows. The words grow with it as one piece (TextRenderer::
+        // drawZoomed), sharp at rest and once the tile is up.
+        const float restArtW = artW / s;
+        const float restTextW = restArtW > 0
+            ? tw - design::kTilePadding * 2.0f - restArtW - design::kTileArtGap
+            : tw - design::kTilePadding * 2.0f;
         const std::vector<std::string> titleLines =
-            wrapTwoLines(c.text, t.title, ui::TextStyle::Title3, c.sc, textW);
-        const float titleH = c.text.lineHeight(ui::TextStyle::Title3, c.sc) *
-                             static_cast<float>(titleLines.size());
-        const float labelH = titleH + c.text.lineHeight(ui::TextStyle::Footnote, c.sc);
+            wrapTwoLines(c.text, t.title, ui::TextStyle::Title3, c.sc, restTextW);
+        const std::string detail =
+            c.text.truncate(t.detail, ui::TextStyle::Footnote, c.sc, restTextW);
+        const float titleLine = c.text.lineHeight(ui::TextStyle::Title3, c.sc);
+        const float labelH = titleLine * static_cast<float>(titleLines.size()) +
+                             c.text.lineHeight(ui::TextStyle::Footnote, c.sc);
         // Centred against the artwork rather than pinned to the top, so a
         // one-line tile and a two-line tile both sit square in the row.
-        float baseline = y + (h - labelH) * 0.5f +
+        // Resting points down from the tile's top, scaled where drawn.
+        float baseline = (design::kTileHeight - labelH) * 0.5f +
                          c.text.ascent(ui::TextStyle::Title3, c.sc);
         for (const std::string& line : titleLines) {
-            c.text.draw(c.r, line, x + pad, baseline, ui::TextStyle::Title3,
-                        ui::Color::white(t.enterable ? 1.0f : 0.60f), c.sc);
-            baseline += c.text.lineHeight(ui::TextStyle::Title3, c.sc);
+            c.text.drawZoomed(c.r, line, x + pad, y + baseline * s, ui::TextStyle::Title3,
+                              ui::Color::white(t.enterable ? 1.0f : 0.60f), c.sc, s,
+                              design::kFocusScale);
+            baseline += titleLine;
         }
-        c.text.draw(c.r, c.text.truncate(t.detail, ui::TextStyle::Footnote, c.sc, textW),
-                    x + pad, baseline, ui::TextStyle::Footnote,
-                    ui::Color::white(0.60f), c.sc);
+        c.text.drawZoomed(c.r, detail, x + pad, y + baseline * s, ui::TextStyle::Footnote,
+                          ui::Color::white(0.60f), c.sc, s, design::kFocusScale);
     };
 
     // What left the list fades out where it was, under what moves over it.
@@ -587,91 +593,15 @@ void LibraryScreen::draw(Ctx& c) {
             // Cull to what is on screen. A grid is a window onto a list, not a
             // drawing of the list — and the cover cache must not be asked for
             // art that is nowhere near the screen.
-            if (by + design::kTileHeight < -rowPitch) continue;
-            if (by > ui::kCanvasHeight + rowPitch) break;
+            if (by + design::kTileHeight < -rowPitch || by > ui::kCanvasHeight + rowPitch) continue;
+            const float bx = drawn_.tiles[i].x + moving.dx;
+            // FORK (phones): the first tile wholly in view (touchscroll.h).
             if (by >= gridTop - 1.0f && (firstInView_ < 0 || static_cast<int>(i) < firstInView_))
                 firstInView_ = static_cast<int>(i);
-
             taps_.add(static_cast<int>(i), bx, by, tw, design::kTileHeight,
-                      design::kScrollClipTop);
-
-            const Tile& t = tiles[i];
-            const float f = t.focus.value();
-            const float s = 1.0f + f * (design::kFocusScale - 1.0f);
-            const float w = tw * s, h = design::kTileHeight * s;
-            const float x = bx - (w - tw) * 0.5f;
-            const float y = by - (h - design::kTileHeight) * 0.5f;
-
-            // The tile's ground: the one solid panel colour in the design
-            // system. Dimmed when the platform cannot be played, which is the
-            // difference a person has to be able to see from a sofa.
-            ui::Rect plate{x, y, w, h, design::kTileRadius,
-                           t.enterable ? look::surface()
-                                       : ui::Color::white(0.06f)};
-            // NO RIM: a platform tile is a composite element, art mixed with
-            // its own text, and a rectangle drawn round it crosses the text.
-            applyArtworkFocus(plate, f, /*rim=*/false);
-            c.r.draw(plate);
-
-            // The cover, right-hand side, inset by the tile's padding. A cover
-            // thumbnail inside another element takes the 8pt radius.
-            const float pad = design::kTilePadding * s;
-            // SMALLER THAN THE TILE IS TALL, and the width it gives back goes to
-            // the label. A thumbnail filling the full height left 227pt for a
-            // name, which is less than "Sega Master" needs at Title 3 — so the
-            // artwork was winning an argument against the thing the tile is
-            // actually for. A tile with no artwork at all gives the label the
-            // whole width, rather than reserving a column for a picture that
-            // does not exist: that is the unplayable ones, which have the most
-            // to say and had the least room to say it in.
-            const float artH = t.cover.empty() ? 0.0f : design::kTileArtHeight * s;
-            const float artW = artH * 0.75f;      // 3:4
-            const float artX = x + w - pad - artW;
-            if (!t.cover.empty()) {
-                const ui::Image& img = c.images.get(t.cover);
-                // The blurred echo behind everything, so the tile is the art's
-                // own colours rather than a flat panel. Clipped to the tile.
-                if (img.ready) {
-                    c.r.drawTextured(x, y, w, h, img.texture, 0, 0, 1, 1,
-                                     ui::Color{1, 1, 1, 0.35f * img.fade}, false,
-                                     design::kBackdropBlur, x, y, w, h,
-                                     design::kTileRadius);
-                }
-                // Centred against the tile rather than pinned to the padding,
-                // now that it no longer spans the full height.
-                ui::drawImage(c.r, img, artX, y + (h - artH) * 0.5f, artW, artH,
-                              ui::Fit::Fill, t.enterable ? 1.0f : 0.45f, 8.0f);
-            }
-
-            // The label, left. Title 3 for the name, Footnote for the count —
-            // the ramp's own roles for a tile title and a game count.
-            //
-            // TWO LINES FOR THE TITLE, for the same reason grid captions get
-            // two: one line truncated almost every real name at this width, and
-            // here it did worse than look untidy. "Nintendo 64" and "Nintendo
-            // DS" both came out as "Nintendo ..." on adjacent tiles, and
-            // "Arcade (FinalBurn Neo)" and "Arcade (MAME 2003-Plus)" — the two
-            // this console goes to some trouble to tell apart — both came out as
-            // "Arcade (...". A tile nobody can identify is not a tile.
-            const float textW = artW > 0 ? (artX - x - pad - design::kTileArtGap)
-                                         : (w - pad * 2.0f);
-            const std::vector<std::string> titleLines =
-                wrapTwoLines(c.text, t.title, ui::TextStyle::Title3, c.sc, textW);
-            const float titleH = c.text.lineHeight(ui::TextStyle::Title3, c.sc) *
-                                 static_cast<float>(titleLines.size());
-            const float labelH = titleH + c.text.lineHeight(ui::TextStyle::Footnote, c.sc);
-            // Centred against the artwork rather than pinned to the top, so a
-            // one-line tile and a two-line tile both sit square in the row.
-            float baseline = y + (h - labelH) * 0.5f +
-                             c.text.ascent(ui::TextStyle::Title3, c.sc);
-            for (const std::string& line : titleLines) {
-                c.text.draw(c.r, line, x + pad, baseline, ui::TextStyle::Title3,
-                            ui::Color::white(t.enterable ? 1.0f : 0.60f), c.sc);
-                baseline += c.text.lineHeight(ui::TextStyle::Title3, c.sc);
-            }
-            c.text.draw(c.r, c.text.truncate(t.detail, ui::TextStyle::Footnote, c.sc, textW),
-                        x + pad, baseline, ui::TextStyle::Footnote,
-                        ui::Color::white(0.60f), c.sc);
+                      design::kScrollClipTop);   // FORK (handheld)
+            c.r.setContentAlpha(whole * moving.alpha);
+            drawTile(tiles[i], bx, by);
         }
     }
     c.r.setContentAlpha(whole);
@@ -710,7 +640,9 @@ void LibraryScreen::drawGlass(Ctx& c) {
         return;
     }
     for (int i = 0; i < (platformsOnly_ ? 1 : 2); ++i) {
-        const float f = (row_ == 0 && slot_ == i) ? pillFocus_[i].value() : 0.0f;
+        // Each pill's own focus, which eases out when focus leaves it. Only
+        // the focused one's used to be drawn, so the one left dropped at once.
+        const float f = pillFocus_[i].value();
         taps_.add(kPillSpot + i, x - design::kPillPadX, y, pillWidth(c.text, kLabels[i], c.sc),
                   pillHeight(c.text, c.sc), design::kScrollClipTop);
         drawPill(c, kLabels[i], x, y, tab_ == i, f);

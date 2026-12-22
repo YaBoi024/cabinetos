@@ -107,8 +107,10 @@ struct Rect {
     // THE OUTLINE, when it is not a rectangle (#267): a favourite's heart,
     // drawn by the same shader so fill, rim and shadow work the same.
     // The shape fits inside the rectangle, centred; `radius` softens its
-    // corners. Box is every shape that existed before this.
-    enum class Shape { Box, Heart, Trophy, Bolt, Book };
+    // corners. Box is every shape that existed before this. Corner is the
+    // exception: the top-right half of a square rectangle, cut on its
+    // diagonal, with only the top-right corner rounded (the kept mark).
+    enum class Shape { Box, Heart, Trophy, Bolt, Book, Corner };
     Shape shape = Shape::Box;
 };
 
@@ -151,6 +153,15 @@ public:
                       bool singleChannel = true, float lodBias = 0.0f, float clipX = 0,
                       float clipY = 0, float clipW = 0, float clipH = 0,
                       float clipRadius = 0, bool opaque = false, int rotation = 0);
+
+    // EXACTLY THE COLOUR, TO THE PIXEL (#575, the light gun's border): a
+    // rectangle with no soft edge and no dither, drawn as a picture of one
+    // white pixel. A shape (draw) has a soft edge, which over a colour as
+    // light as its own comes out darker (200 of 255 measured at 4K where the
+    // border's sides crossed), and a dither that puts one pixel in eight a
+    // step off. The colour reaches the screen as a shape's inside does, so it
+    // fades with a screen the same. For a rectangle on whole pixels.
+    void fillExact(float x, float y, float w, float h, const Color& c);
 
     // Device pixels per design point for the frame in progress. Text has to
     // rasterise at device resolution to be crisp on a 4K set, so it needs this.
@@ -302,6 +313,7 @@ private:
     GLuint program_ = 0;
     GLuint backdropProgram_ = 0;
     GLuint texturedProgram_ = 0;
+    GLuint whiteTex_ = 0;   // one white pixel, what fillExact draws
     float scale_ = 1.0f;
     float contentAlpha_ = 1.0f;   // what draws use: the two below, multiplied
     float contentRaw_ = 1.0f;

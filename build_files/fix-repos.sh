@@ -54,10 +54,26 @@ DISABLE = {
 # Repositories that must still be enabled afterwards, or the image is broken.
 REQUIRED = {"fedora", "updates"}
 
-repo_dir = pathlib.Path("/etc/yum.repos.d")
+# Every folder dnf5 reads repositories from, in its order: a file in an earlier
+# folder hides one of the same name in a later. Fedora 45 moved its own
+# (fedora, updates) out of /etc/yum.repos.d into /usr/share/dnf5/repos.d;
+# reading only the first folder found neither, on 2026-12-03 (base
+# 45.20261125).
+REPO_DIRS = [pathlib.Path(d) for d in
+             ("/etc/yum.repos.d", "/etc/distro.repos.d", "/usr/share/dnf5/repos.d")]
+
+
+def repo_files():
+    seen = {}
+    for d in REPO_DIRS:
+        for f in sorted(d.glob("*.repo")):
+            seen.setdefault(f.name, f)
+    return [seen[n] for n in sorted(seen)]
+
+
 changed = []
 
-for repo_file in sorted(repo_dir.glob("*.repo")):
+for repo_file in repo_files():
     parser = configparser.ConfigParser(strict=False)
     parser.optionxform = str
     try:
@@ -78,6 +94,21 @@ for repo_file in sorted(repo_dir.glob("*.repo")):
         with repo_file.open("w") as handle:
             parser.write(handle, space_around_delimiters=False)
 
+# THE INSTALLER'S BUILDER READS ONLY /etc/yum.repos.d. The pinned
+# bootc-image-builder (.github/workflows/build-disk.yml) predates Fedora 45 and
+# found no Fedora repository at all: "missing packages: selinux-policy-targeted,
+# coreutils, ..." on 2026-12-04. So each file of /usr/share/dnf5/repos.d that
+# /etc/yum.repos.d lacks is copied there, after the changes above. dnf5 reads
+# /etc/yum.repos.d first and the copy is the same file, so a console's dnf
+# resolves exactly as before; osbuild's own Fedora 45 installer guide moves the
+# folder into /etc likewise.
+import shutil
+ETC = REPO_DIRS[0]
+for f in sorted(REPO_DIRS[2].glob("*.repo")):
+    if not (ETC / f.name).exists():
+        shutil.copy2(f, ETC / f.name)
+        print(f"[cabinetos]   copied {f.name} into {ETC} for the installer's builder")
+
 if changed:
     print(f"[cabinetos]   disabled {len(changed)} repo(s):")
     for entry in changed:
@@ -89,7 +120,7 @@ else:
 # the image and the failure only surfaced two builds later, during an ISO
 # depsolve. Assert the invariant here so that cannot happen quietly again.
 enabled = []
-for repo_file in sorted(repo_dir.glob("*.repo")):
+for repo_file in repo_files():
     parser = configparser.ConfigParser(strict=False)
     parser.optionxform = str
     try:
@@ -107,6 +138,17 @@ if not enabled:
     sys.exit(1)
 if not REQUIRED & set(enabled):
     print(f"[cabinetos]   ERROR: none of {sorted(REQUIRED)} are enabled")
+    sys.exit(1)
+in_etc = set()
+for repo_file in sorted(ETC.glob("*.repo")):
+    parser = configparser.ConfigParser(strict=False)
+    try:
+        parser.read(repo_file)
+    except configparser.Error:
+        continue
+    in_etc |= {x for x in parser.sections() if parser[x].get("enabled", "1").strip() == "1"}
+if not REQUIRED <= in_etc:
+    print(f"[cabinetos]   ERROR: {sorted(REQUIRED - in_etc)} not enabled in {ETC}, where the installer's builder reads")
     sys.exit(1)
 PYTHON
 

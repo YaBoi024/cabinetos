@@ -23,21 +23,27 @@ app. When you leave the game, its save goes up once, if it changed.
 - **Which save wins:** a save on the console that has not reached the server
   yet; otherwise the newest on the server, by when it was made, not when it
   arrived. A blank memory card never replaces one with saves on it.
+- **A game whose file you change in RomM** (an updated pinball table, a
+  better copy of a game): RomM keeps saves with the exact file they were
+  made on, so the saves from before stay on RomM with the old file. The
+  console carries on from its own save and sends it into a new save channel
+  for the new file.
 - Every way out of a game sends the save: **Exit to Home**, the Power menu
   (Sleep, Restart, Power off), and a separate emulator closing, even if it
   crashed.
 - If the console crashes or the power goes out during a game, a save the game
   had already made is kept and sent when the console next starts, on the
   systems whose emulator writes the save while you play: DS, Dreamcast, PS2,
-  PSP, 3DS, GameCube, Wii, a Saturn game's backup cartridge, and the systems
-  run as separate programs (Switch, PS3, Wii U, Xbox, Xbox 360, Vita, Model 2,
-  Model 3). The other systems keep the save inside the emulator until you
-  leave, so what was saved in that session is lost.
+  PSP, 3DS, GameCube, Wii, a Saturn game's backup cartridge, a MAME 0.289
+  game's high scores, Switch, PS3, Wii U, Xbox, Xbox 360, PS Vita, Model 2,
+  Model 3, Chihiro, Triforce and Windows Arcade. The other systems, Linux
+  Arcade among them, keep the save inside the emulator until you leave, so
+  what was saved in that session is lost.
 - The game's page shows when it was last saved: *Saved today, 8:17 PM*.
 - On RomM's website a save from the console shows a picture of the game from
-  the moment it saved. Sega CD, Neo Geo Pocket Color, 3DO, Xbox and arcade
-  games keep their save inside the emulator until you leave, so theirs show
-  RomM's own save icon instead.
+  the moment it saved. Sega CD, Neo Geo Pocket Color, 3DO, Xbox and most
+  arcade games keep their save inside the emulator until you leave, so theirs
+  show RomM's own save icon instead.
 - A Game Boy game with a clock, such as Pokémon Gold and Silver, keeps its
   clock with its save. A Saturn game saved to the backup cartridge takes the
   cartridge with its save; a cartridge with nothing on it stays on the
@@ -136,23 +142,23 @@ depends on the system, by what RomM's save library (Sigil) does for it:
 | System | With other apps |
 |---|---|
 | 3DO | Yes, the same file |
-| Arcade: FinalBurn Neo, MAME 2003-Plus, Naomi, Atomiswave, Model 2, Model 3 | No |
+| Arcade | No |
 | Atari 2600 | Yes, the same file |
 | Atari 7800 | Yes, the same file |
 | Dreamcast | Yes, RomM converts it |
 | Game Boy | Yes, RomM converts it |
 | Game Boy Color | Yes, RomM converts it |
-| Game Boy Advance | Same emulator only |
-| Game Gear | Same emulator only |
-| Genesis / Mega Drive | Same emulator only |
-| Master System | Same emulator only |
-| Sega 32X | Same emulator only |
+| Game Boy Advance | Yes, RomM converts it |
+| Game Gear | Yes, RomM converts it |
+| Genesis / Mega Drive | Yes, RomM converts it |
+| Master System | Yes, RomM converts it |
+| Sega 32X | Yes, RomM converts it |
 | Sega CD | Yes, RomM converts it |
 | Saturn | Yes, RomM converts it |
 | NES | Yes, the same file |
 | SNES | Yes, the same file |
 | Nintendo 64 | Yes, RomM converts it |
-| Nintendo DS | Same emulator only |
+| Nintendo DS | Yes, RomM converts it |
 | Nintendo 3DS | Yes, when RomM knows the title ID |
 | GameCube | Yes, RomM converts it |
 | Wii | Yes, RomM converts it |
@@ -187,7 +193,7 @@ depends on the system, by what RomM's save library (Sigil) does for it:
   keep different files.
 - **Arcade:** a board's memory carries nothing that says which emulator, or
   which version of it, wrote it, so a save from another app is never used.
-  MAME keeps its saves on the console.
+  What an arcade game's save holds is on [Arcade](arcade.md).
 - **Save states:** a state loads only in the emulator that made it, so states
   made in other apps stay on RomM as they are.
 

@@ -4,6 +4,10 @@
 # top of Bazzite. The reference machine is a Steam Deck OLED, but nothing here may
 # assume it.
 #
+# Derived from the Universal Blue image-template (Apache-2.0):
+#   https://github.com/ublue-os/image-template
+# and changed for CabinetOS. The licence text: licences/ublue-image-template.txt.
+#
 # Bazzite deck is used for its kernel, graphics stack, controller drivers and power
 # handling. Its desktop and its Steam integration are removed. See
 # docs/PROJECT.md for the full rationale.
@@ -50,11 +54,12 @@ COPY image_payload /payload
 # the digest is the actual pin. Moving this is a deliberate act: bump it in its
 # own commit and re-run the VM boot test.
 #
-# Resolved 2026-11-01:
-#   ghcr.io/ublue-os/bazzite-deck:stable == 44.20261026
+# Resolved 2026-12-02:
+#   ghcr.io/ublue-os/bazzite-deck:stable == 45.20261125
 #
-# Variant choice: `bazzite-deck`.
-FROM ghcr.io/ublue-os/bazzite-deck:44.20261026@sha256:278941ea67603e24e24ff18e8c418b91f2f326fffd3d24edcff9779f36fbdf4e
+# Variant choice: `bazzite-deck`, for the Deck's hardware support (FORK-CHANGES.md).
+FROM ghcr.io/ublue-os/bazzite-deck:45.20261125@sha256:21dd3c159f3ea0b0a146f968b7661f4b672ba9425218fddcb0d974e169d4afbd
+
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
@@ -71,7 +76,11 @@ FROM ghcr.io/ublue-os/bazzite-deck:44.20261026@sha256:278941ea67603e24e24ff18e8c
 #
 #    1. the OS            70 MB  build.sh: Bazzite stripped and configured.
 #                                Moves on a base bump or a change to
-#                                build_files/ or system_files/.
+#                                build_files/ or system_files/. About 28
+#                                MB more with Mono for Sinden's light-gun
+#                                software (#575), not yet in an image:
+#                                what dnf downloaded for it in a build of
+#                                2026-11-28 (94 MB on disk).
 #    2. the cores         95 MB  pinned, and PCSX2. Moves when one moves.
 #    3. MAME 0.289       126 MB  pinned, the core, its catalogue and its
 #                                plugins (in 2026.10.29.2, its first image).
@@ -87,17 +96,33 @@ FROM ghcr.io/ublue-os/bazzite-deck:44.20261026@sha256:278941ea67603e24e24ff18e8c
 #                                SDL2_net and its catalogue (Model 3). Not
 #                                yet in an image: 4.3 MB on disk, 1.6 MB
 #                                gzipped, as built on the A9 on 2026-10-29.
-#    9. xemu's drive       1 MB  pinned.
-#   10. the core files    16 MB  PPSSPP's, Dolphin's and PCSX2's resources.
-#   11. the frontend       4 MB  the frontend, the Wii bridge, the
+#    9. xemu-chihiro      10 MB  built at a pin by build-xemu-chihiro.yml,
+#                                with its catalogue (Chihiro). Not yet in an
+#                                image: 25.8 MB on disk stripped, as built
+#                                on the A9 on 2026-11-25.
+#   10. Linux Loader     22 MB  pinned, with its catalogue (Lindbergh).
+#                                Not yet in an image: 57 MB on disk, 21.5
+#                                MB gzipped, as unpacked on the test VM on
+#                                2026-11-26.
+#   11. Windows Arcade  ~600 MB  windowsarcadeloader built at a pin by
+#                                build-windowsarcadeloader.yml, with its
+#                                catalogue and files list, and GE-Proton11-17,
+#                                pinned. Not yet in an image:
+#                                GE-Proton's Wine tree is 1.6 GB on disk and
+#                                its release 599 MB gzipped; the loader's
+#                                dist/ was 76 MB on disk, both on the A9 in
+#                                the trial of 2026-11-26.
+#   12. xemu's drive       1 MB  pinned.
+#   13. the core files    16 MB  PPSSPP's, Dolphin's and PCSX2's resources.
+#   14. the frontend       4 MB  the frontend, the Wii bridge, the
 #                                controller lists and the shaders. Moves
 #                                with nearly every change.
-#   12. the boot splash  254 MB  the initramfs. Moves with the OS layer.
-#   13. the version       1 kB  every image.
-#   14. the lint               (nothing in it)
+#   15. the boot splash  254 MB  the initramfs. Moves with the OS layer.
+#   16. the version       1 kB  every image.
+#   17. the lint               (nothing in it)
 #
 # A console downloads only the layers whose bytes changed, so a frontend change
-# ships layer 11, PROVIDED the other layers rebuild to identical bytes. CI
+# ships layer 14, PROVIDED the other layers rebuild to identical bytes. CI
 # builds from nothing every time, so that rests on `podman build --timestamp`
 # in the Justfile, on build.sh stamping the packages it installs with a fixed
 # time (#511), and on there being NO RECHUNK, which throws this order away
@@ -165,6 +190,39 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
     /ctx/install-supermodel.sh
 
+# Sega Chihiro: xemu-chihiro, Tovarichtch's xemu fork, built from source at a
+# pin by build-xemu-chihiro.yml, and its catalogue, from the payload. A layer
+# of its own beside Supermodel's, moving only when its pin does.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/install-xemu-chihiro.sh
+
+# Sega Lindbergh: Linux Loader, its developers' own AppImage pinned by
+# checksum, unpacked with the image's own libraries taken out, 57 MB,
+# and its catalogue, from the payload. A layer of its own beside
+# xemu-chihiro's, moving only when its pin does; the 32-bit packages it uses
+# are installed with the OS (build.sh). build_files/install-linuxloader.sh
+# says why.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/install-linuxloader.sh
+
+# Windows Arcade: windowsarcadeloader, built from source at a pin by
+# build-windowsarcadeloader.yml, its catalogue and files list, from the
+# payload, and the Wine it runs games in, GE-Proton11-17, pinned by
+# checksum, about 1.6 GB on disk. A layer of its own after Linux Loader's,
+# the largest CabinetOS adds, moving only when one of its pins does. build_files/install-windowsarcadeloader.sh says why.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/install-windowsarcadeloader.sh
+
+# Pinball: Visual Pinball X, the VPX team's own Linux BGFX build, pinned by
+# checksum, about 300 MB on disk, into /usr like RPCS3 (#812).
+# build_files/install-vpinball.sh says why.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/install-vpinball.sh
+
 # xemu's blank Xbox hard drive, pinned by checksum, 1.6 MB, beside the EEPROM
 # that system_files puts in the same folder. xemu itself is a Flatpak
 # (flatpaks.list); build_files/install-xemu-drive.sh says why this is not.
@@ -184,12 +242,17 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 # build.sh put in place, 250 MB. os-release is branded first, WITHOUT the
 # version, so the initramfs's copy names CabinetOS and is the same in every
 # image (#511: with the version in it, every update downloaded this layer).
-# FORK (handheld): brand-os-release.sh is run with bash, because the file lost its
-# executable bit when it was copied in by hand (exit 126, Permission denied).
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
-    bash /ctx/brand-os-release.sh && \
+    /ctx/brand-os-release.sh && \
     /ctx/boot-splash.sh
+
+# EVERY FILE A LABEL A FEDORA 44 CONSOLE KNOWS, so a console still on an old
+# updater can put this image in. After every file is in place; the script
+# says why. Its layer changes only when its rules do.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/labels-old-consoles-know.sh
 
 # THE VERSION, IN A LAYER OF ITS OWN, LAST but for the lint. It changes with
 # every image, so anywhere earlier it would drag a layer that did not change
@@ -200,7 +263,7 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 ARG CABINETOS_VERSION=dev
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     printf '%s\n' "${CABINETOS_VERSION}" > /usr/share/cabinetos/version && \
-    bash /ctx/brand-os-release.sh "${CABINETOS_VERSION}"
+    /ctx/brand-os-release.sh "${CABINETOS_VERSION}"
 
 # ---------------------------------------------------------------------------
 # Lint

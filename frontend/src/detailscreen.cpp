@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <tuple>
 
+#include "look.h"
 #include "screenparts.h"
 #include "sound.h"
 
@@ -34,6 +35,7 @@ void DetailScreen::open(GameDetail d) {
     stateSlot_ = 0;
     rebuildRows();
     focus_.settle(1.0f);
+    left_.reset(focusKey());
     // NOT FADED IN YET: see draw(), which starts it once everything is here.
     appear_.smooth = true;
     appear_.settle(0.0f);
@@ -107,6 +109,7 @@ void DetailScreen::setStates(std::vector<StateChoice> states) {
 
 void DetailScreen::tick(float dt) {
     focus_.tick(dt);
+    left_.track(focusKey(), dt);
     appear_.tick(dt);
     details_.tick(dt);
     waited_ += dt;
@@ -405,7 +408,8 @@ void DetailScreen::draw(Ctx& c) {
     if (c.cards && game_.cardIndex >= 0 &&
         game_.cardIndex < static_cast<int>(c.cards->size())) {
         drawCover(c, (*c.cards)[game_.cardIndex], coverX, coverY, coverW, coverH,
-                  design::kDetailRadius, /*f=*/1.0f, /*rim=*/false, /*large=*/true);
+                  design::kDetailRadius, /*f=*/1.0f, /*zoom=*/1.0f, /*rim=*/false,
+                  /*large=*/true);
     } else {
         c.r.draw(ui::Rect{coverX, coverY, coverW, coverH, design::kDetailRadius, game_.art});
     }
@@ -501,7 +505,7 @@ void DetailScreen::drawGlass(Ctx& c) {
         // every move restarts the shared focus animation (MMagTech on the
         // TV, 2026-10-06; since the heart, #267).
         const bool on = !inStates_ && !onFav_ && !onTrophy_ && static_cast<int>(i) == slot_;
-        const float f = on ? focus_.value() : 0.0f;
+        const float f = on ? focus_.value() : left_.of(100 + static_cast<int>(i));
         const float s = 1.0f + f * (design::kRowFocusScale - 1.0f);
         const float w = rowsW_ * s, h = rowH * s;
         const float x = rowsX_ - (w - rowsW_) * 0.5f;
@@ -509,7 +513,7 @@ void DetailScreen::drawGlass(Ctx& c) {
 
         c.r.drawGlass(ui::Rect{x, ry, w, h, design::kRowRadius, ui::Color::white(0)},
                       design::kRegularMaterialBlur,
-                      ui::Color::white((0.08f + 0.14f * f) * a));
+                      ui::Color::white(look::sheen((0.08f + 0.14f * f) * a)));
 
         // THE ROW IS THE PROGRESS BAR. Not a bar drawn inside the row — the
         // row's own surface fills from the left, so the thing you pressed is
@@ -524,13 +528,15 @@ void DetailScreen::drawGlass(Ctx& c) {
                 // Clipped to the row's own rounded rectangle, so the fill has
                 // the row's corners rather than square ones poking out of them.
                 ui::Rect fill{x, ry, w * frac, h, design::kRowRadius,
-                              ui::Color::white(0.22f * a)};
+                              ui::Color::white(look::sheen(0.22f * a))};
                 c.r.draw(fill);
             }
             char buf[96];
             const double g = static_cast<double>(progress_.got);
             const double t = static_cast<double>(progress_.total);
-            if (progress_.installing)
+            if (progress_.settingUpWindows)
+                std::snprintf(buf, sizeof buf, "Setting up Windows\xE2\x80\xA6");
+            else if (progress_.installing)
                 std::snprintf(buf, sizeof buf, "Installing\xE2\x80\xA6");
             else if (progress_.unpacking)
                 std::snprintf(buf, sizeof buf, "Unpacking\xE2\x80\xA6");
@@ -564,7 +570,7 @@ void DetailScreen::drawGlass(Ctx& c) {
                       ui::Color::black(design::kManualMarkDiscAlpha * a));
         ui::Rect rim = glass;
         rim.border = 1.5f;
-        rim.borderColor = ui::Color::white(design::kManualMarkRimAlpha * a);
+        rim.borderColor = ui::Color::white(look::sheen(design::kManualMarkRimAlpha * a));
         c.r.draw(rim);
         const float m = disc * design::kManualMarkScale;
         ui::Rect book{bookX_ + (disc - m) * 0.5f, bookY_ + (disc - m) * 0.5f + m * 0.03f, m, m,
@@ -577,7 +583,7 @@ void DetailScreen::drawGlass(Ctx& c) {
     // filled; focused, it sits on the rows' own glass, as a disc, and grows
     // as they do.
     {
-        const float f = onFav_ ? focus_.value() : 0.0f;
+        const float f = onFav_ ? focus_.value() : left_.of(0);
         const float pad = favS_ * 0.45f;
         const float disc = favS_ + 2.0f * pad;
         const float s = 1.0f + f * (design::kFavFocusScale - 1.0f);
@@ -586,11 +592,11 @@ void DetailScreen::drawGlass(Ctx& c) {
             c.r.drawGlass(ui::Rect{cx - disc * s * 0.5f, cy - disc * s * 0.5f, disc * s,
                                    disc * s, disc * s * 0.5f, ui::Color::white(0)},
                           design::kRegularMaterialBlur,
-                          ui::Color::white(0.22f * f * a));
+                          ui::Color::white(look::sheen(0.22f * f * a)));
         const float m = favS_ * s;
         ui::Rect mark{cx - m * 0.5f, cy - m * 0.5f, m, m, m * 0.06f, ui::Color::white(0)};
         mark.shape = design::kFavMarkShape;
-        const float strength = (onFav_ ? 1.0f : 0.60f) * a;
+        const float strength = (0.60f + 0.40f * f) * a;
         if (game_.favorite) {
             mark.fill = ui::Color::white(strength);
         } else {
@@ -605,7 +611,7 @@ void DetailScreen::drawGlass(Ctx& c) {
     // outlined with none unlocked, filled with some, gold with every one. The
     // count is in the list it opens. Focused, it sits on the same glass disc.
     if (trophyShown()) {
-        const float f = onTrophy_ ? focus_.value() : 0.0f;
+        const float f = onTrophy_ ? focus_.value() : left_.of(1);
         const float pad = trophyW_ * 0.45f;
         const float disc = trophyW_ + 2.0f * pad;
         const float s = 1.0f + f * (design::kFavFocusScale - 1.0f);
@@ -614,15 +620,15 @@ void DetailScreen::drawGlass(Ctx& c) {
         if (f > 0.0f)
             c.r.drawGlass(ui::Rect{cx - disc * s * 0.5f, cy - disc * s * 0.5f, disc * s,
                                    disc * s, disc * s * 0.5f, ui::Color::white(0)},
-                          design::kRegularMaterialBlur, ui::Color::white(0.22f * f * da));
+                          design::kRegularMaterialBlur, ui::Color::white(look::sheen(0.22f * f * da)));
         const float m = trophyW_ * s;
         ui::Rect cup{cx - m * 0.5f, cy - m * 0.5f, m, m, 0.0f, ui::Color::white(0)};
         cup.shape = ui::Rect::Shape::Trophy;
         const bool all = ach_.total > 0 && ach_.unlocked >= ach_.total;
-        const float strength = (onTrophy_ ? 1.0f : 0.60f) * da;
+        const float strength = (0.60f + 0.40f * f) * da;
         if (all) {
             ui::Color gold = design::kTrophyGold;
-            gold.a = onTrophy_ ? da : 0.85f * da;
+            gold.a = (0.85f + 0.15f * f) * da;
             cup.fill = gold;
         } else if (ach_.unlocked > 0) {
             cup.fill = ui::Color::white(strength);
@@ -652,13 +658,13 @@ void DetailScreen::drawGlass(Ctx& c) {
         float x = statesX_;
         for (size_t i = 0; i < states_.size(); ++i) {
             const bool on = inStates_ && static_cast<int>(i) == stateSlot_;
-            const float f = on ? focus_.value() : 0.0f;
+            const float f = on ? focus_.value() : left_.of(1000 + static_cast<int>(i));
             const float s = 1.0f + f * (design::kFocusScale - 1.0f);
             const float w = cardW * s, h = cardH * s;
             const float cx = x - (w - cardW) * 0.5f;
             const float cy = y - (h - cardH) * 0.5f;
             c.r.drawGlass(ui::Rect{cx, cy, w, h, design::kRowRadius, ui::Color::white(0)},
-                          design::kRegularMaterialBlur, ui::Color::white(0.08f * a));
+                          design::kRegularMaterialBlur, ui::Color::white(look::sheen(0.08f * a)));
             // The whole picture, on a blurred echo of itself, as a cover of
             // an odd shape is drawn: a tall arcade screen keeps its shape and
             // the sides are its own colours rather than bars. The ones not
@@ -684,7 +690,7 @@ void DetailScreen::drawGlass(Ctx& c) {
             c.text.draw(c.r,
                         c.text.truncate(states_[i].when, ui::TextStyle::Callout, c.sc, cardW),
                         x, labelY, ui::TextStyle::Callout,
-                        ui::Color::white((on ? 1.0f : 0.60f) * a), c.sc);
+                        ui::Color::white((0.60f + 0.40f * f) * a), c.sc);
             x += cardW + design::kStateCardGap;
         }
         // A notice goes under the rows, where it always went, not under the

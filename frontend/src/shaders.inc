@@ -42,7 +42,7 @@ uniform vec4 uBorderColor;
 uniform vec2 uShadowParams;  // blur, offsetY
 uniform vec4 uShadowColor;
 uniform vec4 uEdgeLight;     // alpha 0 = off
-uniform int uShape;          // 0 box, 1 heart, 2 trophy, 3 bolt, 4 book (ui::Rect::Shape)
+uniform int uShape;          // 0 box, 1 heart, 2 trophy, 3 bolt, 4 book, 5 corner (ui::Rect::Shape)
 out vec4 fragColor;
 
 float roundedBoxSDF(vec2 p, vec2 halfSize, float r) {
@@ -127,6 +127,15 @@ float bookSDF(vec2 p) {
 // The distance to whichever shape this is, in design points, from the centre.
 // The heart and the cup fit their rectangle's shorter side, centred.
 float shapeSDF(vec2 p, vec2 halfSize, float r) {
+    if (uShape == 5) {
+        // A corner tab (the kept mark): the triangle in the top-right half of
+        // a square, its corner rounded like the cover it sits in. The box is
+        // made larger than the square, down and to the left, so only its
+        // top-right corner is rounded; the diagonal cuts the rest away.
+        float h = halfSize.x;
+        float box = roundedBoxSDF(p - vec2(-h, h), vec2(2.0 * h), r);
+        return max(box, (p.y - p.x) * 0.70710678);
+    }
     if (uShape == 4) {
         float k = min(2.0 * halfSize.x / 1.4, 2.0 * halfSize.y / 0.92);
         return bookSDF(p / k) * k - r;

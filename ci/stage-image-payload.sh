@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
 # Assemble everything the image has to carry that is not in this repository:
-# the frontend and the Wii bridge, the 23 libretro cores and PCSX2, MAME
+# the frontend and the Wii bridge, the 25 libretro cores and PCSX2, MAME
 # 0.289, the system files that ship with emulators rather than coming off
-# RomM, Cemu, sm2-emu and Sunshine.
+# RomM, Cemu, sm2-emu, Supermodel, xemu-chihiro, windowsarcadeloader and
+# Sunshine.
 #
 # WHY THIS EXISTS AT ALL. Until 2026-09-19 the image contained none of it. The
 # Containerfile copied build_files, system_files and two licence files, so a
@@ -15,7 +16,8 @@
 # None of these are built here. They are big, they are slow, and they come from
 # somewhere that already builds them properly:
 #
-#   the frontend   .github/workflows/build-frontend.yml (and the Wii bridge)
+#   the frontend   .github/workflows/build-frontend.yml (and the Wii bridge,
+#                  LinkUp and the normal-priority library)
 #   the cores      .github/workflows/build-core.yml, each pinned to an exact
 #                  commit and each asserting that commit back out of the
 #                  finished .so
@@ -26,6 +28,9 @@
 #   Cemu           .github/workflows/build-cemu.yml
 #   sm2-emu        .github/workflows/build-sm2emu.yml (and its catalogue)
 #   Supermodel     .github/workflows/build-supermodel.yml (and its catalogue)
+#   xemu-chihiro   .github/workflows/build-xemu-chihiro.yml (and its catalogue)
+#   windowsarcadeloader  .github/workflows/build-windowsarcadeloader.yml (and
+#                  its catalogue and files list)
 #   Sunshine       .github/workflows/build-sunshine.yml
 #
 # So this only ever COLLECTS and CHECKS. It builds nothing, and it fails before
@@ -45,7 +50,12 @@
 #   bin/cabinetos-frontend
 #   bin/cabinetos-wii-bridge      the Wii Remotes' bridge (#200, wiibridge/)
 #   bin/cabinetos-linkup          LinkUp's own program (#654, linkup/)
-#   cores/<core>_libretro.so      x23
+#   normalpriority/{lib,lib64}/libcabinetos-normal-priority.so   Linux Loader's
+#                                 games at normal priority, 32- and 64-bit
+#                                 (#840, normalpriority/)
+#   cores/<core>_libretro.so      x25
+#                                 and, in a folder of its own beside them,
+#                                 FinalBurn Neo's list of high scores
 #   mame/{mame_libretro.so, .catalogue, plugins/}   MAME 0.289, beside the
 #                                 cores in the image, in a layer of its own
 #   system/PPSSPP/...             PPSSPP's fonts and lookup tables
@@ -55,12 +65,21 @@
 #                                 which sets it plays
 #   supermodel/{bin,lib,share/supermodel}/..., supermodel.catalogue   Model 3's
 #                                 emulator, SDL2_net, and which sets it plays
+#   xemu-chihiro/bin/xemu-chihiro, xemu-chihiro.catalogue   Chihiro's emulator
+#                                 and which sets it plays
+#   windowsarcadeloader/{dist,systemprofiles}/..., windowsarcadeloader.catalogue,
+#                                 windowsarcadeloader.files   Windows Arcade's
+#                                 launcher, which games it plays and the files
+#                                 their Windows setups install (its Wine is a
+#                                 pinned download, downloads/)
 #   sunshine/Sunshine-*.rpm       Remote Play's streaming host, with our patch (#304)
 #
-# This starts image_payload/ afresh. Two more folders go in after it, from
+# This starts image_payload/ afresh. Three more folders go in after it, from
 # build.yml's later steps (by hand, run them after this): downloads/, the
-# pinned outside files (ci/fetch-pinned.sh), and vectrex/, the Vectrex
-# screen sheets (tools/fetch-vectrex-overlays.py image_payload/vectrex).
+# pinned outside files (ci/fetch-pinned.sh), linuxloader/, Linux Loader's
+# catalogue (cores/arcade-sets.sh linuxloader image_payload/linuxloader), and
+# vectrex/, the Vectrex screen sheets (tools/fetch-vectrex-overlays.py
+# image_payload/vectrex).
 #
 # image_payload/ is gitignored, which also keeps `git status -s` clean — the
 # Justfile reads that to decide whether to stamp the image with a revision, so
@@ -77,22 +96,28 @@ if [ $# -ge 1 ]; then
     FRONTEND="$SRC/bin/cabinetos-frontend"
     BRIDGE="$SRC/bin/cabinetos-wii-bridge"
     LINKUP="$SRC/bin/cabinetos-linkup"
+    NORMALPRIORITY="$SRC/normalpriority"
     CORES="$SRC/cores"
     SYSTEM="$SRC/system"
     CEMUSRC="$SRC/cemu"
     SM2SRC="$SRC/sm2emu"
     SUPERMODELSRC="$SRC/supermodel"
+    CHIHIROSRC="$SRC/xemu-chihiro"
+    WALSRC="$SRC/windowsarcadeloader"
     SUNSHINESRC="$SRC/sunshine"
     MAMESRC="$SRC/mame"
 else
     FRONTEND="$ROOT/frontend/build/cabinetos-frontend"
     BRIDGE="$ROOT/wiibridge/cabinetos-wii-bridge"
     LINKUP="$ROOT/linkup/cabinetos-linkup"
+    NORMALPRIORITY="$ROOT/normalpriority"
     CORES="$ROOT/cores/build"
     SYSTEM="$ROOT/cores/system"
     CEMUSRC="$ROOT/cores/build/cemu"
     SM2SRC="$ROOT/cores/build/sm2emu"
     SUPERMODELSRC="$ROOT/cores/build/supermodel"
+    CHIHIROSRC="$ROOT/cores/build/xemu-chihiro"
+    WALSRC="$ROOT/cores/build/windowsarcadeloader"
     SUNSHINESRC="$ROOT/cores/build/sunshine"
     MAMESRC="$ROOT/cores/build/mame"
 fi
@@ -105,11 +130,12 @@ mapfile -t CORE_NAMES < <(grep -oE '^[a-z0-9_]+\)' "$ROOT/cores/build-core.sh" |
 # Cross-check on the line above, not a second copy of the list. If somebody
 # reshapes that case statement, this says so instead of quietly shipping an
 # image with nineteen emulators in it.
-# 23 since the 3DS was pinned (docs/PROJECT.md question 50); 22 from
-# 2026-09-21, when GameCube was. This number is not decoration:
+# 25 since CD-i was pinned (#821); 24 from when OpenBOR was (#819); 23 from
+# when the 3DS was
+# (docs/PROJECT.md question 50); 22 from 2026-09-21, when GameCube was. This number is not decoration:
 # it catches a core silently vanishing from build-core.sh's case arms, which is
 # where the list is READ from rather than repeated.
-EXPECTED=23
+EXPECTED=25
 if [ "${#CORE_NAMES[@]}" -ne "$EXPECTED" ]; then
     echo "expected $EXPECTED cores in cores/build-core.sh, found ${#CORE_NAMES[@]}" >&2
     printf '  %s\n' "${CORE_NAMES[@]}" >&2
@@ -131,6 +157,19 @@ install -m 0755 "$BRIDGE" "$OUT/bin/cabinetos-wii-bridge"
 # LinkUp's program, built beside them. Without it the switch in Settings starts nothing.
 [ -f "$LINKUP" ] || { echo "no LinkUp program at $LINKUP" >&2; exit 1; }
 install -m 0755 "$LINKUP" "$OUT/bin/cabinetos-linkup"
+# The normal-priority library, built beside them, each half in the folder
+# named as ld.so names "$LIB" for it. Without it Raw Thrills games end a
+# second after their start (normalpriority/normalpriority.c).
+for half in "lib:ELF 32-bit LSB shared object, Intel" "lib64:ELF 64-bit LSB shared object, x86-64"; do
+    dir=${half%%:*}
+    so="$NORMALPRIORITY/$dir/libcabinetos-normal-priority.so"
+    [ -f "$so" ] || { echo "no normal-priority library at $so" >&2; exit 1; }
+    install -D -m 0755 "$so" "$OUT/normalpriority/$dir/libcabinetos-normal-priority.so"
+    case "$(file -b "$so")" in
+        "${half#*:}"*) ;;
+        *) echo "$so is not a ${half#*:}: $(file -b "$so")" >&2; exit 1 ;;
+    esac
+done
 
 # It has to be an x86-64 executable this machine's kernel will run, not a
 # script, an empty file, a build for another processor, or — the one that has
@@ -154,7 +193,7 @@ done
 # the frontend looks the file
 # up by this name, and when it does not find one it reports the platform as
 # "the core for this system is not built on this console yet". A wrong name
-# here is twenty-three working emulators the console says it does not have.
+# here is twenty-five working emulators the console says it does not have.
 missing=()
 for core in "${CORE_NAMES[@]}"; do
     so="${core%_libretro}_libretro.so"
@@ -182,7 +221,15 @@ for cat in flycast_libretro.catalogue fbneo_libretro.catalogue mame2003_plus_lib
     install -m 0644 "$CORES/$cat" "$OUT/cores/$cat"
 done
 
-# Anything in the source directory that is NOT one of the twenty-three. Not an
+# FinalBurn Neo's list of where each game keeps its high scores, from the
+# core's own commit (#608). Without it none of its games keeps any.
+[ -s "$CORES/fbneo/hiscore.dat" ] || {
+    echo "fbneo/hiscore.dat is not in $CORES; cores/build-core.sh fbneo_libretro puts it there" >&2
+    exit 1
+}
+install -D -m 0644 "$CORES/fbneo/hiscore.dat" "$OUT/cores/fbneo/hiscore.dat"
+
+# Anything in the source directory that is NOT one of the twenty-five. Not an
 # error — a stale .so from a rename would be — but it does not go in the image,
 # and saying so beats it vanishing silently.
 for f in "$CORES"/*.so; do
@@ -356,6 +403,41 @@ done
 rm -rf "$OUT/supermodel"
 cp -R "$SUPERMODELSRC" "$OUT/supermodel"
 
+# --- Sega Chihiro -------------------------------------------------------------
+# xemu-chihiro, built by cores/build-xemu-chihiro.sh at its pin, and its
+# catalogue (cores/arcade-sets.sh xemu-chihiro, run into the same folder).
+# REQUIRED, for PlayStation 2's reason: without it every Chihiro game greys,
+# since nothing else plays one. build_files/install-xemu-chihiro.sh puts it at
+# /usr/lib/cabinetos/xemu-chihiro and the catalogue beside the cores.
+for f in bin/xemu-chihiro VERSION xemu-chihiro.catalogue; do
+    [ -s "$CHIHIROSRC/$f" ] || {
+        echo "xemu-chihiro's $f is not in $CHIHIROSRC, so the image would lose Chihiro" >&2
+        echo "Build it with cores/build-xemu-chihiro.sh, then cores/arcade-sets.sh xemu-chihiro $CHIHIROSRC." >&2
+        exit 1
+    }
+done
+rm -rf "$OUT/xemu-chihiro"
+cp -R "$CHIHIROSRC" "$OUT/xemu-chihiro"
+
+# --- Windows Arcade ---------------------------------------------------------
+# windowsarcadeloader, built by cores/build-windowsarcadeloader.sh at its pin,
+# and its catalogue and files list (cores/arcade-sets.sh windowsarcadeloader,
+# run into the same folder). REQUIRED, for PlayStation 2's reason: without it
+# every Windows arcade game greys, since nothing else plays one.
+# build_files/install-windowsarcadeloader.sh puts it at
+# /usr/lib/cabinetos/windowsarcadeloader with GE-Proton, and the two lists
+# beside the cores.
+for f in dist/arcade-launcher dist/payloads/WAL.DirectInput.dll systemprofiles LICENSE VERSION \
+         windowsarcadeloader.catalogue windowsarcadeloader.files; do
+    [ -s "$WALSRC/$f" ] || {
+        echo "windowsarcadeloader's $f is not in $WALSRC, so the image would lose Windows Arcade" >&2
+        echo "Build it with cores/build-windowsarcadeloader.sh, then cores/arcade-sets.sh windowsarcadeloader $WALSRC." >&2
+        exit 1
+    }
+done
+rm -rf "$OUT/windowsarcadeloader"
+cp -R "$WALSRC" "$OUT/windowsarcadeloader"
+
 # --- Remote Play ------------------------------------------------------------
 # Sunshine, built by cores/build-sunshine.sh at its pin with our patch (#304).
 # REQUIRED: build_files/install-sunshine.sh installs this package and nothing
@@ -387,6 +469,8 @@ printf '  mame      0.289 (%s), %s\n' "$(cut -c1-8 "$OUT/mame/VERSION")" "$(du -
 printf '  wii u     Cemu %s, %s\n' "$(cut -c1-10 "$OUT/cemu/VERSION")" "$(du -sh "$OUT/cemu" | cut -f1)"
 printf '  model 2   sm2-emu %s, %s\n' "$(cut -c1-10 "$OUT/sm2emu/VERSION")" "$(du -sh "$OUT/sm2emu" | cut -f1)"
 printf '  model 3   Supermodel %s, %s\n' "$(cut -c1-10 "$OUT/supermodel/VERSION")" "$(du -sh "$OUT/supermodel" | cut -f1)"
+printf '  chihiro   xemu-chihiro %s, %s\n' "$(cut -c1-10 "$OUT/xemu-chihiro/VERSION")" "$(du -sh "$OUT/xemu-chihiro" | cut -f1)"
+printf '  windows   windowsarcadeloader %s, %s\n' "$(cut -c1-10 "$OUT/windowsarcadeloader/VERSION")" "$(du -sh "$OUT/windowsarcadeloader" | cut -f1)"
 printf '  sunshine  %s, %s\n' "$(head -1 "$OUT/sunshine/VERSION" | cut -d' ' -f1)" "$(du -sh "$OUT/sunshine" | cut -f1)"
 printf '  system    %s, %s entries\n' "$(du -sh "$OUT/system" | cut -f1)" \
        "$(find "$OUT/system" -mindepth 2 -maxdepth 2 | wc -l | tr -d ' ')"

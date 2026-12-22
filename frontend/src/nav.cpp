@@ -19,10 +19,10 @@ App::Screen App::here() { return stack.back(); }
 // bumpers make it a tab strip reachable from wherever you are. Every
 // console does this and the shoulders were unmapped in the whole product.
 //
-// ONLY AT THE TOP LEVEL. Home and Library are destinations; the grid of a
-// platform and a game's launch screen are places you went INSIDE one, and a
-// bumper that teleported out of them would lose somebody's place rather
-// than move them. Back is what leaves those, and it already does.
+// NOT ON A GAME'S PAGE. There the shoulders turn the manual's pages
+// (shoulderOnPage). In a platform's grid they do switch destination, since
+// the grid belongs to the Library (destinationHere), and the place is kept
+// rather than lost (below).
 //
 // NO WRAPPING. The bumpers walk the destinations, Home, Library, Search,
 // LinkUp where it is on, and Settings, and stop at the ends with the edge
@@ -33,15 +33,32 @@ App::Screen App::here() { return stack.back(); }
 // screens: each destination is entered fresh and Back from any of them
 // returns to Home.
 //
+// EXCEPT A PLATFORM'S GRID, which the Library opens again (2026-12-04,
+// docs/decisions/, "Library keeps its grid across tabs"). A grid left with a
+// shoulder or the bar is kept: R1 by mistake for R2, or a hop to Search and
+// back, lands on the same game. Back out of the grid forgets it, as does
+// choosing Library while already in it, an account switch and a restart.
+// LinkUp's invite uses the grid for something else and is never kept.
+//
 // A destination's number is its place in the bar (BarItem).
 void App::goToDestination(int d) {
     if (keyboard.isOpen()) keyboard.cancel();
+    const int from = destinationHere();
+    if (!linkUp.picking && std::find(stack.begin(), stack.end(), Screen::Grid) != stack.end()) {
+        const int c = gridScreen.focusedCard();
+        keptGridQuery = gridTileQuery;
+        keptGridGame = c >= 0 ? cards[static_cast<size_t>(c)].id : 0;
+    } else if (from == 1) {
+        keptGridQuery.clear();
+    }
+    if (d == 1 && from == 1) keptGridQuery.clear();
     linkupEndPick();
     stack.clear();
     stack.push_back(Screen::Home);
     if (d == 1) {
         libraryScreen.enter();
         stack.push_back(Screen::Library);
+        reopenKeptGrid();
     } else if (d == 2) {
         searchScreen.open();
         searchTyped.clear();
@@ -111,7 +128,7 @@ void App::switchDestination(int delta) {
     sound::play(want > at ? sound::Cue::Activate : sound::Cue::Back);
 }
 
-auto App::navigate(screens::Nav n) -> bool {
+auto App::navigate(screens::Nav n, bool held) -> bool {
     // THE PIN PAD BEFORE ANYTHING. It covers the screen, so nothing under
     // it may take a press.
     if (pinScreen.isOpen()) { pinOutcome(pinScreen.key(n)); return true; }
@@ -134,7 +151,7 @@ auto App::navigate(screens::Nav n) -> bool {
     switch (here()) {
         case Screen::Home: return homeKey(n);
         case Screen::Library: apply(libraryScreen.key(n)); return true;
-        case Screen::Grid: apply(gridScreen.key(n)); return true;
+        case Screen::Grid: apply(gridScreen.key(n, held)); return true;
         case Screen::Detail:
             // The manual over the page takes every press; B slides it back.
             if (manualShown) {
@@ -228,15 +245,16 @@ void App::tickScreens(float dt, screens::Ctx& ctx) {
 
 // The arriving screen's content, held back until the old frame has
 // mostly dissolved. Under the bar, which does not fade; reset below.
+float App::tabContentShown(bool gameUp) const {
+    if (tabSince < 0.0f || gameUp) return 1.0f;
+    const float t = std::clamp((tabSince - kTabContentDelay) / kTabContentIn, 0.0f, 1.0f);
+    return design::easeInOut(t);
+}
+
 void App::applyTabContentFade(bool gameUp) {
-    auto tabContent = [&]() {
-        if (tabSince < 0.0f || gameUp) return 1.0f;
-        const float t = std::clamp((tabSince - kTabContentDelay) / kTabContentIn,
-                                   0.0f, 1.0f);
-        return design::easeInOut(t);
-    };
-    renderer.setContentFade(tabContent());
-    renderer.setContentOffsetY(gameUp ? 0.0f : (1.0f - tabContent()) * kTabRise);
+    const float shown = tabContentShown(gameUp);
+    renderer.setContentFade(shown);
+    renderer.setContentOffsetY(gameUp ? 0.0f : (1.0f - shown) * kTabRise);
 }
 
 // Everything past Home draws itself. The world half goes here; the
@@ -320,10 +338,17 @@ void App::resetContentFade() {
 }
 
 void App::drawKeyboardAndDissolve() {
-    // A switch asked for this frame: copy it now, before the keyboard, so
-    // the keyboard can leave by sliding rather than dissolve with the copy.
-    if ((pendingDest >= 0 || pendingDetail >= 0 || pendingDetailBack) && !playing &&
-        renderer.sceneCaptured()) {
+    // A switch asked for this frame: copy it now. A top-bar switch copies
+    // it before the keyboard, so the keyboard can leave by sliding rather
+    // than dissolve with the copy. A game's page opened from Search copies
+    // it after: Search, keyboard and all, fades into the page as one
+    // picture, as Home and a grid do, and nothing slides or jumps under
+    // the fade (MMagTech on the TV, 2026-12-15). openDetail closes the
+    // keyboard once the copy is taken.
+    const bool switching = (pendingDest >= 0 || pendingDetail >= 0 || pendingDetailBack) &&
+                           !playing && renderer.sceneCaptured();
+    const bool keyboardInCopy = pendingDetail >= 0;
+    if (switching && !keyboardInCopy) {
         renderer.captureSnapshot();
         snapTaken = true;
     }
@@ -331,7 +356,24 @@ void App::drawKeyboardAndDissolve() {
     // The keyboard of the screen that is here, then the old screen's copy
     // dissolving over everything, then a keyboard that is leaving: over
     // the copy, or the copy would hide it at the start of its slide.
-    if (!keyboard.sliding()) keyboard.draw(renderer, text, renderer.scale());
+    //
+    // BACK FROM A GAME'S PAGE, SEARCH'S KEYBOARD ARRIVES WITH THE RESULTS:
+    // held back and faded in as they are (applyTabContentFade), through the
+    // content alpha, since glass fades only with that (lessons/frontend.md).
+    // At full strength under the page's copy it was there before the covers,
+    // "blam ... in your face, and then the images come in" (MMagTech on the
+    // TV, 2026-12-15).
+    if (!keyboard.sliding()) {
+        if (searchKeysWithContent && (tabSince < 0.0f || here() != Screen::Search))
+            searchKeysWithContent = false;
+        if (searchKeysWithContent) renderer.setContentAlpha(tabContentShown(false));
+        keyboard.draw(renderer, text, renderer.scale());
+        if (searchKeysWithContent) renderer.setContentAlpha(1.0f);
+    }
+    if (switching && keyboardInCopy) {
+        renderer.captureSnapshot();
+        snapTaken = true;
+    }
     if (!playing) renderer.drawSnapshot(tabDissolve.value());
     if (keyboard.sliding()) keyboard.draw(renderer, text, renderer.scale());
     if (safeGuides) renderer.drawSafeAreaGuides();
@@ -351,8 +393,28 @@ void App::takePendingSwitch() {
             // switch's does. Into the page: the page times its own.
             if (pendingDetailBack) tabSince = 0.0f;
         }
-        if (pendingDetail >= 0) openDetail(pendingDetail);
-        else if (stack.size() > 1) stack.pop_back();
+        if (pendingDetail >= 0) {
+            openDetail(pendingDetail);
+        } else if (stack.size() > 1) {
+            stack.pop_back();
+            // BACK TO SEARCH IS BACK TO WHERE THE GAME WAS OPENED: the
+            // results, on that game, and the keyboard below with what was
+            // typed. Opening the game put the keyboard away (openDetail);
+            // coming back without it left a screen the person never saw,
+            // with nothing saying Down brings it (MMagTech on the TV,
+            // 2026-12-14). With no results left, focus goes into the keys.
+            //
+            // IN PLACE, NOT SLIDING: the page's copy fades off a Search
+            // already whole, as it fades off Home or a grid. Rising under
+            // the fade, the keyboard and the shrinking covers were two
+            // motions under a third (MMagTech on the TV, 2026-12-15).
+            if (here() == Screen::Search) {
+                if (!keyboard.isOpen()) openSearchKeyboard();
+                keyboardSlide.settle(0.0f);
+                searchKeysWithContent = true;
+                searchScreen.setFocused(searchScreen.resultCount() > 0);
+            }
+        }
         if (pendingDetail >= 0 && !pendingDetailNotice.empty())
             detailScreen.setNotice(pendingDetailNotice);
         pendingDetailNotice.clear();
@@ -376,11 +438,7 @@ void App::takePendingSwitch() {
         }
         goToDestination(pendingDest);
         // Arriving at Search: its keyboard comes up from below.
-        if (here() == Screen::Search && keyboard.isOpen()) {
-            keyboardSlide.from = keyboardSlide.to = 1.0f;
-            keyboardSlide.elapsed = 0.0f;
-            keyboardSlide.retarget(0.0f, kKeyboardSlide);
-        }
+        if (here() == Screen::Search && keyboard.isOpen()) raiseSearchKeyboard();
         if (tabDissolve.value() > 0.0f) {
             libraryScreen.settleArrival();
             settingsScreen.settleArrival();

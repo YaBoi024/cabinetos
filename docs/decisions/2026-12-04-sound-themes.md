@@ -1,0 +1,7 @@
+# Sound themes, each person's, and Sound as its own category
+
+- **Decided:** a **Sounds** row offers Clicks, the console's sounds as they were and the default, or one of five themes: Cosmic, Marimba, Dreamy, Chiptune and Twinkle. A theme plays a short tune per screen, one note per move, as fast or slow as the person moves, picking up where it stopped, and has its own version of every other sound: choose, back, the end of a row, a letter jump, a key. The choice is each person's, stored with their account like Color. Sound becomes a Settings category of its own, Interface sounds, Sounds and Achievement sound, beside Display. A theme's name is one word.
+- **Date:** 2026-12-04
+- **Why:** to make the console feel alive for people playing ordinary console games. MMagTech liked the tunes and his children would, but many players would tire of a tune, so Clicks stays the default and a theme is a choice, per person so a family shares one console. Mixing a theme into Interface sounds' row read as a volume, and a hidden switch would never be found, so it has a row; with three sound rows Display and Sound grew long, so Sound took its own category. Every sound in a theme is generated from numbers in sound.cpp, no recorded files, as the clicks always were. Voices were tuned and named by ear on the TV; two-word names such as Music box were refused.
+- **Numbers:** none (decided with MMagTech on the A9's TV, 2026-12-04).
+- **Replaces:** none.

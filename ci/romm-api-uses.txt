@@ -85,7 +85,7 @@ GET /api/collections/smart
 GET /api/roms
   query limit offset platform_ids collection_id smart_collection_id search_term
   query favorite last_played order_by order_dir updated_after
-  query with_filter_values with_rom_id_index with_char_index
+  query with_rom_id_index with_char_index
   read total number
   read items[].id number
   read items[].platform_id number

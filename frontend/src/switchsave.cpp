@@ -94,6 +94,11 @@ bool readGame(const std::string& dump, const std::string& keys, Game* out, std::
     }
     out->titleId = upper(r.title_id);
     out->saveId = upper(r.save_id[0] ? r.save_id : r.title_id);
+    out->kind = r.switch_content_type == SIGIL_SWITCH_CONTENT_APPLICATION ? Game::Base
+                : r.switch_content_type == SIGIL_SWITCH_CONTENT_PATCH     ? Game::Update
+                : r.switch_content_type == SIGIL_SWITCH_CONTENT_ADDON     ? Game::Dlc
+                                                                          : Game::Unknown;
+    out->version = r.title_version;
     return true;
 }
 

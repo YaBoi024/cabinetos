@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstring>
 #include <set>
 
@@ -114,6 +115,24 @@ bool isContainer(Kind k) {
            k == Kind::Tar || k == Kind::Gzip;
 }
 
+namespace {
+
+// WHY AN ARCHIVE STOPPED BEFORE ITS END, after `files` of its files: a
+// header libarchive answered with an error, or with a warning, which every
+// loop here takes for a failure. A warning on a header is a member that
+// cannot be written as the archive holds it, a name it could not convert
+// above all: in the C locale, a name the zip marks as UTF-8 outside ASCII
+// (main.cpp now reads names as UTF-8). Before 2026-12-14 these loops ran
+// while each header was ARCHIVE_OK, so Initial D Arcade Stage 8 Infinity
+// stopped at 1,643 of its 5,913 files, said nothing, and was noted whole.
+std::string ended(struct archive* a, size_t files) {
+    const char* why = archive_error_string(a);
+    return "the archive stopped after " + std::to_string(files) +
+           (files == 1 ? " file: " : " files: ") + (why ? why : "an entry could not be read");
+}
+
+}  // namespace
+
 bool extractAll(const std::vector<uint8_t>& in, std::vector<Member>* out,
                 std::string* err) {
     out->clear();
@@ -131,7 +150,8 @@ bool extractAll(const std::vector<uint8_t>& in, std::vector<Member>* out,
     }
 
     struct archive_entry* entry = nullptr;
-    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    int next;
+    while ((next = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (archive_entry_filetype(entry) != AE_IFREG) continue;   // skip directories
         const char* name = archive_entry_pathname(entry);
         Member m;
@@ -152,6 +172,13 @@ bool extractAll(const std::vector<uint8_t>& in, std::vector<Member>* out,
             m.bytes.insert(m.bytes.end(), buf, buf + n);
         }
         out->push_back(std::move(m));
+    }
+    // An archive that ends before its end, on a warning as on an error, is
+    // a failure, never the members read so far (ended).
+    if (next != ARCHIVE_EOF) {
+        if (err) *err = ended(a, out->size());
+        archive_read_free(a);
+        return false;
     }
 
     archive_read_free(a);
@@ -223,7 +250,9 @@ std::string eachMember(const std::string& path, Kind k, const std::string& outDi
         names.insert(folded(path.substr(outDir.size() + 1)));
 
     struct archive_entry* entry = nullptr;
-    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    size_t files = 0;
+    int next;
+    while ((next = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (archive_entry_filetype(entry) != AE_IFREG) continue;
         const char* raw = archive_entry_pathname(entry);
         if (!raw) continue;
@@ -264,12 +293,18 @@ std::string eachMember(const std::string& path, Kind k, const std::string& outDi
             return {};
         }
         any = true;
+        ++files;
 
         // By the file's own name: a dot in a folder's name is not an extension.
         if (best.empty() &&
             coreAccepts(validExtensions, extensionOf(rel.substr(rel.find_last_of('/') + 1))))
             best = out;
         if (size > biggestSize) { biggestSize = size; biggest = out; }
+    }
+    if (next != ARCHIVE_EOF) {
+        if (err) *err = ended(a, files);
+        archive_read_free(a);
+        return {};
     }
     archive_read_free(a);
 
@@ -302,7 +337,8 @@ int64_t unpackedSize(const std::string& path, const std::string& validExtensions
     // and costs a seek rather than a decompression.
     int64_t total = 0;
     struct archive_entry* entry = nullptr;
-    while (archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    int next;
+    while ((next = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (archive_entry_filetype(entry) != AE_IFREG) continue;
         // A format that streams may not declare a size. Zero then means "I do
         // not know" rather than "empty", and the honest answer is to say so
@@ -315,13 +351,16 @@ int64_t unpackedSize(const std::string& path, const std::string& validExtensions
         total += archive_entry_size(entry);
     }
     archive_read_free(a);
-    return total;
+    // An index read only in part says nothing of the whole: "I do not know"
+    // too, and the unpacking that follows fails on the same entry (ended).
+    return next == ARCHIVE_EOF ? total : 0;
 }
 
 bool prepareFile(const std::string& downloadedPath, const std::string& outDir,
                  const std::string& validExtensions, bool blockExtract,
                  std::string* primaryPath, Kind* kindOut, std::string* err,
-                 const std::atomic<bool>& cancel) {
+                 const std::atomic<bool>& cancel, bool* noRoomOut) {
+    if (noRoomOut) *noRoomOut = false;
     const Kind k = sniffFile(downloadedPath, err);
     if (kindOut) *kindOut = k;
     if (handsOver(k, validExtensions, blockExtract)) {
@@ -342,14 +381,22 @@ bool prepareFile(const std::string& downloadedPath, const std::string& outDir,
     // start unpacks it again.
     struct stat from;
     std::vector<std::string> closed;
+    // The error the failed write got, read before anything else can change it.
+    int failed = 0;
+    auto because = [&] { return failed ? std::string(": ") + std::strerror(failed) : std::string(); };
     const std::string primary = eachMember(downloadedPath, k, outDir, validExtensions, err,
         [&](struct archive* a, struct archive_entry*, const std::string& out) -> int64_t {
             if (!storage::makeDirs(out.substr(0, out.find_last_of('/')))) {
-                if (err) *err = "cannot make the folder for " + out;
+                failed = errno;
+                if (err) *err = "cannot make the folder for " + out + because();
                 return -1;
             }
             FILE* f = std::fopen(out.c_str(), "wb");
-            if (!f) { if (err) *err = "cannot write " + out; return -1; }
+            if (!f) {
+                failed = errno;
+                if (err) *err = "cannot write " + out + because();
+                return -1;
+            }
 
             int64_t written = 0;
             std::vector<char> buf(256 * 1024);
@@ -369,16 +416,26 @@ bool prepareFile(const std::string& downloadedPath, const std::string& outDir,
                 if (got == 0) break;
                 if (std::fwrite(buf.data(), 1, static_cast<size_t>(got), f) !=
                     static_cast<size_t>(got)) {
+                    failed = errno;
                     std::fclose(f);
-                    if (err) *err = "short write to " + out;
+                    if (err) *err = "short write to " + out + because();
                     return -1;
                 }
                 written += got;
             }
-            if (std::fclose(f) == 0) closed.push_back(out);
+            if (std::fclose(f) == 0) {
+                closed.push_back(out);
+            } else if (cab::noRoom(errno)) {
+                failed = errno;
+                if (err) *err = "cannot finish " + out + because();
+                return -1;
+            }
             return written;
         });
-    if (primary.empty()) return false;
+    if (primary.empty()) {
+        if (noRoomOut) *noRoomOut = cab::noRoom(failed);
+        return false;
+    }
     if (::stat(downloadedPath.c_str(), &from) == 0 &&
         (cab::keepsSizeWithBytes(outDir) || unsettled::note(closed) || cab::syncDrive(outDir))) {
         const struct timespec when[2] = {{0, UTIME_OMIT}, from.st_mtim};
@@ -414,6 +471,13 @@ bool alreadyUnpacked(const std::string& downloadedPath, const std::string& outDi
 
 bool accepts(const std::string& validExtensions, const std::string& fileName) {
     return coreAccepts(validExtensions, extensionOf(fileName));
+}
+
+bool unpacksByName(const std::string& fileName, const std::string& validExtensions,
+                   bool blockExtract) {
+    const std::string ext = extensionOf(fileName);
+    return !blockExtract && (ext == kindName(Kind::Zip) || ext == kindName(Kind::SevenZip)) &&
+           !coreAccepts(validExtensions, ext);
 }
 
 bool prepare(const std::vector<uint8_t>& downloaded, const std::string& validExtensions,

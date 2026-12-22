@@ -3,7 +3,7 @@
 <h1 align="center">CabinetOS Handheld</h1>
 
 <p align="center"><b>Your whole game library, on a handheld, as a console.</b><br>
-35 systems, from the Atari 2600 to the Switch, played from your own
+38 systems, from the Atari 2600 to the Switch, played from your own
 <a href="https://github.com/rommapp/romm">RomM</a> server, up to four players at once locally.</p>
 
 <p align="center">
@@ -29,13 +29,16 @@ adapted for handhelds (tested on Steam Deck OLEDs for now).
   [cabinet-linkup](https://github.com/MMagTech/cabinet-linkup), and it is off
   until you turn it on. A friend with no console can join from a Mac or a
   Windows PC with [2P Start](https://github.com/MMagTech/cabinet-linkup-guest).
-- **Every system tuned.** An emulator chosen and set up for each of 35 systems,
+- **Every system tuned.** An emulator chosen and set up for each of 38 systems,
   rendering up to 4K, with one pause menu in every game.
 - **Make it look right.** CRT and LCD looks per system, and sixteen colors for
   the menus, bright ones included.
 - **Everyone their own.** Each person signs in with a QR code and gets their own
   saves, favorites, play time, achievements and color. A PIN guards the rest.
 - **Four players, real Wii Remotes**, and your Miis in every Wii game.
+- **Light-gun games.** Plug in one or two
+  [Sinden light guns](docs/wiki/light-guns.md) and play the gun games of the
+  arcades and of the home consoles that had a gun.
 - **Play from your phone** with Moonlight, at home or away over Tailscale.
 - **Your Steam games too.** One press hands the TV to Steam's Big Picture, and
   quitting Steam brings you back to CabinetOS' Home. Remote Play streams it to
@@ -60,7 +63,7 @@ Every picture here was captured from a running console. The
 ## What you need
 
 - **A handheld.** Currently testing on Steam Deck OLEDs.
-- **A RomM server** 5.1 or newer, with your games, BIOS and firmware.
+- **A RomM server** 5.5 or newer, with your games, BIOS and firmware.
 
 ## Install
 
@@ -101,6 +104,10 @@ CabinetOS Handheld stands on other people's work.
 - **The emulator projects** (the libretro cores, PCSX2, Dolphin, PPSSPP, Cemu,
   Xenia and the rest) play the games. Each one is listed with its licence in
   [`docs/LICENCES.md`](docs/LICENCES.md).
+- **[Sunshine](https://github.com/LizardByte/Sunshine)** streams the console
+  to Moonlight, so you can play from your phone.
+- **Sinden Technology** let CabinetOS ship its light-gun software, so the
+  guns work with nothing to install.
 
 Thank you to everyone who works on them.
 

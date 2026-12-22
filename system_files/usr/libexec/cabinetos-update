@@ -39,6 +39,13 @@
 # (which includes the network, since a socket read is a read) and bytes
 # written. A slow connection keeps moving and is allowed; there is no overall
 # limit. MMagTech, 2026-09-25.
+#
+# STAGING MAY BE QUIET FOR MINUTES, so once bootc says it is staging the
+# limit is 10 minutes. Staging writes the new deployment and then waits on
+# the disk to flush it (syncfs), and a process waiting on a flush uses no CPU
+# and reads and writes nothing of its own. On a slow disk that is over a
+# minute: a player's VM was stopped there at 60 s, with the image downloaded
+# and nothing staged (2026-12-09).
 
 set -uo pipefail
 
@@ -46,6 +53,7 @@ DIR=/run/cabinetos-update
 STATUS="${DIR}/status"
 REPO=/sysroot/ostree/repo
 STALL_SECONDS=60
+INSTALL_STALL_SECONDS=600
 TICK=2
 
 OP="${1:-}"
@@ -105,6 +113,23 @@ staged_version() {
     bootc status --json | jq -r '.status.staged.image.version // empty'
 }
 
+# AN UPDATE DOWNLOADED BUT NEVER STAGED: its version, or nothing. A download
+# stopped while staging leaves the image in the repository, and `bootc
+# upgrade --check` then says "No changes" for it, since it asks whether the
+# newest image is stored, not whether it runs (bootc's upgrade, its
+# PrepareResult::AlreadyPresent). bootc names the stored image as the booted
+# deployment's cachedUpdate. When that is another image than the booted one
+# and nothing is staged, it is still an update, and a plain `bootc upgrade`
+# stages it without fetching it again.
+unstaged_version() {
+    bootc status --json | jq -r '
+        .status as $s
+        | select($s.staged == null)
+        | $s.booted.cachedUpdate // empty
+        | select(.imageDigest != $s.booted.image.imageDigest)
+        | .version // .imageDigest'
+}
+
 # Bytes this console would fetch for the image at $1.
 bytes_needed() {
     local ref="$1" raw digest
@@ -156,11 +181,16 @@ do_check() {
     rm -f "${log}"
     echo "${out}"
 
+    local waiting=""
     if grep -q '^No changes in' <<<"${out}"; then
-        say state=uptodate
-        return 0
+        waiting=$(unstaged_version)
+        if [[ -z "${waiting}" ]]; then
+            say state=uptodate
+            return 0
+        fi
+        echo "${waiting} is downloaded but not staged: offered again" >&2
     fi
-    version=$(sed -n 's/^ *Version: *//p' <<<"${out}" | head -1)
+    version="${waiting:-$(sed -n 's/^ *Version: *//p' <<<"${out}" | head -1)}"
     ref=$(booted_ref)
     size=$(bytes_needed "${ref}") || size=0
     # NOT KNOWING WHAT IT NEEDS IS NOT OFFERING IT. A label that cannot be
@@ -251,15 +281,24 @@ do_download() {
         rm -f "${log}"
         return 1
     fi
+    local waiting=""
     if grep -q '^No changes in' "${log}"; then
-        rm -f "${log}"
         local staged
         staged=$(staged_version)
-        if [[ -n "${staged}" ]]; then say state=ready "version=${staged}"
-        else say state=uptodate; fi
-        return 0
+        if [[ -n "${staged}" ]]; then
+            rm -f "${log}"
+            say state=ready "version=${staged}"
+            return 0
+        fi
+        waiting=$(unstaged_version)
+        if [[ -z "${waiting}" ]]; then
+            rm -f "${log}"
+            say state=uptodate
+            return 0
+        fi
+        echo "${waiting} is downloaded but not staged: staging it" >&2
     fi
-    version=$(sed -n 's/^ *Version: *//p' "${log}" | head -1)
+    version="${waiting:-$(sed -n 's/^ *Version: *//p' "${log}" | head -1)}"
     size=$(bytes_needed "${ref}") || size=0
     if ! romm=$(romm_needed "${ref}" 2>"${log}"); then
         say state=failed "reason=$(reason_of "${log}")"
@@ -286,11 +325,11 @@ do_download() {
     bootc upgrade --progress-fd 3 3> >(read_progress "${phase}") >"${log}" 2>&1 &
     local pid=$!
 
-    local last="" still=0 stalled=0 since="" wr0=0
+    local last="" still=0 stalled=0 since="" wr0=0 limit="${STALL_SECONDS}"
     say state=downloading "version=${version}" done=0 "total=${size}"
     while kill -0 "${pid}" 2>/dev/null; do
         sleep "${TICK}"
-        local now cpu rd wr p d t
+        local now cpu rd wr p="" d="" t=""
         read -r cpu rd wr <<<"$(activity "${pid}")"
         now="${cpu} ${rd} ${wr}"
         if [[ "${now}" == "${last}" ]]; then
@@ -299,14 +338,18 @@ do_download() {
             still=0
         fi
         last="${now}"
-        if (( still >= STALL_SECONDS )); then
-            echo "nothing moved for ${STALL_SECONDS}s: stopping" >&2
+        read -r p d t < "${phase}" 2>/dev/null
+        # Installing never goes back to downloading, so the longer limit,
+        # once reached, holds to the end (STAGING MAY BE QUIET, above).
+        [[ "${p}" == installing ]] && limit="${INSTALL_STALL_SECONDS}"
+        if (( still >= limit )); then
+            echo "nothing moved for ${limit}s: stopping" >&2
             stalled=1
             # Children first, so skopeo does not outlive bootc.
             tree_of "${pid}" | tac | xargs -r kill -TERM 2>/dev/null
             break
         fi
-        read -r p d t < "${phase}" 2>/dev/null || continue
+        [[ -n "${p}" ]] || continue
         if [[ "${p}" == installing ]]; then
             if [[ -z "${since}" ]]; then since=$(date +%s); wr0="${wr}"; fi
             say state=installing "version=${version}" "since=${since}" \

@@ -126,6 +126,13 @@ struct SystemSeen {
 // not answer for, which keeps its tile.
 bool systemOnInvite(const SystemSeen& s);
 
+// WHAT A FRIEND CAN BE INVITED TO PLAY (App::linkupFriendCanPlay): a game that
+// plays here, and needs neither a Wii Remote nor a light gun, which a
+// friend's virtual controller can neither carry nor hold. A light-gun game is
+// left out with a gun plugged in here too: the gun is the host's, and the
+// friend on a controller has no aim.
+bool friendCanPlay(bool playsHere, bool needsRemote, bool lightGun);
+
 // A pairing code is 12 characters in 3 groups of 4, with no look-alikes. What
 // was typed comes back upper case and grouped, anything else dropped.
 std::string tidyCode(const std::string& typed);

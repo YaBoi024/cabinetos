@@ -29,6 +29,13 @@
 // further back, and text and the focused cover stay as they are. Each look is
 // judged once, not once per appearance. Menus only: a game's picture is the game's.
 //
+// AND EVERY WHITE SURFACE GOES DOWN WITH IT, by one number (`sheen`). Before,
+// dark turned down only the background, so the rows, pills, panels and tiles
+// drawn on it kept their light-mode brightness. MMagTech, 2026-12-04, in Dark
+// with Pink: *"it's dark mode... I don't feel like it's truly representing
+// dark"*, and not only in Settings: *"even the library, the platform views"*.
+// One exception: the boxes of a panel's buttons and rows (panels.h, menuButton).
+//
 // NOT HERE: the startup screen and first run stay purple. Before anybody has
 // signed in there is nobody's colour to use, and the startup screen is the
 // brand.
@@ -79,5 +86,13 @@ float darkness();
 float artFill(float standard);    // the game-art glow behind a browsing screen
 float artScrim(float standard);   // the black laid over that glow
 float restDim(float standard);    // the black over a cover nobody is on
+
+// A WHITE SURFACE, as dark has it: the opacity to draw glass tints, row and
+// pill grounds, panel rims and edge lights at. One rule for every one of them
+// on every screen, so dark is dark everywhere and nobody tunes a box by hand.
+// Focus, selection and rest all go down together, so their order stays; the
+// focus rim, text, covers and anything a person reads or aims at (a button's
+// disc, a tick, a QR code, the light-gun screens) keep their strength.
+float sheen(float standard);
 
 }  // namespace look

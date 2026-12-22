@@ -1,9 +1,11 @@
 // The worker a launch runs, off the frame thread: the firmware step every
-// launch runs first, then one of four routes in a fixed order: a game on
-// several discs, a game installed before it runs (PS3, Vita), a folder of files,
-// one file. The disc route falls through to the others below two discs; the
-// other three always end the worker, by fetching the game's saves from RomM
-// (finish) before the job is Ready. beginLaunch (launch.cpp) starts it.
+// launch runs first, then one of seven routes in a fixed order: a game on
+// several discs, a game installed before it runs (PS3, Vita, original Xbox), a
+// Lindbergh game's whole folder, a Windows arcade game's whole folder, a
+// pinball table's whole folder, a folder of files, one file. The disc route
+// falls through to the others below two discs; the other six always end the
+// worker, by fetching the game's saves from RomM (finish) before the job is
+// Ready. beginLaunch (launch.cpp) starts it.
 // Moved out of main.cpp in the restructure (#398).
 
 #include "launch.h"
@@ -14,9 +16,11 @@
 #include <unistd.h>
 
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +31,9 @@
 #include "disc.h"
 #include "fileio.h"
 #include "library.h"
+#include "lightgun.h"
+#include "lindberghprograms.h"
+#include "multitap.h"
 #include "ncch.h"
 #include "romfile.h"
 #include "romm.h"
@@ -34,6 +41,7 @@
 #include "standalone.h"
 #include "storage.h"
 #include "unsettled.h"
+#include "updates.h"
 #include "wii.h"
 #include "wiimii.h"
 
@@ -49,6 +57,26 @@ static int countEntries(const std::string& dir) {
     }
     ::closedir(d);
     return n;
+}
+
+// WHAT IS HERE AND IS NOT THE GAME: a file RomM lists for it that is not one of
+// the game's own (disc::plan), an update, DLC or the rest, downloaded before
+// the console left those on the server. Removed by its name in RomM's own list,
+// and only when no file of the game's shares the name. What was installed from
+// one is a folder, and stays.
+static void removeNotTheGame(const std::string& entry, const std::vector<romm::RomFile>& files,
+                             const std::vector<romm::RomFile>& game) {
+    for (const romm::RomFile& f : files) {
+        const std::string n = storage::safeSegment(f.fileName);
+        bool mine = false;
+        for (const romm::RomFile& g : game) mine = mine || storage::safeSegment(g.fileName) == n;
+        struct stat st;
+        const std::string d = entry + "/" + n;
+        if (!mine && ::lstat(d.c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
+            ::unlink(d.c_str()) == 0)
+            std::fprintf(stderr, "[launch] removed %s, not the game (%s)\n", d.c_str(),
+                         f.category.empty() ? "no category" : f.category.c_str());
+    }
 }
 
 // A CANCEL IS ANSWERED AT EVERY STEP, not only inside a transfer (#472):
@@ -116,21 +144,6 @@ static void fetchLaunchSaves(LaunchJob& job, romm::Client& client, const storage
     job.miiSaves.title = miiTitle;
 }
 
-// A link at `link` to `target` (relative to the link's folder), made unless
-// one is already there. A file already at `link` is left as it is.
-static void linkInto(const std::string& link, const std::string& target) {
-    struct stat st;
-    if (::lstat(link.c_str(), &st) == 0) {
-        if (!S_ISLNK(st.st_mode)) return;
-        char was[4096];
-        const ssize_t n = ::readlink(link.c_str(), was, sizeof was - 1);
-        if (n > 0 && std::string(was, static_cast<size_t>(n)) == target) return;
-        ::unlink(link.c_str());
-    }
-    if (::symlink(target.c_str(), link.c_str()) != 0)
-        std::fprintf(stderr, "[launch] could not link %s\n", link.c_str());
-}
-
 static std::string baseName(const std::string& path) {
     const size_t slash = path.find_last_of('/');
     return slash == std::string::npos ? path : path.substr(slash + 1);
@@ -161,15 +174,13 @@ static std::vector<arcadematch::Disc> topLevelDiscs(const std::string& dir) {
 }
 
 // AN ARCADE GAME'S EMULATOR, FROM ITS FILES (arcadematch.h): what its archive
-// holds and the CHDs beside it. The press named one by the zip's name; when
-// the files name another, the job carries that one and the frame thread
-// loads it behind the curtain (pumpLaunch). A set whose files fit none ends
-// the job with the reason, which the game's page shows.
-static bool pickArcade(LaunchJob& job, const std::string& fileName,
-                       const std::vector<romm::ArchiveMember>& members,
-                       const std::vector<arcadematch::Disc>& discs) {
-    const arcadematch::Answer a =
-        arcadematch::byFiles(fileName, members, discs, job.platformSlug == "dc");
+// holds and the CHDs beside it, or the ID a converted Chihiro image carries.
+// The press named one by the file's name; when the files name another, the
+// job carries that one and the frame thread loads it behind the curtain
+// (pumpLaunch). A set whose files fit none ends the job with the reason, which
+// the game's page shows.
+static bool pickArcade(LaunchJob& job, const std::string& fileName, const arcadematch::Answer& a,
+                       const std::string& by) {
     if (a.verdict != arcadematch::Verdict::Plays) {
         std::fprintf(stderr, "[arcade] %s: %s\n", fileName.c_str(), a.why.c_str());
         job.message = a.why;
@@ -177,8 +188,9 @@ static bool pickArcade(LaunchJob& job, const std::string& fileName,
         return false;
     }
     job.arcadePicked = true;
-    std::fprintf(stderr, "[arcade] %s: %s, by its %zu files and %zu discs\n", fileName.c_str(),
-                 a.core, members.size(), discs.size());
+    job.lightGunGame = a.gun;
+    std::fprintf(stderr, "[arcade] %s: %s, by %s%s\n", fileName.c_str(), a.core, by.c_str(),
+                 a.gun ? ", a light-gun game" : "");
     if (job.coreName != a.core) {
         job.coreName = a.core;
         job.corePath = job.corePath.substr(0, job.corePath.find_last_of('/') + 1) +
@@ -195,13 +207,38 @@ static bool pickArcade(LaunchJob& job, const std::string& fileName,
 // is handed it (ncch.h): an encrypted dump or a .cia. The file stays, as for
 // any launch that fails after its download.
 //
+// AN OPENBOR GAME'S ZIP asks room here for what AnyBOR will unpack in the
+// save folder (#819), "Not enough space" when there is none.
+//
 // AN ARCADE GAME NOT YET PICKED BY ITS FILES is picked here, from the archive
 // on the disk: one inside a folder game, which RomM does not open, or a loose
 // one RomM listed nothing for. Its list is kept in the game's record, so a 7z
-// is decompressed once (rememberArchive).
+// is decompressed once (rememberArchive). A CONVERTED CHIHIRO IMAGE, which
+// RomM lists nothing inside, by the ID its boot.id carries; one with none is
+// no image at all.
+//
+// A HOME GAME THAT TAKES A LIGHT GUN is known here, by what the file it is
+// handed holds (#575, lightgun_games.h), and a Genesis game that takes four
+// players through an adapter (multitap.h, listed).
 static void finish(LaunchJob& job, romm::Client& client, const storage::User& user) {
     if (cancelled(job)) return;
-    if (job.arcade && !job.arcadePicked) {
+    if (!job.arcade) {
+        job.homeGun = lightgun::homeGame(job.platformSlug, job.romPath, job.romId);
+        job.lightGunGame = job.homeGun.listed();
+        job.fourPlayerAdapter = multitap::listed(job.platformSlug, job.romPath);
+    }
+    if (job.arcade && !job.arcadePicked && endsWithNoCase(job.romPath, ".bin")) {
+        const std::string file = baseName(job.romPath);
+        const std::string id = arcadematch::chihiroId(job.romPath);
+        if (id.empty()) {
+            std::fprintf(stderr, "[arcade] %s: no boot.id, not a converted Chihiro image\n",
+                         job.romPath.c_str());
+            job.message = "Couldn't open this game's file";
+            job.stage = LaunchJob::Stage::Failed;
+            return;
+        }
+        if (!pickArcade(job, file, arcadematch::byImage(file, id), "its ID, " + id)) return;
+    } else if (job.arcade && !job.arcadePicked) {
         const std::string file = baseName(job.romPath);
         struct stat st;
         const int64_t size = ::stat(job.romPath.c_str(), &st) == 0 ? st.st_size : 0;
@@ -217,9 +254,12 @@ static void finish(LaunchJob& job, romm::Client& client, const storage::User& us
             rememberArchive(job.romId, file, size, members);
         }
         const size_t slash = job.romPath.find_last_of('/');
-        if (!pickArcade(job, file, members,
-                        topLevelDiscs(job.romPath.substr(0, slash == std::string::npos ? 0
-                                                                                      : slash))))
+        const std::vector<arcadematch::Disc> discs =
+            topLevelDiscs(job.romPath.substr(0, slash == std::string::npos ? 0 : slash));
+        if (!pickArcade(job, file,
+                        arcadematch::byFiles(file, members, discs, job.platformSlug == "dc"),
+                        "its " + std::to_string(members.size()) + " files and " +
+                            std::to_string(discs.size()) + " discs"))
             return;
     }
     if (job.coreName == "azahar") {
@@ -229,12 +269,446 @@ static void finish(LaunchJob& job, romm::Client& client, const storage::User& us
             return;
         }
     }
+    // AN OPENBOR GAME'S ZIP IS UNPACKED BY ANYBOR, NOT HERE (#819): it opens
+    // the zip itself (block_extract), so no route above asked room for what
+    // comes out, and it writes the game out into its own cache in the save
+    // folder (`AnyBOR-cache/`, emptied as each game loads and leaves), on the
+    // console's own drive: up to 280 MB measured on the A9 (Final Fight and
+    // Cadillacs). Asked here by the zip's own index, before AnyBOR starts. A
+    // lone .pak is played where it is.
+    if (job.coreName == "anybor" && romfile::sniffFile(job.romPath) == romfile::Kind::Zip) {
+        const int64_t unpacked = romfile::unpackedSize(job.romPath, "", false);
+        const int64_t need =
+            unpacked + static_cast<int64_t>(static_cast<double>(unpacked) * cache::kOverheadFraction);
+        if (need > 0 && !cache::makeRoom(storage::root(), need, job.romId)) {
+            job.message = "Not enough space";
+            job.stage = LaunchJob::Stage::Failed;
+            return;
+        }
+    }
     fetchLaunchSaves(job, client, user);
     if (cancelled(job)) return;
     job.stage = LaunchJob::Stage::Ready;
 }
 
+// What a Windows game's setup answered, said on the page: true when it is
+// ready, else the job failed with the words for what is missing.
+static bool windowsSetupSays(LaunchJob& job, const cab::standalone::WindowsSetup setup,
+                             const std::string& gameId, const std::string& detail) {
+    if (!detail.empty())
+        std::fprintf(stderr, "[windows] setup for %s: %s\n", gameId.c_str(), detail.c_str());
+    switch (setup) {
+        case cab::standalone::WindowsSetup::Ready:
+            return true;
+        case cab::standalone::WindowsSetup::NoFiles:
+            job.message = "No Windows files on the server";
+            break;
+        case cab::standalone::WindowsSetup::FilesMissing:
+            job.message = "The Windows files on the server are out of date";
+            break;
+        case cab::standalone::WindowsSetup::Failed:
+            job.message = "Couldn't set up Windows";
+            break;
+    }
+    job.stage = LaunchJob::Stage::Failed;
+    return false;
+}
+
+// A LINDBERGH GAME, A WINDOWS ARCADE GAME OR A PINBALL TABLE, FETCHED WHOLE
+// (#620, #762, #812): its folder, subfolders and all (a Lindbergh game's hard
+// drive, a Windows game's folder with its .windowsloader file, a table's
+// folder), kept in RomM as that folder, or as a
+// zip or 7z of it. Either way one file comes down, the zip RomM makes of a
+// folder game or the archive it keeps, unpacked here in the folders it gives
+// (romfile::prepareFile) and then deleted. Not file by file,
+// as other folder games come: RomM lists every file of the folder, and Hummer
+// Extreme's TeknoParrot copy holds 124,777, which made its entry from RomM
+// 104 MB and 25 s on the write-test server (2026-11-26), against one zip of
+// 3.04 GB in 116 s. Once it is all on the drive, a note in the folder says so
+// with the size RomM gave the game, and a start with that note asks RomM
+// nothing about the folder; one RomM gives a new size comes down again.
+//
+// What the emulator and the games write into the folder later (converted
+// shaders, the games' own files) stays in it and goes when the cache evicts
+// it (cache.h).
+static constexpr const char* kWholeNote = ".cabinetos-whole";
+
+// The whole folder on the drive, for an arcade kind or a pinball table (no
+// kind). A GUN GAME OR A PANEL'S IS SAID FIRST, before any download, by the
+// name RomM's list of its files gives (lindberghprograms.h), asked here when
+// no read has asked yet; the folder on the disk confirms it after. A pinball
+// table has no such list. False when the job has ended, Failed.
+static bool wholeFolder(LaunchJob& job, romm::Client& client,
+                        const std::optional<lindberghprograms::Kind> arcade, const int id,
+                        const std::string& fsName, const std::string& entryPath,
+                        const std::string& location, const int64_t expectedSize) {
+    struct stat est;
+    if (::lstat(entryPath.c_str(), &est) == 0 && !S_ISDIR(est.st_mode))
+        storage::removeEntry(entryPath);
+    storage::makeDirs(entryPath);
+    if (arcade) {
+        const lindberghprograms::Kind kind = *arcade;
+        const bool windows = kind == lindberghprograms::Kind::Windows;
+        std::string name, lerr;
+        // Kept on the disk, else asked of RomM, so a game RomM listed nothing
+        // inside earlier in this run starts once RomM has read it; else what
+        // this run already knows.
+        bool knownNow = lindberghprograms::kept(kind, id, expectedSize, &name);
+        if (!knownNow && !romm::serverAway())
+            knownNow = lindberghprograms::learn(client, kind, id, expectedSize, &name, &lerr);
+        if (!knownNow) knownNow = lindberghprograms::known(kind, id, expectedSize, &name);
+        if (knownNow) {
+            // A TEKNOPARROT GAME is windowsarcadeloader's by its
+            // .windowsloader file, else Linux Loader's (arcadematch.h).
+            const bool linuxLoader = !windows || arcadematch::isLinuxLoaderName(name);
+            const arcadematch::Answer a =
+                windows ? arcadematch::byTeknoParrot(name) : arcadematch::byProgram(name);
+            const std::string by =
+                std::string(linuxLoader ? "its program, " : "its .windowsloader file, ") +
+                (name.empty() ? "none" : name);
+            if (!pickArcade(job, fsName, a, by)) return false;
+            job.arcadePicked = false;
+            // A WINDOWS GAME WHOSE WINDOWS SETUP IS NEITHER THERE NOR ABLE TO
+            // BE BUILT says so now, before the game comes down: the firmware
+            // step above has already fetched whatever file RomM has.
+            if (!linuxLoader) {
+                std::string detail;
+                if (!windowsSetupSays(job, cab::standalone::windowsSetupReady(name, &detail),
+                                      name, detail))
+                    return false;
+            }
+        }
+    }
+    const std::string note = entryPath + "/" + kWholeNote;
+    const std::vector<uint8_t> had = cab::readBytes(note);
+    const std::string size = std::to_string(expectedSize);
+    const bool whole = !had.empty() && std::string(had.begin(), had.end()) == size + "\n";
+    if (whole) {
+        std::fprintf(stderr, "[launch] already here whole, %s bytes on RomM\n", size.c_str());
+    } else if (romm::serverAway() || expectedSize <= 0) {
+        std::fprintf(stderr, "[launch] %s is not here whole and RomM cannot be asked\n",
+                     entryPath.c_str());
+        job.message = "Couldn't download this game";
+        job.stage = LaunchJob::Stage::Failed;
+        return false;
+    } else {
+        ::unlink(note.c_str());
+        // WHAT AN UNPACKING THAT FAILED LEFT goes first, from a cache folder
+        // that is not whole, so it never holds the room asked next, nor has
+        // other games evicted for it (lindberghprograms.h, emptiesBeforeRoom).
+        if (lindberghprograms::emptiesBeforeRoom(
+                entryPath, storage::cacheDir(location), whole,
+                cache::holdsSavesInPlay(entryPath),
+                cab::standalone::gameFolderMounted(entryPath))) {
+            const int64_t left = storage::treeBytes(entryPath);
+            if (left > 0) {
+                storage::removeEntry(entryPath);
+                storage::makeDirs(entryPath);
+                cab::syncDrive(location);
+                std::fprintf(stderr, "[launch] emptied %s of %lld bytes an earlier try left\n",
+                             entryPath.c_str(), static_cast<long long>(left));
+            }
+        }
+        // ROOM FOR THE ZIP AND THE FOLDER AT ONCE, while it unpacks: what the
+        // zip or 7z holds unpacked when RomM listed its members, which is far
+        // more than the archive (Wangan Midnight Maximum Tune 6: 10.0 GB
+        // zipped, 17.6 GB unpacked), else the download's own size again
+        // (cache::roomToUnpack).
+        const int64_t need = cache::roomToUnpack(
+            expectedSize, arcade ? lindberghprograms::unpackedKept(*arcade, id, expectedSize) : 0);
+        std::fprintf(stderr, "[launch] room for the download and its unpacking: %lld bytes\n",
+                     static_cast<long long>(need));
+        if (!cache::makeRoom(location, need, id)) {
+            job.message = "Not enough space";
+            job.stage = LaunchJob::Stage::Failed;
+            return false;
+        }
+        if (cancelled(job)) return false;
+        // The folder as RomM zips it, or the zip or 7z RomM keeps: one file
+        // either way, unpacked by what it is (romfile.h).
+        const std::string zip = entryPath + "/.cabinetos-download";
+        std::string err;
+        job.stage = LaunchJob::Stage::Downloading;
+        if (bool noRoom = false; !client.fetchToFile(
+                "/api/roms/" + std::to_string(id) + "/content/" + romm::encodeSegment(fsName), zip,
+                [&job](int64_t got, int64_t total) {
+                    job.got = got;
+                    job.total = total;
+                    return !job.cancel.load();
+                },
+                &err, &noRoom)) {
+            std::fprintf(stderr, "[launch] download %s: %s\n", fsName.c_str(), err.c_str());
+            ::unlink(zip.c_str());
+            job.message = noRoom ? "Not enough space" : "Couldn't download this game";
+            job.stage = LaunchJob::Stage::Failed;
+            return false;
+        }
+        job.got = 0;
+        job.total = 0;
+        if (cancelled(job)) return false;
+        // THE SECOND CHECK, by the archive's own index, as for one file: what
+        // it unpacks to beside it, which RomM may not have listed (an archive
+        // it gave up reading inside).
+        const int64_t holds = romfile::unpackedSize(zip, "", false);
+        const int64_t room =
+            holds + static_cast<int64_t>(static_cast<double>(holds) * cache::kOverheadFraction);
+        if (room > 0 && !cache::makeRoom(location, room, id)) {
+            ::unlink(zip.c_str());
+            job.message = "Not enough space";
+            job.stage = LaunchJob::Stage::Failed;
+            return false;
+        }
+        job.stage = LaunchJob::Stage::Unpacking;
+        std::string primary;
+        romfile::Kind unpackedAs = romfile::Kind::Plain;
+        bool noRoom = false;
+        bool unpacked = romfile::prepareFile(zip, entryPath, "", false, &primary,
+                                             &unpackedAs, &err, job.cancel, &noRoom);
+        // A FOLDER OF ONE FILE comes from RomM as that file, not zipped, and
+        // is handed over as it is: kept under its own name from RomM's list,
+        // never thrown away with the download (#812, John Wick Legend's one
+        // `.vpx`, the A9 2026-12-08).
+        if (unpacked && primary == zip) {
+            std::vector<romm::RomFile> files;
+            std::string ferr;
+            const std::string name =
+                client.fetchRomFiles(id, &files, &ferr) && files.size() == 1 &&
+                        !files.front().fileName.empty() &&
+                        files.front().fileName.find('/') == std::string::npos
+                    ? files.front().fileName
+                    : fsName;
+            if (::rename(zip.c_str(), (entryPath + "/" + name).c_str()) != 0) {
+                err = "cannot keep " + name + ": " + std::strerror(errno);
+                unpacked = false;
+            }
+        }
+        ::unlink(zip.c_str());
+        // A PINBALL TABLE'S OWN MACHINE MEMORY IS SET ASIDE NOW, while its
+        // folder is still as RomM sent it and before the note says it is
+        // whole: a start clears the place it came in for the player's own
+        // (standalone.h, keepTableMemory).
+        if (unpacked && !arcade && !cab::standalone::keepTableMemory(entryPath, &err))
+            unpacked = false;
+        if (!unpacked) {
+            std::fprintf(stderr, "[launch] unpack %s: %s\n", fsName.c_str(), err.c_str());
+            job.message = noRoom ? "Not enough space" : "Couldn't open this game's file";
+            job.stage = LaunchJob::Stage::Failed;
+            return false;
+        }
+        // THE NOTE ONLY ONCE THE DRIVE HAS IT ALL, so a power cut before
+        // that unpacks it again at the next start (unsettled.h).
+        const std::string text = size + "\n";
+        if (!cab::syncDrive(entryPath) ||
+            !cab::writeBytes(note, std::vector<uint8_t>(text.begin(), text.end()))) {
+            std::fprintf(stderr, "[launch] could not note %s as whole\n", entryPath.c_str());
+        }
+        std::fprintf(stderr, "[launch] fetched and unpacked %s whole\n", fsName.c_str());
+    }
+    return !cancelled(job);
+}
+
+// EVERY PROGRAM IN A FOLDER EXECUTABLE: a zip carries no such bit.
+static void programsExecutable(const std::string& dir) {
+    if (DIR* d = ::opendir(dir.c_str())) {
+        while (struct dirent* e = ::readdir(d)) {
+            const std::string p = dir + "/" + e->d_name;
+            struct stat st;
+            unsigned char magic[4] = {};
+            FILE* f = e->d_name[0] == '.' ? nullptr : std::fopen(p.c_str(), "rb");
+            if (!f) continue;
+            const bool elf = std::fread(magic, 1, 4, f) == 4 && std::memcmp(magic, "\x7f" "ELF", 4) == 0;
+            std::fclose(f);
+            if (elf && ::stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode) && !(st.st_mode & S_IXUSR))
+                ::chmod(p.c_str(), st.st_mode | S_IXUSR | S_IXGRP | S_IXOTH);
+        }
+        ::closedir(d);
+    }
+}
+
+// A GAME LINUX LOADER PLAYS, in its whole folder on the disk (#620, #840):
+// what the loader will start in it (arcadematch.h, linuxLoaderGame), a
+// program then named to the loader (standalone_lindbergh.cpp, lindberghArgs). A Unity game is checked by its data
+// folder's name, and handed as that folder, its game's folder being the one
+// it is in; a program by its version, its code's fingerprint or its whole
+// file's (linuxLoaderVersion). Every program beside either is made
+// executable, and a Unity game's players too.
+static void linuxLoaderFolder(LaunchJob& job, romm::Client& client,
+                              const std::string& entryPath, const storage::User& user) {
+    const std::string program = arcadematch::linuxLoaderGame(entryPath);
+    const std::string dir = program.substr(0, program.find_last_of('/'));
+    struct stat pst;
+    if (!program.empty() && ::stat(program.c_str(), &pst) == 0 && S_ISDIR(pst.st_mode)) {
+        if (!pickArcade(job, baseName(program), arcadematch::byProgram(baseName(program)),
+                        "its Unity data folder, " + baseName(program)))
+            return;
+        programsExecutable(dir);
+        programsExecutable(dir + "/unity");
+        if (DIR* d = ::opendir((dir + "/unity").c_str())) {
+            while (struct dirent* e = ::readdir(d))
+                if (e->d_name[0] != '.') programsExecutable(dir + "/unity/" + e->d_name);
+            ::closedir(d);
+        }
+        job.romPath = program;
+        finish(job, client, user);
+        return;
+    }
+    uint32_t crc = 0;
+    bool byFile = false;
+    if (program.empty() || !arcadematch::linuxLoaderVersion(program, &crc, &byFile)) {
+        std::fprintf(stderr, "[arcade] %s: %s\n", entryPath.c_str(),
+                     program.empty() ? "no program or Unity game Linux Loader starts"
+                                     : "a version Linux Loader does not know");
+        job.message = "Not supported";
+        job.stage = LaunchJob::Stage::Failed;
+        return;
+    }
+    char print[9];
+    std::snprintf(print, sizeof print, "%08x", crc);
+    if (!pickArcade(job, baseName(program), arcadematch::byFingerprint(crc),
+                    std::string(byFile ? "its file's fingerprint, " : "its fingerprint, ") + print))
+        return;
+    // PHYSX AND FMOD, which only the library's owner can give (standalone.h,
+    // linuxArcadeFiles): their file named on the page when there is none.
+    if (std::string lacking; cab::standalone::linuxArcadeFiles(program, &lacking) ==
+                             cab::standalone::LinuxFiles::NoFile) {
+        std::fprintf(stderr, "[arcade] %s asks for %s: no linux-arcade-files.tar\n",
+                     program.c_str(), lacking.c_str());
+        job.message = "Needs linux-arcade-files.tar on the server";
+        job.stage = LaunchJob::Stage::Failed;
+        return;
+    }
+    programsExecutable(dir);
+    job.romPath = program;
+    finish(job, client, user);
+}
+
+// A LINDBERGH GAME (#620), its whole folder (wholeFolder), then what Linux
+// Loader starts in it (linuxLoaderFolder).
+static void lindberghFolder(LaunchJob& job, romm::Client& client, const int id,
+                            const std::string& fsName, const std::string& entryPath,
+                            const std::string& location, const int64_t expectedSize,
+                            const storage::User& user) {
+    if (wholeFolder(job, client, lindberghprograms::Kind::Lindbergh, id, fsName, entryPath,
+                    location, expectedSize))
+        linuxLoaderFolder(job, client, entryPath, user);
+}
+
+// A PINBALL TABLE (#812), its whole folder (wholeFolder): the table's one
+// `.vpx` at the top of the folder or one folder down, which Visual Pinball X
+// is handed. None, or more than one, is a game that cannot start, the files
+// named in the log; nothing is guessed (#812, choice 11).
+static void pinballFolder(LaunchJob& job, romm::Client& client, const int id,
+                          const std::string& fsName, const std::string& entryPath,
+                          const std::string& location, const int64_t expectedSize,
+                          const storage::User& user) {
+    if (!wholeFolder(job, client, std::nullopt, id, fsName, entryPath, location, expectedSize))
+        return;
+    const std::vector<std::string> tables = cab::standalone::vpxTables(entryPath);
+    if (tables.size() != 1) {
+        std::fprintf(stderr, "[pinball] %s: %zu table files, one is needed%s\n", entryPath.c_str(),
+                     tables.size(), tables.empty() ? "" : ":");
+        for (const std::string& t : tables) std::fprintf(stderr, "[pinball]   %s\n", t.c_str());
+        job.message = "Couldn't start this game";
+        job.stage = LaunchJob::Stage::Failed;
+        return;
+    }
+    job.romPath = tables.front();
+    finish(job, client, user);
+}
+
+// A TEKNOPARROT GAME (#762, #840), its whole folder (wholeFolder). A Windows
+// arcade game is the `<gameid>.windowsloader` file at the top of the folder
+// or one folder down (arcadematch::windowsLoaderFile), which
+// windowsarcadeloader is handed, confirmed by its id against the loader's
+// lists; a game with no such file is Linux Loader's, or none
+// (linuxLoaderFolder). Then a Windows game's Windows
+// setup is built, once, from the Windows files the firmware step brought
+// down (standalone.h, windowsSetup), with words of its own on the page while
+// it is.
+static void windowsFolder(LaunchJob& job, romm::Client& client, const int id,
+                          const std::string& fsName, const std::string& entryPath,
+                          const std::string& location, const int64_t expectedSize,
+                          const storage::User& user) {
+    if (!wholeFolder(job, client, lindberghprograms::Kind::Windows, id, fsName, entryPath,
+                     location, expectedSize))
+        return;
+    const std::string file = arcadematch::windowsLoaderFile(entryPath);
+    if (file.empty()) {
+        std::fprintf(stderr, "[arcade] %s: no .windowsloader file; asking Linux Loader\n",
+                     entryPath.c_str());
+        linuxLoaderFolder(job, client, entryPath, user);
+        return;
+    }
+    const std::string gameId = arcadematch::windowsGameId(file);
+    if (!pickArcade(job, baseName(file), arcadematch::byWindowsId(gameId),
+                    "its .windowsloader file, " + gameId))
+        return;
+    job.romPath = file;
+    // ROOM FOR THE WINDOWS SETUP, on the console's own storage where it is
+    // built, asked as every fetch asks: other games out of the cache there
+    // first, this one kept.
+    const int64_t setupRoom = cab::standalone::windowsSetupRoom(gameId);
+    if (setupRoom > 0 && !cache::makeRoom(storage::root(), setupRoom, id)) {
+        std::fprintf(stderr, "[windows] no room for the setup: %lld bytes asked\n",
+                     static_cast<long long>(setupRoom));
+        job.message = "Not enough space";
+        job.stage = LaunchJob::Stage::Failed;
+        return;
+    }
+    job.stage = LaunchJob::Stage::SettingUpWindows;
+    std::string detail;
+    const cab::standalone::WindowsSetup setup =
+        cab::standalone::windowsSetup(gameId, job.cancel, &detail);
+    if (cancelled(job)) return;
+    if (windowsSetupSays(job, setup, gameId, detail)) finish(job, client, user);
+}
+
 // The copies are const, as the lambda's were.
+// WHAT A FOLDER GAME STARTS, of its files `mine` (name, size) in `entry`: a
+// disc's sheet (.cue, .gdi) over its tracks, then a file the emulator lists,
+// then the largest. AN ARCADE GAME ITS FILES PICK FOR (`arcade`) STARTS ITS
+// ZIP, never the largest file, which is its CHD: the archive named after the
+// game first, then the first by name; or a Chihiro game's converted image,
+// which is all of it. A Triforce game is a disc like any other. Empty
+// when there is none. Known from RomM's list before a byte comes down, so the
+// room asked first counts what it unpacks to (#767).
+static std::string bootIn(const std::vector<std::pair<std::string, int64_t>>& mine,
+                          const std::string& entry, const bool arcade, const std::string& fsName,
+                          const std::string& validExts) {
+    std::string boot;
+    if (arcade) {
+        std::string first;
+        for (const auto& [n, size] : mine) {
+            if (!endsWithNoCase(n, ".zip") && !endsWithNoCase(n, ".7z") &&
+                !endsWithNoCase(n, ".bin"))
+                continue;
+            const std::string stem = n.substr(0, n.find_last_of('.'));
+            if (strcasecmp(stem.c_str(), fsName.c_str()) == 0) boot = entry + "/" + n;
+            if (first.empty() || n < first) first = n;
+        }
+        if (boot.empty() && !first.empty()) boot = entry + "/" + first;
+        return boot;
+    }
+    int rank = -1;
+    int64_t bootSize = -1;
+    for (const auto& [n, size] : mine) {
+        std::string ext = n.substr(n.find_last_of('.') == std::string::npos
+                                       ? n.size() : n.find_last_of('.') + 1);
+        for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const bool sheet = ext == "cue" || ext == "gdi" || ext == "ccd" ||
+                           ext == "toc" || ext == "mds";
+        const int r = sheet && romfile::accepts(validExts, n) ? 2
+                      : romfile::accepts(validExts, n)        ? 1
+                                                               : 0;
+        if (r > rank || (r == rank && size > bootSize)) {
+            boot = entry + "/" + n;
+            rank = r;
+            bootSize = size;
+        }
+    }
+    return boot;
+}
+
 void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int platformId,
                   const std::string slug, const std::string fsSlug, const std::string fsName,
                   const cab::standalone::Emulator* const emu, const std::string entryPath,
@@ -272,6 +746,27 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         if (away) ferr = "the server is away; using what is in bios/";
         const bool listed = !away && client.fetchFirmware(platformId, &firmware, &ferr);
         if (listed) {
+            // ROOM FOR WHAT IS MISSING FIRST, asked as every fetch asks, on the
+            // console's own drive where bios/ is: other games out of the cache
+            // there, this one kept. Without it a full drive failed the fetch
+            // with no word, and the game then said its files were not on the
+            // server (cache::roomForMissing).
+            std::vector<std::pair<int64_t, int64_t>> wantHave;
+            for (const auto& f : firmware) {
+                struct stat fst;
+                const std::string fdest = biosDir + "/" + storage::safeSegment(f.fileName);
+                wantHave.push_back({f.sizeBytes, ::stat(fdest.c_str(), &fst) == 0
+                                                     ? static_cast<int64_t>(fst.st_size)
+                                                     : -1});
+            }
+            const int64_t need = cache::roomForMissing(wantHave);
+            if (need > 0 && !cache::makeRoom(storage::root(), need, id)) {
+                std::fprintf(stderr, "[firmware] no room: %lld bytes asked\n",
+                             static_cast<long long>(need));
+                job.message = "Not enough space";
+                job.stage = LaunchJob::Stage::Failed;
+                return;
+            }
             for (const auto& f : firmware) {
                 if (job.cancel.load()) break;
                 const std::string fdest = biosDir + "/" + storage::safeSegment(f.fileName);
@@ -286,15 +781,22 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
                 const std::string fpath = "/api/firmware/" + std::to_string(f.id) +
                                           "/content/" + romm::encodeSegment(f.fileName);
                 std::string derr;
+                bool noRoom = false;
                 if (client.fetchToFile(fpath, fdest,
                         [&job](int64_t got, int64_t total) {
                             job.got = got;
                             job.total = total;
                             return !job.cancel.load();
-                        }, &derr)) {
+                        }, &derr, &noRoom)) {
                     std::fprintf(stderr, "[firmware] %s (%lld bytes)\n",
                                  f.fileName.c_str(),
                                  static_cast<long long>(f.sizeBytes));
+                } else if (noRoom) {
+                    std::fprintf(stderr, "[firmware] %s: %s\n", f.fileName.c_str(),
+                                 derr.c_str());
+                    job.message = "Not enough space";
+                    job.stage = LaunchJob::Stage::Failed;
+                    return;
                 } else {
                     // Not fatal here. WHICH BIOS a core needs is the core's
                     // business and most platforms need none, so a refusal
@@ -317,7 +819,7 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
                 const std::string name = baseName(f);
                 if (!arcadematch::flycastBios(name) || ::stat(f.c_str(), &st) != 0) continue;
                 storage::makeDirs(dc);
-                linkInto(dc + "/" + name, "../" + name);
+                storage::pointAt(dc + "/" + name, "../" + name);
             }
         }
 
@@ -400,6 +902,25 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
     }
     if (cancelled(job)) return;
 
+    // A TRIFORCE GAME WITH NO SEGABOOT ENDS HERE (#618), before it comes
+    // down, as a Chihiro board with none does: the Dolphin core starts the
+    // game anyway, and the Mario Karts then stop at "CAMERA ERROR" for ever.
+    // By the name and size the core opens, which the firmware step placed
+    // (catalog::firmwareAliases), from the server or from an earlier start.
+    if (slug == "triforce") {
+        const catalog::FirmwareAliases fa = catalog::firmwareAliases(slug, fsSlug);
+        const std::string boot = storage::biosDir() + "/" + fa.names.front();
+        struct stat st;
+        if (::stat(boot.c_str(), &st) != 0 || st.st_size != fa.sizeBytes) {
+            std::fprintf(stderr, "[firmware] no %s of %lld bytes in bios/\n", fa.names.front(),
+                         static_cast<long long>(fa.sizeBytes));
+            job.message = job.biosMissing.load() ? "No " + job.systemName + " BIOS on the server"
+                                                 : std::string("Couldn't start this game");
+            job.stage = LaunchJob::Stage::Failed;
+            return;
+        }
+    }
+
     // A GAME ON SEVERAL DISCS (#162): every disc fetched by its file id,
     // not as the zip RomM makes of the folder (which carries manuals,
     // soundtracks and DLC, and a list that may name them), into the
@@ -474,28 +995,26 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
             const int64_t need =
                 fetchBytes +
                 static_cast<int64_t>(static_cast<double>(fetchBytes) * cache::kOverheadFraction);
-            if (need > 0 && cache::freeBytes(location) < need) {
-                cache::evictUntilFree(location, need, id);
-                if (cache::freeBytes(location) < need) {
-                    job.message = "Not enough space";
-                    job.stage = LaunchJob::Stage::Failed;
-                    return;
-                }
+            if (need > 0 && !cache::makeRoom(location, need, id)) {
+                job.message = "Not enough space";
+                job.stage = LaunchJob::Stage::Failed;
+                return;
             }
             job.stage = LaunchJob::Stage::Downloading;
             int64_t done = 0;
             for (const auto& [f, d] : fetch) {
                 std::string derr;
                 const int64_t before = done;
-                if (!client.fetchToFile(romm::Client::romFilePath(id, f), d,
+                if (bool noRoom = false;
+                    !client.fetchToFile(romm::Client::romFilePath(id, f), d,
                         [&job, before, fetchBytes](int64_t got, int64_t) {
                             job.got = before + got;
                             job.total = fetchBytes;
                             return !job.cancel.load();
-                        }, &derr)) {
+                        }, &derr, &noRoom)) {
                     std::fprintf(stderr, "[launch] download %s: %s\n", f.fileName.c_str(),
                                  derr.c_str());
-                    job.message = "Couldn't download this game";
+                    job.message = noRoom ? "Not enough space" : "Couldn't download this game";
                     job.stage = LaunchJob::Stage::Failed;
                     return;
                 }
@@ -536,6 +1055,10 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
     // 19). The folder is never collapsed to one file, because the
     // emulator keeps its compile cache in it, so removing the game
     // removes both.
+    // The game's own files, the top of the folder (disc::plan), and for a PS3
+    // game its updates and DLC too, into `update/` and `dlc/` (updates.h,
+    // #181); anything else beside it stays on the server. An unlock key is
+    // one of the game's own.
     if (emu && emu->installs) {
         storage::makeDirs(entryPath);
         std::vector<romm::RomFile> files;
@@ -553,15 +1076,32 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
                 return;
             }
         }
+        const disc::Plan plan = disc::plan(files);
+        removeNotTheGame(entryPath, files, plan.fetch);
+        const std::vector<romm::RomFile> extras = updates::of(files, job.platformSlug);
+        if (listed) {
+            cab::standalone::reinstallIfGone(*emu, entryPath, updates::noteLines(extras));
+            updates::dropGone(entryPath, extras);
+        } else if (updates::handles(job.platformSlug)) {
+            updates::say(entryPath, "", "played offline: the updates and DLC installed before, "
+                                        "unchecked against the server");
+        }
+        std::vector<std::pair<const romm::RomFile*, std::string>> wanted;   // file, name here
+        for (const romm::RomFile& f : plan.fetch)
+            wanted.emplace_back(&f, storage::safeSegment(f.fileName));
+        for (const romm::RomFile& f : extras) {
+            wanted.emplace_back(&f, updates::place(f));
+            storage::makeDirs(entryPath + "/" + f.category);
+        }
         // What is missing, and what the install will need on top: each
         // file not yet installed may cost its size again while it goes
         // in. Counted for every large file rather than by a `.pkg` name,
         // which a PKG does not always have (standalone_rpcs3.cpp, isPkg).
         std::vector<std::pair<const romm::RomFile*, std::string>> fetch;
         int64_t fetchBytes = 0, installBytes = 0;
-        for (const romm::RomFile& f : files) {
-            const std::string name = storage::safeSegment(f.fileName);
-            if (cab::standalone::installedFile(entryPath, name, f.sizeBytes)) continue;
+        for (const auto& [fp, name] : wanted) {
+            const romm::RomFile& f = *fp;
+            if (cab::standalone::installedFile(*emu, entryPath, name, f.sizeBytes)) continue;
             const bool iso = name.size() > 4 &&
                              strcasecmp(name.c_str() + name.size() - 4, ".iso") == 0;
             if (!iso) installBytes += f.sizeBytes;
@@ -576,28 +1116,26 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
             fetchBytes + installBytes +
             static_cast<int64_t>(static_cast<double>(fetchBytes + installBytes) *
                                  cache::kOverheadFraction);
-        if (need > 0 && cache::freeBytes(location) < need) {
-            cache::evictUntilFree(location, need, id);
-            if (cache::freeBytes(location) < need) {
-                job.message = "Not enough space";
-                job.stage = LaunchJob::Stage::Failed;
-                return;
-            }
+        if (need > 0 && !cache::makeRoom(location, need, id)) {
+            job.message = "Not enough space";
+            job.stage = LaunchJob::Stage::Failed;
+            return;
         }
         job.stage = LaunchJob::Stage::Downloading;
         int64_t done = 0;
         for (const auto& [f, d] : fetch) {
             std::string derr;
             const int64_t before = done;
-            if (!client.fetchToFile(romm::Client::romFilePath(id, *f), d,
+            if (bool noRoom = false;
+                !client.fetchToFile(romm::Client::romFilePath(id, *f), d,
                     [&job, before, fetchBytes](int64_t got, int64_t) {
                         job.got = before + got;
                         job.total = fetchBytes;
                         return !job.cancel.load();
-                    }, &derr)) {
+                    }, &derr, &noRoom)) {
                 std::fprintf(stderr, "[launch] download %s: %s\n", f->fileName.c_str(),
                              derr.c_str());
-                job.message = "Couldn't download this game";
+                job.message = noRoom ? "Not enough space" : "Couldn't download this game";
                 job.stage = LaunchJob::Stage::Failed;
                 return;
             }
@@ -606,6 +1144,22 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         job.got = 0;
         job.total = 0;
         if (cancelled(job)) return;
+        // AND WHAT THE INSTALL WRITES THAT ONLY THE FILES CAN SAY, asked once
+        // they are down and before it starts (#768): an Xbox full disc dump
+        // cut to its game partition, a second copy of nearly its size while
+        // it is cut (standalone::installRoom). A cut that failed leaves the
+        // dump as it came, so the next start asks again.
+        const int64_t installRoom = cab::standalone::installRoom(*emu, entryPath);
+        const int64_t installNeed =
+            installRoom +
+            static_cast<int64_t>(static_cast<double>(installRoom) * cache::kOverheadFraction);
+        if (installNeed > 0 && !cache::makeRoom(location, installNeed, id)) {
+            std::fprintf(stderr, "[launch] no room to install: %lld bytes asked\n",
+                         static_cast<long long>(installNeed));
+            job.message = "Not enough space";
+            job.stage = LaunchJob::Stage::Failed;
+            return;
+        }
         job.stage = LaunchJob::Stage::Installing;
         std::string rom, why;
         if (!cab::standalone::installGame(*emu, entryPath, job.cancel, &rom, &why)) {
@@ -615,6 +1169,25 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         }
         job.romPath = rom;
         finish(job, client, user);
+        return;
+    }
+
+    // A LINDBERGH GAME (Linux Loader's), its whole folder (lindberghFolder).
+    if (emu && std::strcmp(emu->core, "linuxloader") == 0 &&
+        !arcadematch::isWindowsSlug(job.platformSlug)) {
+        lindberghFolder(job, client, id, fsName, entryPath, location, expectedSize, user);
+        return;
+    }
+    // A TEKNOPARROT GAME (windowsarcadeloader's or Linux Loader's), its whole
+    // folder too (windowsFolder).
+    if (emu && (std::strcmp(emu->core, "windowsarcadeloader") == 0 ||
+                std::strcmp(emu->core, "linuxloader") == 0)) {
+        windowsFolder(job, client, id, fsName, entryPath, location, expectedSize, user);
+        return;
+    }
+    // A PINBALL TABLE (Visual Pinball X's), its whole folder too (pinballFolder).
+    if (emu && std::strcmp(emu->core, "vpinball") == 0) {
+        pinballFolder(job, client, id, fsName, entryPath, location, expectedSize, user);
         return;
     }
 
@@ -628,9 +1201,9 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
     // beside what came out of it, and its subfolders flattened, so an
     // update could be what booted. Now each of the game's own files is
     // fetched by its id and checked by its own size, as games on several
-    // discs and PS3 games already are. Only the game's files, the top of
-    // the folder (disc::plan): `update/`, `dlc/`, `manual/` and the rest
-    // stay on the server (updates and DLC are #181).
+    // discs and PS3 games already are. The game's files, the top of the
+    // folder (disc::plan), and a Switch or Xbox 360 game's `update/` and
+    // `dlc/` (below, #181); `manual/` and the rest stay on the server.
     if (multiFile) {
         std::vector<romm::RomFile> files;
         std::string lerr;
@@ -681,6 +1254,7 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         }
         storage::makeDirs(entry);
         std::vector<std::pair<std::string, int64_t>> mine;   // on the disk, size
+        std::string online;   // what starts, picked from RomM's list (bootIn)
         if (listed) {
             const disc::Plan plan = disc::plan(files);
             std::vector<std::pair<const romm::RomFile*, std::string>> fetch;
@@ -694,31 +1268,59 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
                 fetch.emplace_back(&f, d);
                 fetchBytes += f.sizeBytes;
             }
+            // A Switch or Xbox 360 game's updates and DLC, into `update/` and
+            // `dlc/`, where its emulator is pointed at them (updates.h,
+            // #181); one the server no longer lists goes.
+            const std::vector<romm::RomFile> extras = updates::of(files, job.platformSlug);
+            updates::dropGone(entry, extras);
+            for (const romm::RomFile& f : extras) {
+                storage::makeDirs(entry + "/" + f.category);
+                const std::string d = entry + "/" + updates::place(f);
+                struct stat st;
+                if (::stat(d.c_str(), &st) == 0 && st.st_size == f.sizeBytes) continue;
+                fetch.emplace_back(&f, d);
+                fetchBytes += f.sizeBytes;
+            }
             if (cancelled(job)) return;
+            // ROOM FOR THE FILES AND FOR WHAT THE ONE THAT STARTS UNPACKS TO,
+            // at once (#767): a zip or 7z the core does not open itself. RomM
+            // lists nothing inside an archive in a folder, so what it holds
+            // is taken as its own size again (cache::roomToUnpack), and asked
+            // once more by its own index once it is down, below.
+            online = bootIn(mine, entry, job.arcade && !job.arcadePicked, fsName, validExts);
+            int64_t unpacks = 0;
+            for (const auto& [n, size] : mine) {
+                std::string here;
+                if (!online.empty() && entry + "/" + n == online &&
+                    romfile::unpacksByName(n, validExts, blockExtract) &&
+                    !romfile::alreadyUnpacked(online, entry, validExts, blockExtract, &here))
+                    unpacks = size;
+            }
             const int64_t need =
-                fetchBytes +
-                static_cast<int64_t>(static_cast<double>(fetchBytes) * cache::kOverheadFraction);
-            if (need > 0 && cache::freeBytes(location) < need) {
-                cache::evictUntilFree(location, need, id);
-                if (cache::freeBytes(location) < need) {
-                    job.message = "Not enough space";
-                    job.stage = LaunchJob::Stage::Failed;
-                    return;
-                }
+                unpacks > 0 ? cache::roomToUnpack(fetchBytes, unpacks)
+                            : fetchBytes + static_cast<int64_t>(static_cast<double>(fetchBytes) *
+                                                                cache::kOverheadFraction);
+            std::fprintf(stderr, "[launch] room for %zu files and their unpacking: %lld bytes\n",
+                         fetch.size(), static_cast<long long>(need));
+            if (need > 0 && !cache::makeRoom(location, need, id)) {
+                job.message = "Not enough space";
+                job.stage = LaunchJob::Stage::Failed;
+                return;
             }
             int64_t done = 0;
             for (const auto& [f, d] : fetch) {
                 std::string derr;
                 const int64_t before = done;
-                if (!client.fetchToFile(romm::Client::romFilePath(id, *f), d,
+                if (bool noRoom = false;
+                    !client.fetchToFile(romm::Client::romFilePath(id, *f), d,
                         [&job, before, fetchBytes](int64_t got, int64_t) {
                             job.got = before + got;
                             job.total = fetchBytes;
                             return !job.cancel.load();
-                        }, &derr)) {
+                        }, &derr, &noRoom)) {
                     std::fprintf(stderr, "[launch] download %s: %s\n",
                                  f->fileName.c_str(), derr.c_str());
-                    job.message = "Couldn't download this game";
+                    job.message = noRoom ? "Not enough space" : "Couldn't download this game";
                     job.stage = LaunchJob::Stage::Failed;
                     return;
                 }
@@ -740,25 +1342,15 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
                 ::unlink(old.c_str()) == 0)
                 std::fprintf(stderr, "[launch] removed %s, the folder's zip from before\n",
                              old.c_str());
-            // AND WHAT CAME OUT OF IT that is not the game: the zip route
-            // unpacked `update/`, `dlc/` and the rest flat into the
-            // folder. Each is removed by its name in RomM's own list,
-            // and only when no game file shares the name.
-            for (const romm::RomFile& f : files) {
-                const std::string n = storage::safeSegment(f.fileName);
-                bool game = false;
-                for (const auto& m : mine) game = game || m.first == n;
-                struct stat st;
-                const std::string d = entry + "/" + n;
-                if (!game && ::lstat(d.c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
-                    ::unlink(d.c_str()) == 0)
-                    std::fprintf(stderr, "[launch] removed %s, unpacked from the folder's "
-                                         "zip before (%s)\n", d.c_str(),
-                                 f.category.empty() ? "not the game" : f.category.c_str());
-            }
+            // And what came out of it that is not the game: the zip route
+            // unpacked `update/`, `dlc/` and the rest flat into the folder.
+            removeNotTheGame(entry, files, plan.fetch);
         } else {
             // OFFLINE, OR THE SERVER SAID NOTHING: the files already here.
             std::fprintf(stderr, "[launch] files of %d: %s\n", id, lerr.c_str());
+            if (updates::handles(job.platformSlug))
+                updates::say(entry, "", "played offline: the updates and DLC downloaded before, "
+                                        "unchecked against the server");
             if (DIR* dir = ::opendir(entry.c_str())) {
                 while (struct dirent* e = ::readdir(dir)) {
                     const std::string n = e->d_name;
@@ -772,48 +1364,19 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
                 ::closedir(dir);
             }
         }
-        // WHAT TO START: a disc's sheet (.cue, .gdi) over its tracks, then
-        // a file the emulator lists, then the largest. AN ARCADE GAME STARTS
-        // ITS ZIP, never the largest file, which is its CHD: the archive named
-        // after the game first, then the first by name.
-        std::string boot;
-        int rank = -1;
-        int64_t bootSize = -1;
-        if (job.arcade) {
-            std::string first;
+        // WHAT TO START (bootIn), and an arcade game's CHDs where MAME and
+        // Flycast look, `<game>/<set>/`, linked to the copies at the top,
+        // which are what the cache keeps and counts.
+        const std::string boot =
+            online.empty() ? bootIn(mine, entry, job.arcade && !job.arcadePicked, fsName,
+                                   validExts)
+                           : online;
+        if (job.arcade && !boot.empty()) {
+            const std::string set = baseName(boot).substr(0, baseName(boot).find_last_of('.'));
             for (const auto& [n, size] : mine) {
-                if (!endsWithNoCase(n, ".zip") && !endsWithNoCase(n, ".7z")) continue;
-                const std::string stem = n.substr(0, n.find_last_of('.'));
-                if (strcasecmp(stem.c_str(), fsName.c_str()) == 0) boot = entry + "/" + n;
-                if (first.empty() || n < first) first = n;
-            }
-            if (boot.empty() && !first.empty()) boot = entry + "/" + first;
-            // AND ITS CHDs WHERE MAME AND FLYCAST LOOK, `<game>/<set>/`,
-            // linked to the copies at the top, which are what the cache
-            // keeps and counts.
-            if (!boot.empty()) {
-                const std::string set = baseName(boot).substr(0, baseName(boot).find_last_of('.'));
-                for (const auto& [n, size] : mine) {
-                    if (!endsWithNoCase(n, ".chd")) continue;
-                    storage::makeDirs(entry + "/" + set);
-                    linkInto(entry + "/" + set + "/" + n, "../" + n);
-                }
-            }
-        }
-        for (const auto& [n, size] : mine) {
-            if (job.arcade) break;
-            std::string ext = n.substr(n.find_last_of('.') == std::string::npos
-                                           ? n.size() : n.find_last_of('.') + 1);
-            for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            const bool sheet = ext == "cue" || ext == "gdi" || ext == "ccd" ||
-                               ext == "toc" || ext == "mds";
-            const int r = sheet && romfile::accepts(validExts, n) ? 2
-                          : romfile::accepts(validExts, n)        ? 1
-                                                                   : 0;
-            if (r > rank || (r == rank && size > bootSize)) {
-                boot = entry + "/" + n;
-                rank = r;
-                bootSize = size;
+                if (!endsWithNoCase(n, ".chd")) continue;
+                storage::makeDirs(entry + "/" + set);
+                storage::pointAt(entry + "/" + set + "/" + n, "../" + n);
             }
         }
         if (boot.empty()) {
@@ -826,13 +1389,30 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         if (cancelled(job)) return;
         job.stage = LaunchJob::Stage::Unpacking;
         // A boot file that is an archive an earlier start unpacked is not
-        // unpacked again (#530), as for a game of one file below.
+        // unpacked again (#530), as for a game of one file below. One that
+        // is to be unpacked asks for what its own index says it holds, as a
+        // game of one file does (#767): an unpacking cut short, which never
+        // counts as unpacked, asks again at the next start.
+        const auto noRoomToUnpack = [&]() {
+            const int64_t holds = romfile::unpackedSize(boot, validExts, blockExtract);
+            const int64_t room =
+                holds + static_cast<int64_t>(static_cast<double>(holds) * cache::kOverheadFraction);
+            if (room <= 0 || cache::makeRoom(location, room, id)) return false;
+            std::fprintf(stderr, "[launch] no room to unpack %s: %lld bytes asked\n",
+                         boot.c_str(), static_cast<long long>(room));
+            return true;
+        };
         if (romfile::alreadyUnpacked(boot, entry, validExts, blockExtract, &primary)) {
             std::fprintf(stderr, "[launch] already unpacked\n");
-        } else if (!romfile::prepareFile(boot, entry, validExts, blockExtract, &primary,
-                                         &kind, &err, job.cancel)) {
+        } else if (noRoomToUnpack()) {
+            job.message = "Not enough space";
+            job.stage = LaunchJob::Stage::Failed;
+            return;
+        } else if (bool noRoom = false;
+                   !romfile::prepareFile(boot, entry, validExts, blockExtract, &primary, &kind,
+                                         &err, job.cancel, &noRoom)) {
             std::fprintf(stderr, "[launch] file: %s\n", err.c_str());
-            job.message = "Couldn't open this game's file";
+            job.message = noRoom ? "Not enough space" : "Couldn't open this game's file";
             job.stage = LaunchJob::Stage::Failed;
             return;
         }
@@ -845,7 +1425,8 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
     // lists what a loose zip or 7z holds, and the game's record keeps that
     // list for a launch with no server, so a set whose files fit no emulator
     // says so before any download. With neither, finish reads the archive.
-    if (job.arcade) {
+    // Not a game its folder already picked for (arcadematch::playsByFolder).
+    if (job.arcade && !job.arcadePicked) {
         std::vector<romm::ArchiveMember> members;
         std::vector<romm::RomFile> files;
         std::string lerr;
@@ -856,7 +1437,11 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         } else {
             members = rememberedArchive(id, fsName, expectedSize);
         }
-        if (!members.empty() && !pickArcade(job, fsName, members, {})) return;
+        if (!members.empty() &&
+            !pickArcade(job, fsName,
+                        arcadematch::byFiles(fsName, members, {}, job.platformSlug == "dc"),
+                        "its " + std::to_string(members.size()) + " files"))
+            return;
     }
 
     // A GAME IS ONE ENTRY, AND THE ENTRY IS A FILE WHEN THE GAME IS ONE
@@ -902,16 +1487,13 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
                 expectedSize +
                 static_cast<int64_t>(static_cast<double>(expectedSize) *
                                      cache::kOverheadFraction);
-            if (cache::freeBytes(location) < want) {
-                cache::evictUntilFree(location, want, id);
-                if (cache::freeBytes(location) < want) {
-                    // THE CONSTRAINT, NOT WHAT TO DO ABOUT IT (#110,
-                    // MMagTech, 2026-10-06). It said "Remove downloads or
-                    // add a drive" from 2026-09-26.
-                    job.message = "Not enough space";
-                    job.stage = LaunchJob::Stage::Failed;
-                    return;
-                }
+            if (!cache::makeRoom(location, want, id)) {
+                // THE CONSTRAINT, NOT WHAT TO DO ABOUT IT (#110,
+                // MMagTech, 2026-10-06). It said "Remove downloads or
+                // add a drive" from 2026-09-26.
+                job.message = "Not enough space";
+                job.stage = LaunchJob::Stage::Failed;
+                return;
             }
         }
         // Escaped whole (#402): a name beginning with # or ? was cut before the
@@ -920,7 +1502,9 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
             "/api/roms/" + std::to_string(id) + "/content/" + romm::encodeSegment(fsName);
         // NO SIZE FROM RomM, NO ROOM CHECK ABOVE (#484, LAUNCH-11's other
         // half): the same check, once, when the server declares the length.
-        bool roomAsked = expectedSize > 0, noRoom = false;
+        // `noRoom` when the room the declared length needs is not there;
+        // `wroteNoRoom` when the drive refused a write for want of room.
+        bool roomAsked = expectedSize > 0, noRoom = false, wroteNoRoom = false;
         const bool ok = client.fetchToFile(path, dest,
             [&job, &roomAsked, &noRoom, &location, id](int64_t got, int64_t total) {
                 job.got = got;
@@ -930,16 +1514,14 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
                     const int64_t want =
                         total + static_cast<int64_t>(static_cast<double>(total) *
                                                      cache::kOverheadFraction);
-                    if (cache::freeBytes(location) < want) {
-                        cache::evictUntilFree(location, want, id);
-                        noRoom = cache::freeBytes(location) < want;
-                    }
+                    noRoom = !cache::makeRoom(location, want, id);
                 }
                 return !job.cancel.load() && !noRoom;
-            }, &err);
+            }, &err, &wroteNoRoom);
         if (!ok) {
             std::fprintf(stderr, "[launch] download: %s\n", err.c_str());
-            job.message = noRoom ? "Not enough space" : "Couldn't download this game";
+            job.message =
+                noRoom || wroteNoRoom ? "Not enough space" : "Couldn't download this game";
             job.stage = LaunchJob::Stage::Failed;
             return;
         }
@@ -1022,19 +1604,16 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
     const int64_t need =
         unpacked + static_cast<int64_t>(static_cast<double>(unpacked) * cache::kOverheadFraction);
     if (cancelled(job)) return;
-    if (need > 0 && cache::freeBytes(location) < need) {
-        cache::evictUntilFree(location, need, id);
-        if (cache::freeBytes(location) < need) {
-            job.message = "Not enough space";
-            job.stage = LaunchJob::Stage::Failed;
-            return;
-        }
+    if (need > 0 && !cache::makeRoom(location, need, id)) {
+        job.message = "Not enough space";
+        job.stage = LaunchJob::Stage::Failed;
+        return;
     }
 
-    if (!romfile::prepareFile(dest, entryPath, validExts, blockExtract, &primary,
-                              &kind, &err, job.cancel)) {
+    if (bool noRoom = false; !romfile::prepareFile(dest, entryPath, validExts, blockExtract,
+                                                   &primary, &kind, &err, job.cancel, &noRoom)) {
         std::fprintf(stderr, "[launch] file: %s\n", err.c_str());
-        job.message = "Couldn't open this game's file";
+        job.message = noRoom ? "Not enough space" : "Couldn't open this game's file";
         job.stage = LaunchJob::Stage::Failed;
         return;
     }

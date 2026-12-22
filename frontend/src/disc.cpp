@@ -20,8 +20,11 @@ System systemFor(const std::string& slug) {
     // beetle_saturn registers its interface during the load, too late for it;
     // genesis_plus_gx has no start-on-disc at all; Opera (3DO) has no disk
     // control and reads no list. Dolphin changes the disc itself when the
-    // game asks (AutoDiscChange), given the whole list.
+    // game asks (AutoDiscChange), given the whole list. OpenCDi (CD-i) has
+    // the interface, set_initial_image and lists through the console's patch
+    // (cores/build-core.sh, its opencdi block), registered before the load.
     if (slug == "psx") return {Change::Insert, Boot::InitialImage};
+    if (slug == "philips-cd-i") return {Change::Insert, Boot::InitialImage};
     if (slug == "dc") return {Change::Insert, Boot::InitialImage};
     if (slug == "saturn") return {Change::Insert, Boot::SwapFirst};
     if (slug == "segacd") return {Change::Insert, Boot::ListFirst};

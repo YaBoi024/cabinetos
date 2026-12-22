@@ -70,6 +70,9 @@ struct Account {
     // purple. The account's and not the machine's: MMagTech, 2026-09-24, the
     // console takes on the colour of whoever is signed in (#75).
     std::string colour;
+    // Their sound theme, as sound::styleWord writes it. Empty is Clicks. The
+    // account's, like the colour, so each person in a family has their own.
+    std::string sounds;
 
     bool valid() const { return id > 0; }
 };
@@ -157,6 +160,8 @@ bool setActive(int id, std::string* err);
 
 // Their colour for the menus. Silent no-op for an unknown id.
 bool setColour(int id, const std::string& colour);
+// Their sound theme. Silent no-op for an unknown id.
+bool setSounds(int id, const std::string& sounds);
 
 // --- Switching -------------------------------------------------------------
 

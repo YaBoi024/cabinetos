@@ -1,13 +1,16 @@
 // The PS2 window (#226): PCSX2 drawing into a window of its own under
 // gamescope, opened before the load and closed after the unload, and the
 // frame over it, where this window draws only what is over the game
-// (#398, restructure batch f).
+// (#398, restructure batch f); and a light gun's border and aim over it
+// (#575).
 
 #include "app.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
+#include "lightgun.h"
 #include "overlaywin.h"
 #include "ps2.h"
 
@@ -51,6 +54,26 @@ void App::openPs2Window() {
     std::fprintf(stderr, "[ps2] its own window 0x%lx, %dx%d\n", xid, w, h);
 }
 
+// A LIGHT GUN WITH PCSX2 IN ITS OWN WINDOW (#575). A PS2 light-gun game
+// started with a gun plugged in has no window of its own: this window draws
+// it, frames copied back, so the border goes round the picture as in every
+// gun game (App::loadLaunchedGame). One started with pads only keeps PCSX2's
+// window; when a gun comes later, the border is drawn over PCSX2's picture
+// (frameOverPs2Window, drawGamePicture) and covers its outer 2%: under gamescope no window of a game is any smaller than the
+// screen (measured 2026-11-28 in gamescope 3.17: neither SDL nor xdotool
+// could resize PCSX2's window, and gamescope's Vulkan layer keeps PCSX2's
+// pictures at the window's size), so the picture cannot be fitted inside it.
+//
+// WHERE PCSX2's PICTURE IS ON THE SCREEN, for the aim: where PCSX2 says it
+// drew it in its window (ps2::gunPicture), which is the whole screen. The
+// last place stays while PCSX2 has none to give.
+void App::followPs2Picture() {
+    if (!ps2Window || !session.gunDevice) return;
+    float p[4];
+    if (ps2::gunPicture(p))
+        for (int i = 0; i < 4; ++i) gunPicture[i] = p[i];
+}
+
 // After the game has stopped, which is when PCSX2 has let go of it.
 void App::closePs2Window() {
     if (!ps2Window) return;
@@ -69,7 +92,9 @@ void App::closePs2Window() {
 // own, so gamescope shows PCSX2's picture straight and this loop does
 // not render 4K for nobody; the game above (pads, sound) still runs
 // every pass. The menu has the controllers while it is up, so a press
-// meant for it never reaches the game.
+// meant for it never reaches the game. In a light-gun game whose border
+// is up, the frames left clear keep the border (#575 rule 9), drawn as
+// four white bands of whole pixels, and gamescope keeps showing it.
 // True when this frame is done: the frame loop goes straight to the next.
 bool App::frameOverPs2Window() {
     if (ps2Window && playing) {
@@ -89,6 +114,21 @@ bool App::frameOverPs2Window() {
                 glDisable(GL_SCISSOR_TEST);
                 glClearColor(0, 0, 0, 0);
                 glClear(GL_COLOR_BUFFER_BIT);
+                if (session.gunDevice && session.gunBorder) {
+                    int w = 0, h = 0;
+                    SDL_GetWindowSizeInPixels(window, &w, &h);
+                    const int e =
+                        static_cast<int>(std::lround(gunBorderEdge(h) * h / ui::kCanvasHeight));
+                    glEnable(GL_SCISSOR_TEST);
+                    glClearColor(1, 1, 1, 1);
+                    const int bands[4][4] = {{0, 0, w, e}, {0, h - e, w, e}, {0, 0, e, h},
+                                             {w - e, 0, e, h}};
+                    for (const auto& b : bands) {
+                        glScissor(b[0], b[1], b[2], b[3]);
+                        glClear(GL_COLOR_BUFFER_BIT);
+                    }
+                    glDisable(GL_SCISSOR_TEST);
+                }
                 SDL_GL_SwapWindow(window);
             } else {
                 // Until the next press or 4 ms: the pads are read again

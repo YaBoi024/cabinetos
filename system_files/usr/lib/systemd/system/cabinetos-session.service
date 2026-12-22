@@ -12,9 +12,12 @@ Wants=systemd-logind.service
 
 # Takes tty1 instead of a login prompt. This is what makes the machine boot into
 # CabinetOS rather than into a console — there is no getty to fall back to, and
-# that is the point.
-Conflicts=getty@tty1.service
-After=getty@tty1.service
+# that is the point. Fedora 45 puts kmscon on the virtual terminals in getty's
+# place, and kmscon holds the display: left on tty1, gamescope could not open
+# the GPU ("Could not take device: Device or resource busy") and the console
+# started with no picture (2026-12-03).
+Conflicts=getty@tty1.service kmsconvt@tty1.service
+After=getty@tty1.service kmsconvt@tty1.service
 
 [Service]
 Type=simple

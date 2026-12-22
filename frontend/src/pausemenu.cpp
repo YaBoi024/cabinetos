@@ -9,9 +9,11 @@
 
 #include "controls.h"
 #include "core.h"
+#include "look.h"
 #include "ps2.h"
 #include "quality.h"
 #include "screenfx.h"
+#include "standalone.h"
 #include "sysopts.h"
 #include "vectrexsheets.h"
 
@@ -125,15 +127,15 @@ void App::overlayActivate() {
             overlayOpen = false;
             overlayFade.retarget(0.0f, overlayFadeSeconds);
             break;
-        case OvSaveState: saveStateNow(session, menuNotice); break;
-        case OvLoadState: beginLoadLatestState(stateLoad, session, liveClient, menuNotice); break;
+        case OvSaveState: saveStateNow(session, pressWriter, menuNotice); break;
+        case OvLoadState: loadLatestState(); break;
         // THE PAUSED MOMENT, the menu not in it: a screenshot reads the
         // game's frame, not the screen. MMagTech's idea, 2026-09-27: pause
         // in an intense scene and take it without letting go of the game.
         // The menu stays open, saying "Screenshot saved".
         case OvScreenshot:
             if (standaloneRun.active()) standaloneScreenshot();
-            else screenshotNow(session, uploader, menuNotice);
+            else screenshotNow(session, pressWriter, menuNotice);
             break;
         case OvChoice: stepChoice(overlaySlot, +1, /*wrap=*/true); break;
         case OvDisc:
@@ -198,10 +200,11 @@ void App::toggleOverlay(SDL_JoystickID opener) {
              session.discChange == disc::Change::StartOver))
             pauseItems.push_back(OvDisc);
         // PICTURE QUALITY, on the systems where a level changes something
-        // (quality::hasLevels), and with a PIN set only for the owner, as in
-        // Settings (MMagTech, 2026-10-02).
+        // (quality::hasLevels) and for the games it changes something in
+        // (GameSession::pictureFixed), and with a PIN set only for the owner,
+        // as in Settings (MMagTech, 2026-10-02).
         pauseChoices.clear();
-        if (quality::hasLevels(session.core) &&
+        if (quality::hasLevels(session.core) && !session.pictureFixed &&
             (!accounts::pinIsSet() || accounts::activeId() == accounts::ownerId())) {
             PauseChoice c;
             c.label = "Picture";
@@ -222,8 +225,10 @@ void App::toggleOverlay(SDL_JoystickID opener) {
         // WIDESCREEN (#368), for everyone, only on a PS2 game whose patch
         // file has a "Widescreen 16:9" section: a row that does nothing
         // is worse than none. Some patches leave the HUD stretched, and
-        // some players want 4:3. From the next start, as Picture is.
-        if (session.core == "pcsx2" && ps2::hasWidescreenPatch()) {
+        // some players want 4:3. From the next start, as Picture is. Never
+        // on a GunCon 2 game (session.gunDevice, PCSX2's own list), which
+        // plays without the patch whatever the row says (ps2::widescreenFor).
+        if (session.core == "pcsx2" && !session.gunDevice && ps2::hasWidescreenPatch()) {
             PauseChoice c;
             c.label = "Widescreen";
             c.values = {"On", "Off"};
@@ -231,6 +236,20 @@ void App::toggleOverlay(SDL_JoystickID opener) {
             c.nextStart = true;
             const int romId = session.romId;
             c.apply = [romId](int i) { ps2::setWidescreenOn(romId, i == 0); };
+            pauseChoices.push_back(std::move(c));
+        }
+        // SCORE (#812, choice 4), for everyone, on every pinball table: VPX's
+        // score corner on or off, from the next start, as Widescreen is. It
+        // starts from the rule (cab::standalone::vpxScoreOn), the safety net
+        // for a table the rule gets wrong.
+        if (session.core == "vpinball") {
+            PauseChoice c;
+            c.label = "Score";
+            c.values = {"On", "Off"};
+            c.current = cab::standalone::vpxScoreOn(session.romId, session.entryPath) ? 0 : 1;
+            c.nextStart = true;
+            const int romId = session.romId;
+            c.apply = [romId](int i) { cab::standalone::setVpxScoreOn(romId, i == 0); };
             pauseChoices.push_back(std::move(c));
         }
         // THE SCREEN LOOK (#122), for everyone, on the systems this
@@ -296,6 +315,7 @@ void App::toggleOverlay(SDL_JoystickID opener) {
         pauseItems.push_back(OvExit);
     }
     overlaySlot = 0;
+    overlayLeft.reset(overlaySlot);
     overlayFade.retarget(overlayOpen ? 1.0f : 0.0f, overlayFadeSeconds);
     overlayFocus.retarget(1.0f, kOverlayFocusDuration);
     overlayFocus.elapsed = kOverlayFocusDuration;
@@ -334,7 +354,7 @@ void App::remotePlayHandover() {
         if (on && choiceScreen.isOpen()) choiceScreen.close();
         buildSettings();
     }
-    if (playing && !overlayOpen) toggleOverlay();
+    if ((playing || standalonePaused) && !overlayOpen) toggleOverlay();
     else if (standaloneRun.active()) openStandaloneMenu();
     // A Remote game's pause menu already open loses or gets back its
     // Resume with the handover.
@@ -343,6 +363,7 @@ void App::remotePlayHandover() {
         if (remoteOnlyHere() && has) pauseItems.erase(pauseItems.begin());
         else if (!remoteOnlyHere() && !has) pauseItems.insert(pauseItems.begin(), OvResume);
         overlaySlot = 0;
+        overlayLeft.reset(overlaySlot);
     }
 }
 
@@ -359,6 +380,7 @@ float App::pauseMenuHeight() {
 void App::tickPauseMenu(float dt) {
     overlayFade.tick(dt);
     overlayFocus.tick(dt);
+    overlayLeft.track(overlaySlot, dt, kOverlayFocusDuration);
 }
 
 // The overlay's scrim belongs to the WORLD, not to the overlay, so it
@@ -443,9 +465,9 @@ void App::drawPauseMenu(float sc) {
                       panelFill.g * kOverlayPanelBottomDarken,
                       panelFill.b * kOverlayPanelBottomDarken,
                       kOverlayPanelFillBottom * ovl};
-        panel.edgeLight = ui::Color::white(kOverlayPanelEdgeLight * ovl);
+        panel.edgeLight = ui::Color::white(look::sheen(kOverlayPanelEdgeLight * ovl));
         panel.border = kOverlayPanelBorder;
-        panel.borderColor = ui::Color::white(kOverlayPanelBorderAlpha * ovl);
+        panel.borderColor = ui::Color::white(look::sheen(kOverlayPanelBorderAlpha * ovl));
         panel.shadowBlur = kOverlayPanelShadowBlur;
         panel.shadowOffsetY = kOverlayPanelShadowY;
         panel.shadowColor = ui::Color::black(kOverlayPanelShadowAlpha * ovl);
@@ -453,7 +475,7 @@ void App::drawPauseMenu(float sc) {
 
         for (int i = 0; i < ovN && rowsA > 0.001f; ++i) {
             const bool on = (i == overlaySlot);
-            const float f = on ? overlayFocus.value() : 0.0f;
+            const float f = on ? overlayFocus.value() : overlayLeft.of(i);
             // 1.04, the pause menu's own tier. A full-width button growing
             // a cover's tenth would run into its neighbours.
             const float sc2 = 1.0f + f * (kOverlayFocusScale - 1.0f);
@@ -465,28 +487,10 @@ void App::drawPauseMenu(float sc) {
                              (bh - kOverlayButtonHeight) * 0.5f;
 
             // FOCUS IS A RIM, the same one every card and pill in this
-            // console uses. See panels.h — a light-filled bar was tried and
-            // it both shouted and invented a second focus idiom for one
-            // screen.
-            ui::Rect btn{bx, by, bw, bh, kOverlayButtonRadius,
-                         ui::Color::white(
-                             (kOverlayButtonRestFill +
-                              f * (kOverlayButtonFocusFill - kOverlayButtonRestFill)) * rowsA)};
-            if (f > 0.0f) {
-                btn.border = f * kFocusRimWidth;
-                // FADED WITH THE PANEL. It was the one part of the menu
-                // that did not follow the fade, so the focus rim arrived at
-                // full strength on the first frame, floating over a panel
-                // that had not faded in yet — MMagTech on the Power menu,
-                // 2026-09-22: *"it opens in pieces."*
-                btn.borderColor = ui::palette::kFocusRim;
-                btn.borderColor.a *= rowsA;
-                btn.shadowBlur = kOverlayButtonFocusShadowBlur;
-                btn.shadowOffsetY = kOverlayButtonFocusShadowY;
-                btn.shadowColor =
-                    ui::Color::black(kOverlayButtonFocusShadowAlpha * f * rowsA);
-            }
-            renderer.draw(btn);
+            // console uses: panels.h's button, faded with the panel's rows
+            // so the rim never arrives before the panel (MMagTech on the
+            // Power menu, 2026-09-22: *"it opens in pieces."*).
+            renderer.draw(design::menuButton(bx, by, bw, bh, kOverlayButtonRadius, f, rowsA));
             if (rowsA > 0.5f && ovl > 0.5f)
                 overlayTaps.add(i, px + 32.0f, py + 32.0f + i * (kOverlayButtonHeight + kOverlayButtonGap),
                                 kOverlayPanelWidth - 64.0f, kOverlayButtonHeight);

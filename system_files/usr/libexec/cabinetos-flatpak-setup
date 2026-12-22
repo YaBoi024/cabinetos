@@ -196,7 +196,7 @@ done
 # into this installation (there is no app store), so an app it does not name
 # is one an earlier image installed and this one has dropped: RPCS3, which left
 # Flathub for the image on 2026-09-28, is the first. Left behind it would only
-# cost disk. Apps only; runtimes are shared and pinned above.
+# cost disk. Apps only here; a base runtime left with no app is the next step.
 listed=$(awk '$1 == "app" { print $2 }' "${MANIFEST}")
 while read -r app; do
     [[ -z "${app}" ]] && continue
@@ -207,6 +207,35 @@ while read -r app; do
         failures=$((failures + 1))
     fi
 done < <(flatpak list --system --app --columns=application 2>/dev/null)
+
+# ---------------------------------------------------------------------------
+# Remove a base runtime no emulator runs on any more.
+# ---------------------------------------------------------------------------
+#
+# A base is a runtime an installed app names as its own (Freedesktop for xemu,
+# KDE for Eden). When a pin move takes an app to a new branch, the old one is
+# left with nothing on it: Freedesktop 25.08, once xemu moved to 26.08 (#778).
+# This removes a base branch the manifest does not list and no installed app
+# runs on. Only the base itself, with --no-related: its add-ons, such as the
+# video codecs, may be another base's too (KDE 6.11 uses Freedesktop 25.08's
+# codecs-extra), and Flatpak's own --unused would have taken them. The
+# graphics driver and other add-ons are never removed here.
+listed_runtimes=$(awk '$1 == "runtime" { print $2 "//" $3 }' "${MANIFEST}")
+used_runtimes=$(flatpak list --system --app --columns=runtime 2>/dev/null \
+    | awk -F/ 'NF >= 3 { print $1 "//" $3 }')
+bases=$(awk -F// '{ print $1 }' <<<"${used_runtimes}" | sort -u)
+while read -r id branch; do
+    [[ -z "${id}" ]] && continue
+    grep -qxF "${id}" <<<"${bases}" || continue
+    grep -qxF "${id}//${branch}" <<<"${listed_runtimes}" && continue
+    grep -qxF "${id}//${branch}" <<<"${used_runtimes}" && continue
+    log "  ${id}//${branch}: no emulator runs on it and the manifest does not list it; removing"
+    if ! flatpak uninstall --system --noninteractive --no-related "${id}//${branch}" 2>&1 \
+            | sed 's/^/      /'; then
+        log "  ERROR: could not remove ${id}//${branch}"
+        failures=$((failures + 1))
+    fi
+done < <(flatpak list --system --runtime --columns=application,branch 2>/dev/null)
 
 # ---------------------------------------------------------------------------
 # Record the outcome.

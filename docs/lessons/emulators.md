@@ -146,7 +146,8 @@ code.
 - **A core reports TWO geometries and neither is wrong.** MAME 2003-Plus
   declares 224x256 in `av_info` for Arkanoid — the picture as SHOWN, already
   turned — and hands back 256x224 from `video_refresh` every frame. A layout
-  must use the second. The `[core] WxH` line at load prints the first.
+  must use the second for its rows. The `[core] WxH` line at load prints the
+  first.
 
 - **THE SHAPE AT LOAD IS NOT THE SHAPE OF THE GAME.** Genesis Plus GX
   declares 256x192 and aspect 1.5238 at load, then asks for 320x224 and
@@ -158,9 +159,14 @@ code.
   was found by reading the `[core] now` line the fix added. Dolphin asks
   the same way when a GameCube game turns widescreen on.
 
-- **A TURNED BOARD'S DECLARED ASPECT IS ALREADY TURNED.** FBNeo says 0.75 for
-  DoDonPachi while handing back 448x224. Inverting it turns the picture twice
-  and stretches it, which Cabinet shipped once and wrote down.
+- **A TURNED BOARD'S DECLARED ASPECT IS ALREADY TURNED: use it as it comes.**
+  FBNeo says 0.75 for DoDonPachi DaiOuJou while handing back 448x224.
+  Inverting it turns the picture twice and stretches it, which Cabinet shipped
+  once and wrote down. Leaving it out is as wrong: this console took a turned
+  picture's shape from its pixels until #725 ("Pictures sent to RomM have the
+  emulator's pixel shape: a Nintendo 64 one comes out squashed"), and drew
+  every PGM and CPS-2 vertical game too thin for two months. A capture of one
+  looks plausible on its own. Read the `[picture]` line's numbers.
 
 - **A core calling `SET_ROTATION(0)` is ordinary, not a no-op to ignore.**
   Flycast does it explicitly, which silently overwrote a rotation forced in for
@@ -526,9 +532,16 @@ code.
   showed once the console's own zips marked such names, which RomM needs to
   hash them as the console does (#346). Found by restoring the pushed save
   on a second console, not by the push, which RomM had accepted. **A save
-  that went up is proven by bringing it down somewhere else.** Zips are read
-  under `cab::Utf8Names`, and an entry libarchive cannot step to is said,
-  never taken for the end (`dirsave.cpp`).
+  that went up is proven by bringing it down somewhere else.** An entry
+  libarchive cannot step to is said, never taken for the end
+  (`dirsave.cpp`). The fix then was a UTF-8 locale for the save code's own
+  threads only, and the same fault came back for a game's archive on
+  2026-12-14: Initial D Arcade Stage 8 Infinity, with two Japanese names,
+  unpacked 1,643 of its 5,913 files and was marked whole, and the game said
+  Not supported. **A fix for one caller of a library is a fix for none of
+  the others.** Since then the program reads every name as UTF-8 from its
+  start (`main.cpp`, LC_CTYPE alone), and every unpacking loop fails on a
+  warning or error rather than stopping quietly (`romfile.cpp`).
 
 - **ASKED TO WRITE EVERY ZIP NAME AS UTF-8, LIBARCHIVE GARBLED ONE THAT WAS
   NOT.** With `hdrcharset=UTF-8` a Shift-JIS file name (a Japanese GameCube
@@ -693,3 +706,56 @@ code.
   13 s before the quit was whole: Eden's core file listed no save file open.
   A quit while the game is still writing its save could leave it part
   written, crash or not; nobody has hit it.
+
+## Pinball (Visual Pinball X)
+
+- **A REAL PAD VPX COULD SEE BROKE FIVE THINGS AT ONCE, AND NO HEADLESS RUN
+  SAW IT** (#812, the A9 2026-12-08). VPX's sandbox has all of `/dev/input`,
+  and its start had no `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT`. With a
+  player's own pad connected VPX asked "Apply Device Layout" over its loading
+  page; applied, its own layout sat on top of the console's (its menu on
+  Select, a coin on Y, Start on B), and it rumbled the pad itself, through a
+  pause. The question also swallowed the console's first-start Reset: while
+  VPX's own UI is open every action goes to the UI
+  (src/input/InputManager.cpp, `IsInGameUIOpened`), so Terminator 2, Attack
+  from Mars and Cactus Canyon stayed on "Factory settings restored" though
+  the log said Reset was pressed. Every proof before it ran with no real pad
+  and drove the table by keyboard. **Prove a new emulator with a real pad
+  connected and a pretend pad doing the pressing, and read the emulator's own
+  log for the controllers it lists: only the console's.**
+
+- **VPX reads an empty setting as its default** (src/core/
+  LayeredINIPropertyStore.cpp: an INI cannot tell empty from unset). A
+  mapping cannot be emptied by writing nothing; write the bindings wanted
+  and leave the others out of each. The extra ball is left off the
+  controllers on a table with a machine ROM because PinMAME's `core.vbs`
+  answers it (VPX action 22, `keyAddBall`) with a box asking to add a ball
+  to the trough.
+
+- **A FILE A GAME'S FOLDER COMES WITH IS PART OF THE GAME** (#812, the A9
+  2026-12-08). Beavis and Butt-Head's folder came with the machine's memory,
+  `pinmame/nvram/beav_butt.nv`, and the console cleared it with the rest of
+  `pinmame/nvram/` before every start, to put the player's own in. On empty
+  memory this machine, a Gottlieb System 3 mod, takes no coins and no Start,
+  Reset or not (its attract says "REPLAY AT 00"), and the empty-started
+  memory became the player's save, so every later start was dead too. The
+  first-start Reset had been proved on Williams and Bally machines only.
+  **Before clearing a place in a game's folder for a player's own files,
+  look at what RomM sent there.** The table's own memory is copied aside
+  when the folder is unpacked, the only moment it is known to be RomM's and
+  not the last player's, and a new player starts from a copy
+  (`keepTableMemory`; docs/decisions/
+  2026-12-08-pinball-a-tables-own-memory-starts-a-new-player.md).
+- **A ROM TABLE'S QUIET MUSIC IS THE MACHINE'S OWN VOLUME, AND NOTHING
+  OUTSIDE THE MACHINE REACHES IT** (the A9, 2026-12-09, MMagTech listening).
+  Attack from Mars and No Good Gofers start at 12 of 31 after a Reset and
+  were right at 25. The buttons are the keyboard's 8 and 9 (`VPMKeys.vbs`,
+  `keyDown` and `keyUp`), and on those two they answer only with the coin
+  door open (End). Metallica answers with it closed. Terminator 2 shows
+  the number moving and sounds no different. Evil Dead 2 has no such
+  buttons. VPX's `SoundVolume` and `AudioSource.<plugin>.Gain` (200% at
+  most) only move the balance between table and machine, and VPX hands the
+  console one mixed stream, so there is nothing to turn from outside. A
+  keyboard on the console reaches a running table; VPX's own F12 menu did
+  not open on the television. The console presses none of this for
+  anybody: docs/decisions/2026-12-09-pinball-a-machines-own-volume-is-the-players.md.

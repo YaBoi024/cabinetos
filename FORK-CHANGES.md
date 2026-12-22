@@ -23,7 +23,12 @@ Files marked `FORK (handheld)` in their comments are the fork's.
 - **A new console follows our image**, not MMagTech's: `REPO` in
   `system_files/usr/libexec/cabinetos-update-source` is `ghcr.io/yaboi024/cabinetos`.
   `build_files/require-signed-updates.sh` fails the build if it and its own `REPO` differ.
-- **Staying in sync with CabinetOS.** A daily check keeps one issue open while upstream has commits
+- **The fork kit is set up** (`fork-kit/`, CabinetOS's own, #860): `fork-kit/my-version.env` holds our
+  answers (bazzite-deck, YaBoi024, our public key), and `fork-kit/setup.sh` puts those lines back after
+  a merge. When a merge conflicts in `system_files/usr/libexec/cabinetos-report`, do not take CabinetOS's
+  copy as the kit says: ours has changes of its own there. Keep both sides.
+- **Staying in sync with CabinetOS.** `fork-kit/keep-up.sh` takes CabinetOS's newest main and pushes it
+  to `testing`; it stops when both sides changed a file. Never GitHub's Sync fork button. A daily check keeps one issue open while upstream has commits
   the fork has not merged: a trial merge's conflicting files, the changed files on the watch list,
   and the commits. `.github/workflows/watch-upstream.yml`, `.github/upstream-watch.txt`;
   `base-update.yml` follows bazzite-deck monthly. A weekly Claude task on the Mac reviews both and
@@ -86,8 +91,9 @@ and friends join with Moonlight. It's been tested on N64, PSX and a few others.
   `quality.cpp`, `quality.h`
 
 ## Controls and screen
-- **A connected controller becomes player 1**, the Deck's controls player 2, so one-player systems
-  work with a controller. `players.cpp`
+- **The controller that starts a game is player 1** is CabinetOS's rule since 2026-12, and ours follows
+  it: the last-pressed rule decides only when no start set the order, and a friend's pad through a
+  stream never takes player 1, even when the friend pressed Play. `players.cpp`
 - **A friend streaming in is seated before the Deck's own controls** when a controller is player 1
   (controller, friend, Deck), so the friend still has a port on two-port systems like PlayStation 2.
   The Deck alone with a friend stays Deck, friend. `players.cpp`
@@ -140,13 +146,13 @@ DETAILS:
 The Containerfile builds on ghcr.io/ublue-os/bazzite-deck, not plain bazzite, and is pinned to a specific version.
 Why: the Deck image carries the hardware support a handheld needs. Packages seen on the device: steamdeck-dsp (speaker tuning), inputplumber (built-in controls), powerstation (power and TDP), jupiter-fan-control, galileo-mura (OLED panel correction), alsa-ucm, jupiter-hw-support-btrfs, and the Deck gyro server sdgyrodsu.
 The audio configuration in the image also carries hardware profiles for both Deck models (valve-jupiter for the LCD, valve-galileo for the OLED) and sound card settings for acp5x (LCD), acp6x and sof-nau8821-max (OLED). Only the OLED has been tested.
-Upstream's strip-steam.sh and install-steam-session.sh are used as upstream has them. Their calls in build.sh use bash, because files created in GitHub's web editor are not executable.
+Upstream's strip-steam.sh and install-steam-session.sh are used as upstream has them. They, and brand-os-release.sh, must be executable (git update-index --chmod=+x), which a file created in GitHub's web editor is not.
 ci/base-watch.txt has an added "Steam Deck hardware" area, so a base update that changes steamdeck-dsp, galileo-mura, jupiter-* or powerstation is flagged as worth reading.
 2. Names, signing and the registry
 
 CabinetOS signs every image it publishes and refuses unsigned updates, so a fork needs its own identity. Everything that names the original owner was changed:
 
-cabinetos.env: the image owner.
+cabinetos.env: the image owner (written by fork-kit/setup.sh, with the lines below).
 build_files/require-signed-updates.sh: the repository and the policy rule.
 system_files/etc/containers/registries.d/cabinetos.yaml: where signatures are found.
 disk_config/iso.toml: the image an installed console updates from.
@@ -156,7 +162,7 @@ The image path is lowercase: ghcr.io/yaboi024/cabinetos.
 Registry notes:
 
 The package must be Public, so installed consoles can pull updates and the version numbering can read the existing tags.
-ci/next-version.sh --strict was removed for the very first build, when no image existed yet, and restored afterwards. Strict mode refuses to publish if the tags cannot be read, which protects the version numbering.
+The build calls ci/next-version.sh --strict, as CabinetOS does. Strict mode refuses to publish if the tags cannot be read, which protects the version numbering; a first build with no package yet is allowed.
 Actions needs read and write workflow permissions to publish to the registry.
 3. Console updates (SELinux)
 

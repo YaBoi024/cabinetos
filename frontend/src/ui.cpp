@@ -112,6 +112,14 @@ bool Renderer::init() {
     tloc_.clipRadius = glGetUniformLocation(texturedProgram_, "uClipRadius");
     tloc_.rot = glGetUniformLocation(texturedProgram_, "uRot");
 
+    const uint8_t white[4] = {255, 255, 255, 255};
+    glGenTextures(1, &whiteTex_);
+    glBindTexture(GL_TEXTURE_2D, whiteTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
     // GLES 3 still requires a bound vertex array even when every attribute is
     // derived from gl_VertexID and nothing is read from a buffer.
     glGenVertexArrays(1, &vao_);
@@ -149,6 +157,14 @@ void Renderer::drawTextured(float x, float y, float w, float h, GLuint texture,
     glBindTexture(GL_TEXTURE_2D, texture);
     glUniform1i(tloc_.tex, 0);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+// A shape's inside reaches the screen with its colour multiplied by its
+// alpha twice, once in kQuadFS and once by the blend; drawTextured multiplies
+// the alpha by the screen's fade and the blend does the rest.
+void Renderer::fillExact(float x, float y, float w, float h, const Color& c) {
+    const float k = c.a * contentAlpha_;
+    drawTextured(x, y, w, h, whiteTex_, 0, 0, 1, 1, Color{c.r * k, c.g * k, c.b * k, c.a}, false);
 }
 
 void Renderer::setScissor(float x, float y, float w, float h) {
@@ -217,6 +233,8 @@ void Renderer::shutdown() {
     if (texturedProgram_) glDeleteProgram(texturedProgram_);
     if (blurProgram_) glDeleteProgram(blurProgram_);
     if (glowProgram_) glDeleteProgram(glowProgram_);
+    if (whiteTex_) glDeleteTextures(1, &whiteTex_);
+    whiteTex_ = 0;
     if (sceneFBO_) glDeleteFramebuffers(1, &sceneFBO_);
     if (sceneTex_) glDeleteTextures(1, &sceneTex_);
     sceneFBO_ = sceneTex_ = 0;

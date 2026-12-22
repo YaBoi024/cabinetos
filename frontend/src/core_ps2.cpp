@@ -7,9 +7,11 @@
 #include "core.h"
 #include "core_state.h"
 
+#include <cstdio>
 #include <string>
 
 #include "guitar.h"
+#include "multitap.h"
 #include "ps2.h"
 
 namespace cab {
@@ -57,12 +59,37 @@ bool Core::startPs2Game(const std::string& romPath, const std::string& systemDir
     const std::string biosDir = systemDir;
     const std::string scratchDir = saveDir + "/pcsx2-scratch";
 
+    // FOUR PLAYERS THROUGH A MULTITAP IN EACH PORT when multitap::begin put them
+    // in for this game (multitap.h); otherwise two players, as before.
+    ps2::setMultitap(multitap::ps2());
     // A GUITAR'S PORT HOLDS A GUITAR for the whole game (guitar.h): the seats
-    // as the game starts.
-    for (int port = 0; port < 2; ++port) ps2::setGuitar(port, guitar::seated(port) != nullptr);
+    // as the game starts, for each player the game hears.
+    for (int port = 0; port < ps2::players(); ++port)
+        ps2::setGuitar(port, guitar::seated(port) != nullptr);
+
+    // LIGHT GUNS (#575): in a light-gun game, a GunCon 2 in the USB port of
+    // each gun plugged in now, gun 1 in port 1 and gun 2 in port 2
+    // (Core::setGuns); none in any other game, so a player with pads
+    // only finds nothing changed. A gun that comes later is plugGun's.
+    unsigned guns = 0;
+    for (unsigned& d : gPortDevice) d = RETRO_DEVICE_NONE;
+    for (int n = 0; n < 2; ++n)
+        if (gGunDevice[n] && (gGunsAtLoad >> n) & 1u && gGunPort[n] < 2) {
+            guns |= 1u << gGunPort[n];
+            gPortDevice[gGunPort[n]] = gGunDevice[n];
+        }
+    ps2::setGuns(guns);
+    // SUCH A GAME'S FRAMES ARE COPIED BACK (App::loadLaunchedGame), and the
+    // copy holds PCSX2 at 3x, as it held Quality until #226 (quality.cpp).
+    float upscale = gPs2Upscale;
+    if (guns && upscale > 3.0f) {
+        std::fprintf(stderr, "[ps2] a gun game drawn by the console: %gx held at 3x\n",
+                     static_cast<double>(upscale));
+        upscale = 3.0f;
+    }
 
     if (!ps2::startGame(romPath, biosDir, saveDir, stem + ".ps2", scratchDir,
-                        gPs2ResourcesDir, gPs2Upscale, gPs2Anisotropy, gPs2Widescreen,
+                        gPs2ResourcesDir, upscale, gPs2Anisotropy, gPs2Widescreen,
                         gPs2DiscCode)) {
         error_ = ps2::error();
         return false;
@@ -74,9 +101,14 @@ bool Core::startPs2Game(const std::string& romPath, const std::string& systemDir
     frameHeight_ = 0;
     // av_ is what the rest of the frontend reads for display. PCSX2 paces
     // ITSELF, so nothing here drives the emulator; the 60 is the NTSC
-    // figure and a PAL disc simply runs at its own rate underneath.
+    // figure and a PAL disc simply runs at its own rate underneath. Its frame
+    // comes in the shape it is shown in and is never turned
+    // (CabinetPS2Host.cpp, ReadBackFrame), so the last core's shape and turn
+    // go with it.
     av_.fps = 60.0;
     av_.sampleRate = 48000.0;
+    av_.aspectRatio = 0.0f;
+    gRotation = 0;
     return true;
 }
 
