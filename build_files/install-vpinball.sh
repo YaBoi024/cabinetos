@@ -14,6 +14,10 @@
 # than ship anything else. To move it: pick a release, put its URL and the
 # sha256 of its linux-x64 BGFX tarball here, and say why in the commit.
 #
+# FORK (handheld): Beta 2, where CabinetOS pins Beta 1 (10.9.0-7267-6a54969e2):
+# the VPX team withdrew Beta 1's files, so only a build that had them cached
+# could still be made. When CabinetOS moves its own pin, take CabinetOS's.
+#
 # IN /usr, like RPCS3: every update replaces it whole, and a console that has
 # never reached the internet has pinball from its first boot. The program
 # finds its libraries beside it (RUNPATH $ORIGIN) and its plugins, assets and
@@ -29,9 +33,9 @@
 set -euo pipefail
 source /ctx/lib.sh
 
-readonly VPINBALL_VERSION="10.9.0-7267-6a54969e2"
-readonly VPINBALL_URL="https://github.com/vpinball/vpinball/releases/download/v10.9.0-7267-6a54969e2/VPinballX_BGFX-10.9.0-7267-6a54969e2-linux-x64-Release.tar.gz"
-readonly VPINBALL_SHA256="57050bc7e242908df530b9e4dd6f6f48730f2490226e75c2b1e3ee9aa25d9ceb"
+readonly VPINBALL_VERSION="10.9.0-7328-01908a0fb"
+readonly VPINBALL_URL="https://github.com/vpinball/vpinball/releases/download/v10.9.0-7328-01908a0fb/VPinballX-10.9.0-7328-01908a0fb-linux-x64-Release.tar.gz"
+readonly VPINBALL_SHA256="d584b3e4c68a1c82569896f43110e4e726ff81ee4a03bc9592861160be8a0b22"
 readonly DEST=/usr/lib/cabinetos/vpinball
 
 log "Visual Pinball X ${VPINBALL_VERSION}"
@@ -82,7 +86,7 @@ fi
 # version and quits without opening a window.
 if ! HOME="${work}" "${DEST}/VPinballX_BGFX" -PrefPath "${work}/pref" -v \
         >"${work}/version.out" 2>&1 ||
-   ! grep -q "Rev. 7267 (6a54969e2)" "${work}/version.out"; then
+   ! grep -q "Rev. 7328 (01908a0fb)" "${work}/version.out"; then
     cat "${work}/version.out"
     log "ERROR: Visual Pinball X does not start in the image, or is not ${VPINBALL_VERSION}"
     exit 1

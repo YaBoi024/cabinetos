@@ -89,6 +89,9 @@ and friends join with Moonlight. It's been tested on N64, PSX and a few others.
   `cores/sunshine-patches/0002-keep-the-consoles-sound-on.patch` (needs an image build)
 - **Sunshine is built with the Qt the base has**, not the newer one in Fedora's updates, and the build
   checks it against `base-manifest.txt`. `cores/build-sunshine.sh`
+- **Visual Pinball is Beta 2** (10.9.0-7328), because Beta 1, which CabinetOS pins, was withdrawn and
+  cannot be downloaded. Not tried on a Deck. Take CabinetOS's pin when it moves.
+  `build_files/install-vpinball.sh`
 - **Heavy games drop to Performance while a stream is open**, from the next game started.
   `quality.cpp`, `quality.h`
 

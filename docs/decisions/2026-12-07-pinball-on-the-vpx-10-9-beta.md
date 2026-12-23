@@ -2,7 +2,8 @@
 
 - **Decided:** Pinball tables play in Visual Pinball X 10.9.0, the VPX
   team's own Linux BGFX (Vulkan) build, pinned to one beta build
-  (`10.9.0-7267-6a54969e2`) by its URL and checksum in
+  (`10.9.0-7328-01908a0fb`, Beta 2, in this fork: Beta 1's
+  files were withdrawn) by its URL and checksum in
   `build_files/install-vpinball.sh`, though VPX's stable line is 10.8, until
   10.9.0 is released.
 - **Date:** 2026-12-07
