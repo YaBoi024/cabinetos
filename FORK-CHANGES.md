@@ -87,6 +87,8 @@ and friends join with Moonlight. It's been tested on N64, PSX and a few others.
   `pausemenu.cpp`
 - **The Deck keeps its sound while a device streams**, and the device plays it too.
   `cores/sunshine-patches/0002-keep-the-consoles-sound-on.patch` (needs an image build)
+- **Sunshine is built with the Qt the base has**, not the newer one in Fedora's updates, and the build
+  checks it against `base-manifest.txt`. `cores/build-sunshine.sh`
 - **Heavy games drop to Performance while a stream is open**, from the next game started.
   `quality.cpp`, `quality.h`
 
