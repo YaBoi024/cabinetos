@@ -23,8 +23,14 @@ The system's name in a message is RomM's name for the platform.
 | *Disc can't be read* | A PS2 disc image that would not start. It may be damaged, or be a CD image made from a DVD. Replace it in RomM with a CHD or ISO made from the original disc. |
 | *Couldn't download this game* | The console could not fetch the game. Check that the server answers (the top bar says *Offline* when it does not) and try again. |
 | *Needs a controller* | Only Wii Remotes are on, and this is not a Wii game. Turn on a pad, or see [Wii Remotes](controllers.md#wii-remotes). |
-| *Not supported* (an arcade game) | No emulator here plays it. See [Arcade](arcade.md). |
-| *Needs a light gun* (an arcade game) | The game is made for a light gun. See [Arcade](arcade.md). |
+| *No Chihiro BIOS on the server* | Add `chihiro.zip` and `seganetw.zip` as firmware for the Chihiro folder. See [Chihiro](arcade.md#chihiro). |
+| *No Triforce BIOS on the server* | Add `segaboot.gcm` as firmware for the Triforce folder. See [Triforce](arcade.md#triforce). |
+| *... doesn't match its set* (an arcade game) | The zip, or a Chihiro `.bin`, is not the game its name says. Use the set MAME 0.289 lists, under its own name. See [Arcade](arcade.md#setting-out-the-sets). |
+| *Not supported* (an arcade game) | No emulator here plays it, its emulator marks it as not working, or it was made for something other than a controller. A big Linux Arcade or Windows Arcade game can also show it when RomM gave up reading its zip: see [Linux Arcade](linux-arcade.md#setting-it-up-for-the-librarys-owner) or [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
+| *Needs a light gun* (an arcade game) | The game is made for a light gun. Plug in a Sinden light gun: FinalBurn Neo's, MAME 2003-Plus's, MAME 0.289's, Flycast's (Naomi and Atomiswave), Model 2's, Model 3's, Chihiro's, Linux Arcade's and Windows Arcade's gun games then play. See [Sinden light guns](light-guns.md#which-games-take-a-gun). |
+| *Needs linux-arcade-files.tar on the server* | The game needs PhysX or FMOD. Make the file and add it to RomM: see [Linux Arcade](linux-arcade.md#setting-it-up-for-the-librarys-owner). |
+| *No Windows files on the server* | Add `windows-arcade-files.tar` to RomM: see [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
+| *The Windows files on the server are out of date* | Download the script again, make the file again, and put it in RomM in place of the old one. See [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
 | *Can't connect* (changing the RomM server's address) | Nothing answered at that address. Check the address and its port. |
 
 ## A game crashes, freezes or looks wrong
@@ -46,8 +52,9 @@ graphics under Linux:
   from Flathub on the first boot with internet (RomM alone is not enough), and
   try again every six hours.
   Leave the console on and connected.
-- **A Wii or Wii U game is greyed.** It needs a Wii Remote (pair one) or the Wii
-  U GamePad (not supported). *Needs MotionPlus* means it requires MotionPlus,
+- **A Wii or Wii U game is greyed.** It needs a Wii Remote: *Turn on a Wii
+  Remote* means press a button on yours, *Needs a Wii Remote* means pair one.
+  Or it needs the Wii U GamePad (not supported). *Needs MotionPlus* means it requires MotionPlus,
   which works only on TechKen Remotes here, not on Nintendo's own; see
   [Wii Remotes](controllers.md#wii-remotes).
 - **The top bar says *Offline*.** The server cannot be reached. Games on the
@@ -59,14 +66,16 @@ graphics under Linux:
   controller in pairing mode again, and keep it close.
 - **A Wii Remote will not pair.** Press the red sync button inside the battery
   cover, not the 1 and 2 buttons.
-- **No pause menu with the keyboard.** In PS2 games, and in Switch, PS3, Xbox,
-  Xbox 360, Wii U, PS Vita, Model 2 and Model 3 games, use a pad: both sticks
-  pressed together.
+- **A Sinden light gun misses, stops or does not aim.** See
+  [Sinden light guns](light-guns.md#when-something-is-wrong).
+- **No pause menu with the keyboard.** In PS2 games, and in the games that
+  run as [programs of their own](systems.md#programs-of-their-own), use a pad: both
+  sticks pressed together.
 
 ## The screen
 
 - **The TV is black.** The console turned the screen off after the time in
-  Settings, Display and Sound. Press any button; that first press only wakes
+  Settings, Display. Press any button; that first press only wakes
   it, and buttons do nothing for 3 seconds while the picture comes back.
 
 ## Sound
@@ -78,6 +87,8 @@ graphics under Linux:
   [Display and Sound](picture.md#sound).
 - **No sound after starting from a USB drive.** Restart the console from its
   menu. See [Run from a USB drive](portable.md).
+- **A pinball table's music and voices are quiet.** That is the machine's
+  own volume. See [Pinball](pinball.md).
 - **Still silent.** Send a report ([below](#reporting-a-problem)): it shows
   where the sound goes.
 
@@ -101,7 +112,8 @@ The report says which machine it is, every version, the settings and the
 console's logs, lists the games that share a name with their file names
 and your firmware files by name and size, and says for each game you
 played which save the console is on and what it still has to send to your
-server.
+server, and for each Switch, PlayStation 3 or Xbox 360 game played, which
+of its updates and DLC its last Play used.
 Your server's address, names, Wi-Fi networks, network addresses, serial
 numbers and passwords are replaced before it is written, so it is safe to
 post. Game titles and those file names stay in.

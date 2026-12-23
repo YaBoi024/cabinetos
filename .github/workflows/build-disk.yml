@@ -3,6 +3,7 @@
 #
 # Derived from the Universal Blue image-template (Apache-2.0):
 #   https://github.com/ublue-os/image-template
+# and changed for CabinetOS. The licence text: licences/ublue-image-template.txt.
 #
 # Three outputs:
 #

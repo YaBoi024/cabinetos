@@ -1,5 +1,6 @@
 #include "catalog.h"
 #include "arcadematch.h"
+#include "lindberghprograms.h"
 #include "catalog_internal.h"
 #include "ncch.h"
 #include "platform.h"
@@ -57,6 +58,18 @@ const Entry kTable[] = {
     // Supermodel, a program of its own (standalone.cpp), for every Model 3
     // game (docs/decisions/2026-10-28-model-2-and-model-3.md).
     {"arcade",               Support::Playable, "supermodel",      nullptr},
+    // xemu-chihiro, a program of its own (standalone.cpp), for every Chihiro
+    // game, each a converted image (docs/decisions/
+    // 2026-11-26-chihiro-in-the-xemu-fork.md).
+    {"arcade",               Support::Playable, "xemu-chihiro",    nullptr},
+    // Linux Loader, a program of its own (standalone.cpp), for every
+    // Lindbergh game, each its hard drive's folder, known by its program
+    // (docs/decisions/2026-11-26-lindbergh-in-linux-loader.md).
+    {"arcade",               Support::Playable, "linuxloader",     nullptr},
+    // windowsarcadeloader, a program of its own (standalone.cpp), for every
+    // Windows arcade game, each its folder, known by its .windowsloader
+    // file (#762).
+    {"arcade",               Support::Playable, "windowsarcadeloader", nullptr},
     // MAME 0.289, libretro's own build, for what nothing else plays
     // (docs/decisions/2026-10-28-prebuilt-mame-core.md).
     {"arcade",               Support::Playable, "mame_libretro",   nullptr},
@@ -73,6 +86,23 @@ const Entry kTable[] = {
     {"neo-geo-pocket-color", Support::Playable, "beetle_ngp",      nullptr},
     {"nes",                  Support::Playable, "fceumm",          nullptr},
     {"ngc",                  Support::Playable, "dolphin",         nullptr},
+    // Triforce, the arcade board made from a GameCube, in the same Dolphin
+    // core (#618): an arcade folder (arcadematch::isArcadeSlug) whose games
+    // are discs, all of them Dolphin's by this row and never by a file
+    // (arcadematch::playsByFolder). Its BIOS, segaboot.gcm, comes from the
+    // platform's firmware (needsBios; dolphinprep.cpp, prepareTriforce).
+    {"triforce",             Support::Playable, "dolphin",         nullptr},
+    // Philips CD-i in OpenCDi (#821): a disc's .chd or .cue, several as the
+    // console's own .m3u, changed through the pause menu (disc.cpp). The
+    // firmware is the CD-i's own, cdimono1.zip, or cdi220b.rom with
+    // vmpega.rom, which a player puts on RomM. RomM's slug is `philips-cd-i`.
+    {"philips-cd-i",         Support::Playable, "opencdi",         nullptr},
+    // OpenBOR games in AnyBOR (#819), which picks the engine a game was made
+    // for from the game itself. A zip of the game's whole download, its exe
+    // with it, or its lone .pak; AnyBOR opens both itself (block_extract), so
+    // the console unpacks nothing, and a game it refuses is closed with
+    // "Couldn't start this game" (play.cpp, watchCoreRefusal).
+    {"openbor",              Support::Playable, "anybor",          nullptr},
     {"ps2",                  Support::Playable, "pcsx2",           nullptr},
     {"psp",                  Support::Playable, "ppsspp",          nullptr},
     {"psx",                  Support::Playable, "pcsx_rearmed",    nullptr},
@@ -103,6 +133,10 @@ const Entry kTable[] = {
     // Wii U in Cemu. Which games play on a pad is per game, in coverageFor
     // below (wiiu.h), as for Wii.
     {"wiiu",                 Support::Playable, "cemu",            nullptr},
+    // Pinball tables in Visual Pinball X (#812): a table is a folder, or one
+    // zip or 7z of it, with one .vpx in it, fetched whole (launch_routes.cpp).
+    // RomM's slug for the platform is `pinball`.
+    {"pinball",              Support::Playable, "vpinball",        nullptr},
 
     // A core exists and Cabinet did not ship it. The manifest says so in as
     // many words, "iOS-only by decision", and there was no tvOS build, which
@@ -125,7 +159,8 @@ bool eq(const char* a, const std::string& b) { return b == a; }
 namespace {
 
 // The table's row for a platform. An arcade slug has several, one per arcade
-// emulator, and is answered before it gets here (coverageFor).
+// emulator, and is answered before it gets here (coverageFor), but Triforce's,
+// whose one row is asked here (arcadeGame).
 const Entry* lookup(const std::string& slug) {
     for (const Entry& e : kTable)
         if (eq(e.slug, slug)) return &e;
@@ -269,6 +304,20 @@ Coverage answer(const Entry* e) {
     return c;
 }
 
+// A LIGHT-GUN GAME WITH NO GUN TO PLAY IT (#575 rule 8): greyed, "Needs a
+// light gun", naming the emulator that plays it once a gun is in, as
+// arcadematch's answer does, so its save is fetched for offline
+// (offline_sync.cpp) and its page asks for its states and save, as a Wii
+// game's that needs a Remote does. It named none, and a gun game offline
+// started from an older save than RomM held.
+Coverage needsGun(const char* core) {
+    const Entry* e = core ? arcadeRow(core) : nullptr;
+    Coverage c{Support::NeedsController, e ? e->core : nullptr, "Needs a light gun"};
+    c.arcade = true;
+    c.lightGun = true;
+    return c;
+}
+
 // AN ARCADE GAME, by its zip's name (arcadematch.h): the emulator the
 // first catalogue that has the set working names, a light-gun game for the
 // light gun it needs, or not supported here, which is also a game made for
@@ -279,6 +328,40 @@ Coverage answer(const Entry* e) {
 // launch read) is asked of its files when they fit, so a game offline names
 // the emulator it plays on, and the save tags it is mirrored under.
 Coverage arcadeGame(const romm::Game& g, bool dreamcast) {
+    // A TRIFORCE GAME by its folder's row, the Dolphin core, whatever its
+    // file (arcadematch::playsByFolder).
+    if (arcadematch::playsByFolder(g.platformSlug)) {
+        Coverage c = answer(lookup(g.platformSlug));
+        c.arcade = true;
+        return c;
+    }
+    // A LINDBERGH GAME by the program its files name, and A TEKNOPARROT GAME
+    // by the id of the .windowsloader file among them, else by what Linux
+    // Loader starts in it (arcadematch.h, teknoParrotNamed), as RomM listed
+    // them once (lindberghprograms.h), never by its folder's name. One not
+    // asked yet plays in its emulator as far as anything here knows: Play
+    // asks before anything is downloaded (launch_routes.cpp).
+    const bool windows = arcadematch::isWindowsSlug(g.platformSlug);
+    if (g.platformSlug == "lindbergh" || windows) {
+        const lindberghprograms::Kind kind =
+            windows ? lindberghprograms::Kind::Windows : lindberghprograms::Kind::Lindbergh;
+        std::string name;
+        if (!lindberghprograms::known(kind, g.id, g.sizeBytes, &name)) {
+            Coverage c = answer(arcadeRow(windows ? "windowsarcadeloader" : "linuxloader"));
+            c.arcade = true;
+            return c;
+        }
+        const arcadematch::Answer l =
+            windows ? arcadematch::byTeknoParrot(name) : arcadematch::byProgram(name);
+        if (l.verdict == arcadematch::Verdict::Plays) {
+            Coverage c = answer(arcadeRow(l.core));
+            c.arcade = true;
+            c.lightGun = l.gun;
+            return c;
+        }
+        if (l.verdict == arcadematch::Verdict::NeedsGun) return needsGun(l.core);
+        return {Support::UnsupportedGame, nullptr, "Not supported"};
+    }
     arcadematch::Answer a = arcadematch::byName(g.fsName, dreamcast);
     if (a.verdict == arcadematch::Verdict::Plays && !g.members.empty() &&
         g.membersFile == g.fsName && g.membersSize == g.sizeBytes) {
@@ -289,10 +372,10 @@ Coverage arcadeGame(const romm::Game& g, bool dreamcast) {
         case arcadematch::Verdict::Plays: {
             Coverage c = answer(arcadeRow(a.core));
             c.arcade = true;
+            c.lightGun = a.gun;
             return c;
         }
-        case arcadematch::Verdict::NeedsGun:
-            return {Support::NeedsController, nullptr, "Needs a light gun"};
+        case arcadematch::Verdict::NeedsGun: return needsGun(a.core);
         default:
             return {Support::UnsupportedGame, nullptr, "Not supported"};
     }
@@ -338,21 +421,28 @@ Coverage coverageFor(const romm::Game& g) {
                      ? arcadeGame(g, dreamcastZip)
                      : answer(lookup(g.platformSlug));
     // A Wii game that takes neither a Classic Controller nor a GameCube pad
-    // needs a real Wii Remote, and plays while any Wii Remote is paired, as
-    // on a Wii (#200, PROJECT.md question 35). Remove every Remote and they
-    // grey out again. AND NOT WHILE A STREAM PLAYS (#286): the paired Remote
-    // is by the TV, and the person streaming is not. ONE THAT REQUIRES
-    // MOTIONPLUS plays only while a Remote whose MotionPlus works here is
-    // paired, never one of Nintendo's own (wiiremote.h; MMagTech, 2026-10-22).
+    // needs a real Wii Remote, and plays while one is on (#781; #200,
+    // PROJECT.md question 35): a Remote turned on after the game starts is
+    // not seen (#590), so it greys while none is on and lights as one comes
+    // on (App::followControllersOnScreen). It says which: "Needs a Wii
+    // Remote" with none paired, "Turn on a Wii Remote" with one paired. AND
+    // NOT WHILE A STREAM PLAYS (#286): the Remote is by the TV, and the
+    // person streaming is not. ONE THAT REQUIRES MOTIONPLUS plays only while
+    // a Remote whose MotionPlus works here is on, never one of Nintendo's own
+    // (wiiremote.h; MMagTech, 2026-10-22).
     if (c.support == Support::Playable && g.platformSlug == "wii") {
         const std::string code = wii::codeFromTitleId(g.titleId);
         if (wii::padDevice(code) == 0) {
+            const bool motionPlus = wii::needsMotionPlus(code);
             if (!wiiremote::anyPaired() || players::streaming()) {
                 c.support = Support::NeedsController;
                 c.reason = "Needs a Wii Remote";
-            } else if (wii::needsMotionPlus(code) && !wiiremote::anyWithMotionPlus()) {
+            } else if (motionPlus && !wiiremote::anyWithMotionPlus()) {
                 c.support = Support::NeedsController;
                 c.reason = "Needs MotionPlus";
+            } else if (!(motionPlus ? wiiremote::anyOnWithMotionPlus() : wiiremote::anyOn())) {
+                c.support = Support::NeedsController;
+                c.reason = "Turn on a Wii Remote";
             }
         }
     }

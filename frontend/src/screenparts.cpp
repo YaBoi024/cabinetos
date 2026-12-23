@@ -1,7 +1,13 @@
 #include "screenparts.h"
 
-#include <algorithm>
+#include <SDL3/SDL_timer.h>
 
+#include <algorithm>
+#include <cmath>
+#include <unordered_map>
+#include <utility>
+
+#include "covertiles.h"
 #include "look.h"
 #include "text.h"
 #include "ui.h"
@@ -80,7 +86,7 @@ void drawPill(Ctx& c, const std::string& label, float x, float y, bool selected,
     if (f > 0.001f)
         c.r.drawGlass(ui::Rect{px, py, w, h, h * 0.5f, ui::Color::white(0)},
                       design::kThinMaterialBlur,
-                      ui::Color::white(f * design::kFocusedTint));
+                      ui::Color::white(look::sheen(f * design::kFocusedTint)));
     // The label does not move when the capsule grows: a focus scale that shoved
     // the words along would make the pair jitter as focus crossed them.
     c.text.draw(c.r, label, x,
@@ -149,25 +155,56 @@ void applyArtworkFocus(ui::Rect& rect, float f, bool rim) {
     }
 }
 
-// A cover drawn into a box: the coloured panel that shows while the art decodes
-// or if there is none, the art over it, and the rim on top — the rim is the
-// focus indicator and nothing may sit above it.
-// The kept mark, top-right of a cover. See design::kKeptMark*.
+// A TICK: a white disc with a check stamped on it, or, off, an empty ring;
+// `size` its diameter, from its left edge `x`, centred on `cy`. Downloads'
+// rows (36) and the light guns' calibration screen's finish.
+void drawTick(Ctx& c, float x, float cy, float size, bool on, float a) {
+    ui::Rect ring{x, cy - size * 0.5f, size, size, size * 0.5f,
+                  ui::Color::white(on ? 0.95f * a : 0.0f)};
+    if (!on) {
+        ring.border = 3.0f;
+        ring.borderColor = ui::Color::white(0.55f * a);
+    }
+    c.r.draw(ring);
+    if (!on) return;
+    // THE CHECK, stamped from small dots along its two strokes: the UI font has
+    // no check mark, and a filled circle alone reads as a radio button. The
+    // dots and their spacing grow with the disc, from 4.2 and 1.2 at 36.
+    const float s = size, k = size / 36.0f;
+    const float ax = x + s * 0.27f, ay = cy + s * 0.02f;
+    const float bx = x + s * 0.43f, by = cy + s * 0.17f;
+    const float ex = x + s * 0.74f, ey = cy - s * 0.17f;
+    const float d = 4.2f * k;
+    auto stroke = [&](float x0, float y0, float x1, float y1) {
+        const float len = std::hypot(x1 - x0, y1 - y0);
+        const int n = std::max(2, static_cast<int>(len / (1.2f * k)));
+        for (int i = 0; i <= n; ++i) {
+            const float t = static_cast<float>(i) / n;
+            c.r.draw(ui::Rect{x0 + (x1 - x0) * t - d * 0.5f, y0 + (y1 - y0) * t - d * 0.5f, d, d,
+                              d * 0.5f, ui::Color::black(0.85f * a)});
+        }
+    };
+    stroke(ax, ay, bx, by);
+    stroke(bx, by, ex, ey);
+}
+
+// The kept mark, a tab in the top-right corner of a cover. See
+// design::kKeptMark*. `f` is the cover's focus, 0 to 1.
 //
 // TOP-RIGHT AND NOT BOTTOM-RIGHT: box art puts its title at the top and its
 // publisher logos and rating badges along the bottom, so the bottom corners are
 // where a mark is most likely to land on something that matters. The top right
 // is nearly always sky, or a border, or nothing.
-void drawKeptMark(Ctx& c, const Card& card, float x, float y, float w, float radius) {
+void drawKeptMark(Ctx& c, const Card& card, float x, float y, float w, float radius, float f) {
     if (!card.kept) return;
-    const float d = design::kKeptMarkSize;
-    const float mx = x + w - design::kKeptMarkInset - d;
-    const float my = y + design::kKeptMarkInset;
-    // The ring first and wider, so the dot reads against pale artwork too.
-    const float r = design::kKeptMarkRing;
-    c.r.draw(ui::Rect{mx - r, my - r, d + r * 2.0f, d + r * 2.0f,
-                      (d + r * 2.0f) * 0.5f, ui::Color::black(0.55f)});
-    c.r.draw(ui::Rect{mx, my, d, d, d * 0.5f, ui::palette::kScreenCyan});
+    const float d = w * design::kKeptMarkShare + f * design::kFocusRimWidth;
+    ui::Color fill = ui::palette::kScreenCyan;
+    fill.a = design::kKeptMarkAlpha;
+    ui::Rect tab{x + w - d, y, d, d, radius, fill};
+    tab.shape = ui::Rect::Shape::Corner;
+    tab.shadowBlur = design::kKeptMarkShadowBlur;
+    tab.shadowColor = ui::Color::black(design::kKeptMarkShadowAlpha);
+    c.r.draw(tab);
 }
 
 const ui::Image* coverUnder(ui::ImageCache& images, const ui::Image& now, const std::string& was) {
@@ -185,41 +222,165 @@ std::string roomCover(ui::ImageCache& images, const Card& card) {
                                    : coverInHand(images, card.coverLarge, card.coverLargeWas);
 }
 
+namespace {
+
+bool gMeterOn = false;
+CoverMeter gMeter;
+
+// One tile's state on the screen, by its key, for the meter.
+struct Track {
+    Uint64 seen = 0;        // ms
+    Uint64 blankSince = 0;  // ms, 0 when not blank
+};
+std::unordered_map<std::string, Track> gTracks;
+
+void meter(const std::string& key, bool in) {
+    const Uint64 now = SDL_GetTicks();
+    // Tiles scrolled away are forgotten, not counted: nobody saw them come in.
+    static Uint64 swept = 0;
+    if (now - swept > 1000) {
+        swept = now;
+        for (auto it = gTracks.begin(); it != gTracks.end();)
+            it = now - it->second.seen > 500 ? gTracks.erase(it) : std::next(it);
+    }
+    Track& t = gTracks[key];
+    t.seen = now;
+    ++gMeter.tileFrames;
+    if (!in) {
+        ++gMeter.blankFrames;
+        if (!t.blankSince) t.blankSince = now;
+    } else if (t.blankSince) {
+        ++gMeter.arrived;
+        gMeter.longestBlank =
+            std::max(gMeter.longestBlank, static_cast<float>(now - t.blankSince) / 1000.0f);
+        t.blankSince = 0;
+    }
+}
+
+// A tile with no picture on it, before its cover is in or with none: the
+// menus' panel colour, lit a little at the top and darkening to it at the
+// foot, with a light along its top edge as the menus' own panels have, so it
+// reads as a card and follows the player's colour and Dark (look.h). Each
+// title's own bright colour (design::colorForTitle) was what a tile showed
+// until 2026-12; MMagTech did not like the rainbow it made of a shelf.
+ui::Color lifted(float k) {
+    const ui::Color s = look::surface();
+    return ui::Color{s.r + (1.0f - s.r) * k, s.g + (1.0f - s.g) * k, s.b + (1.0f - s.b) * k, 1.0f};
+}
+void blankTile(ui::Rect& panel) {
+    const ui::Color b = look::surface();
+    panel.fill = lifted(0.12f);
+    panel.gradient = true;
+    panel.fillBottom = ui::Color{b.r * 0.78f, b.g * 0.78f, b.b * 0.78f, 1.0f};
+    panel.edgeLight = ui::Color::white(look::sheen(0.14f));
+}
+
+// A made-up cover for a game with none: its name in the middle, so a grid of
+// coverless games can still be read without moving onto each. Not its system:
+// the focused game's line above names that, and in a system's grid every tile
+// would say the same. Drawn only once the cover is known to be missing, never
+// while it loads, so a tile never shows text and then a picture over it.
+//
+// LAID OUT AT THE COVER'S RESTING SIZE AND DRAWN WITH ITS ZOOM, as the
+// Library's tiles are: a focused cover is the same cover, bigger. Laid out
+// at the grown size, a name could break across different lines partway
+// through focus. The letters are made at the screen's own scale; `c.sc *
+// k` made them coarser on a cover smaller than the shelf's and never bigger
+// on a bigger one (TextRenderer::drawZoomed says why).
+void drawMadeUp(Ctx& c, const Card& card, float x, float y, float w, float h, float zoom) {
+    const float restW = w / zoom;
+    const float k = restW / design::kShelfCoverWidth;   // the shelf's size is 1
+    const float pad = 16.0f * k;
+    const float room = restW - pad * 2.0f;
+    // Up to three lines of the name, the third cut short with an ellipsis.
+    const ui::TextStyle st = ui::TextStyle::Callout;
+    std::vector<std::string> lines = ui::wrap(c.text, card.title, st, c.sc, room);
+    if (lines.size() > 3) {
+        std::string rest = lines[2];
+        for (size_t i = 3; i < lines.size(); ++i) rest += " " + lines[i];
+        lines.resize(3);
+        lines[2] = c.text.truncate(rest, st, c.sc, room);
+    }
+    // Resting points from the cover's middle, scaled where drawn.
+    const float lh = c.text.lineHeight(st, c.sc);
+    float base = -lh * static_cast<float>(lines.size()) * 0.5f + c.text.ascent(st, c.sc);
+    for (const std::string& l : lines) {
+        const float lw = c.text.measure(l, st, c.sc);
+        c.text.drawZoomed(c.r, l, x + (w - lw * zoom) * 0.5f, y + h * 0.5f + base * zoom, st,
+                          ui::Color::white(0.92f), c.sc, zoom, design::kFocusScale);
+        base += lh;
+    }
+}
+
+// A tile's key, or empty for a game drawn as having no cover.
+std::string tileKey(const Card& card) {
+    return covertiles::tileFor(card.cover, card.coverLarge);
+}
+
+}  // namespace
+
+void setCoverMeter(bool on) { gMeterOn = on; }
+CoverMeter takeCoverMeter() { return std::exchange(gMeter, CoverMeter{}); }
+
+void wantCover(Ctx& c, const Card& card) {
+    const std::string key = tileKey(card);
+    if (!key.empty()) c.images.get(key, ui::Want::Ahead);
+}
+
+// A cover drawn into a box: the coloured panel that shows while the art decodes
+// or if there is none, the art over it, and the rim on top — the rim is the
+// focus indicator and nothing may sit above it.
 void drawCover(Ctx& c, const Card& card, float x, float y, float w, float h,
-               float radius, float f, bool rim, bool large) {
-    ui::Rect panel{x, y, w, h, radius, card.art};
+               float radius, float f, float zoom, bool rim, bool large) {
+    // `large` asks for the 810x1080 original, and only the launch screen
+    // does: it draws a 340x460 cover, 680 real pixels wide on a 4K panel.
+    // Everything else draws the tile's cover, the large one shrunk to the most
+    // a tile shows (covertiles.h), which is what the shelves, a grid and
+    // Search drew RomM's 162x216 thumbnail for until 2026-12.
+    const bool big = large && !card.coverLarge.empty();
+    const std::string key = large ? (big ? card.coverLarge : card.cover) : tileKey(card);
+    const std::string was = large ? (big ? card.coverLargeWas : card.coverWas)
+                                  : covertiles::tileFor(card.coverWas, card.coverLargeWas);
+    // Drawn wholly off the screen (a shelf's and a grid's margin, so a cover
+    // has started before it slides in) is ahead, not shown.
+    const bool onScreen =
+        x + w > 0.0f && x < ui::kCanvasWidth && y + h > 0.0f && y < ui::kCanvasHeight;
+    const ui::Want want = large ? ui::Want::Keep : onScreen ? ui::Want::Shown : ui::Want::Ahead;
+    const ui::Image* img = key.empty() ? nullptr : &c.images.get(key, want);
+    const bool none = !img || img->failed;
+
+    ui::Rect panel{x, y, w, h, radius, {}};
+    blankTile(panel);
     applyArtworkFocus(panel, f, rim);
     c.r.draw(panel);
-    // `large` asks for the 810x1080 original instead of the 162x216 thumbnail,
-    // and only the launch screen does: it draws a 340x460 cover, which is 680
-    // real pixels wide on a 4K panel. A shelf or a grid cover is small enough
-    // that the thumbnail holds up and cheap enough that dozens stay resident.
-    const bool big = large && !card.coverLarge.empty();
-    const std::string& key = big ? card.coverLarge : card.cover;
-    if (!key.empty()) {
-        const ui::Image& img = c.images.get(key);
-        if (const ui::Image* was =
-                coverUnder(c.images, img, big ? card.coverLargeWas : card.coverWas))
-            ui::drawImage(c.r, *was, x, y, w, h, ui::Fit::Fill, 1.0f, radius);
-        ui::drawImage(c.r, img, x, y, w, h, ui::Fit::Fill, 1.0f, radius);
-        // Unfocused artwork sits back. See design::kRestArtDim.
-        if (f < 1.0f)
-            c.r.draw(ui::Rect{x, y, w, h, radius,
-                              ui::Color::black(look::restDim(design::kRestArtDim) * (1.0f - f))});
+    const bool madeUp = none;
+    if (madeUp) drawMadeUp(c, card, x, y, w, h, zoom);
+    if (img) {
+        if (const ui::Image* under = coverUnder(c.images, *img, was))
+            ui::drawImage(c.r, *under, x, y, w, h, ui::Fit::Fill, 1.0f, radius);
+        ui::drawImage(c.r, *img, x, y, w, h, ui::Fit::Fill, 1.0f, radius);
+        if (gMeterOn && !large && onScreen && !img->failed)
+            meter(key, img->ready);
     }
+    // Unfocused artwork sits back. See design::kRestArtDim.
+    if ((img || madeUp) && f < 1.0f)
+        c.r.draw(ui::Rect{x, y, w, h, radius,
+                          ui::Color::black(look::restDim(design::kRestArtDim) * (1.0f - f))});
     // THE MARK AND THE GREY WITH OR WITHOUT ART. They came after a return
     // for a game with no cover, so a coverless greyed arcade set showed as
     // bright as a playable game and a coverless kept game had no dot
     // (#398, HOME-08).
-    drawKeptMark(c, card, x, y, w, radius);
+    drawKeptMark(c, card, x, y, w, radius, f);
     // GREYED: a game this console cannot play until a controller is paired.
     // Held back whether focused or not, so focus lands on it and it still
     // reads as unavailable; its name says why.
-    if (!card.unavailable.empty())
-        c.r.draw(ui::Rect{x, y, w, h, radius, ui::Color::black(design::kUnavailableDim)});
+    if (card.grey.value() > 0.0f || (!card.greySeen && !card.unavailable.empty()))
+        c.r.draw(ui::Rect{x, y, w, h, radius,
+                          ui::Color::black(design::kUnavailableDim *
+                                           (card.greySeen ? card.grey.value() : 1.0f))});
     // Only over something drawn on the panel: the panel's own rim is the
     // same rim, and a second one on bare panel is a brighter edge.
-    if (f > 0.0f && rim && (!key.empty() || !card.unavailable.empty())) {
+    if (f > 0.0f && rim && (img || madeUp || !card.unavailable.empty())) {
         ui::Rect edge{x, y, w, h, radius, ui::Color::white(0)};
         edge.border = f * design::kFocusRimWidth;
         edge.borderColor = ui::palette::kFocusRim;

@@ -55,6 +55,25 @@ namespace catalog {
 // the folder by itself the first time the folder is missing (saves.cpp,
 // restoreDirSave). The region comes from the game's code, so a game whose
 // code RomM does not know has no root and its saves stay on this console.
+//
+// MAME 0.289 TOO, from #353: `mame/` in this person's save folder for the game,
+// of which the zip takes the board's memory, `nvram/<set>/` with files the
+// board's own devices name, and the game's high scores, `hiscore/<set>.hi`
+// (mamehome.h). Model 2's and Model 3's memory travels the same way, from
+// emulators run as programs (standalone::saveRoot).
+//
+// OPENBOR TOO (#819): `AnyBOR/` in this person's save folder for the game,
+// where AnyBOR keeps a folder per game file name and engine build,
+// `<game>/<build>/`, of which the zip takes each `Saves/` folder, the game's
+// progress, scores and settings. Not its logs or screenshots there, nor the
+// memory sizes AnyBOR learns (`Saves/.obor_peak_*`), nor its unpacking in
+// `AnyBOR-cache/` beside the root. A game renamed on RomM is another folder
+// to AnyBOR, so it starts that game's saves afresh.
+//
+// TRIFORCE TOO (#618): `User/Triforce/` in Dolphin's user directory, where
+// the core keeps a player's cards and the board's memory by the game's id,
+// of which the save takes those (inDirectorySave) in RomM's arcade form
+// (SaveForm::aloneAsItIs).
 const char* directorySaveRoot(const char* core, const std::string& platformSlug,
                               const std::string& titleId);
 
@@ -66,7 +85,10 @@ const char* directorySaveRoot(const char* core, const std::string& platformSlug,
 const char* gameCubeRegion(const std::string& titleId);
 
 // Whether a file under that root is part of the save, by its path relative
-// to the root. Everything is, for PSP. For GameCube, the `.gci` files only.
+// to the root. Everything is, for PSP. For GameCube, the `.gci` files only;
+// for MAME 0.289, the board's memory and its high scores only; for OpenBOR,
+// each `<game>/<build>/Saves/` folder without AnyBOR's own files; for
+// Triforce, the cards, the board's backup and the media board's memory.
 bool inDirectorySave(const char* core, const std::string& platformSlug,
                      const std::string& titleId, const std::string& relPath);
 
@@ -204,9 +226,10 @@ struct SaveFile {
     // Which of a game's saves this file is: "srm" for the game's own save,
     // "cart" for a cartridge beside the machine's own memory (Sega CD's
     // external RAM cartridge, Saturn's backup cartridge), "ps2" for a
-    // PlayStation 2 card. It is the extension of this console's own copy
-    // (saveRowName) and of the row a save from before save channels has on
-    // RomM, one row a region, which is how a start tells them apart
+    // PlayStation 2 card, "beside" for an arcade game's file that no row from
+    // before save channels ever held. It is the extension of this console's
+    // own copy (saveRowName) and of the row a save from before save channels
+    // has on RomM, one row a region, which is how a start tells them apart
     // (savepick.h, regionOfRow). A CARTRIDGE IS NEVER A SAVE'S ONE FILE: a
     // snapshot's save that is one file is the machine's own memory, and a
     // cartridge travels only in a zip beside it.
@@ -237,11 +260,19 @@ struct SaveFile {
     // does not look at it (savepicture.h). Flycast also writes a board's
     // memory whenever a state is made, which is not the game saving.
     bool writtenAtClose = false;
-    // ITS NAME IN A ZIP BESIDE THE BATTERY (SaveForm::batteryFirst), Sigil's
-    // for the device it is: `cart.ram` for Saturn's cartridge. Empty: the
-    // file travels under `path`.
+    // ITS NAME IN A ZIP: beside the battery (SaveForm::batteryFirst) Sigil's
+    // for the device it is, `cart.ram` for Saturn's cartridge; for an arcade
+    // game's file its own, with no folder, as RomM and Sigil have a save of
+    // several files travel, and then the only one holding anything goes as it
+    // is (savepush.cpp, travelsAlone). Empty: the file travels under `path`.
     std::string unitName;
 };
+
+// WHICH OF A CORE'S FILES A SAVE THAT IS ONE FILE IS, by the name it has on
+// RomM: the first that ends as it does (`19xx.nv`), else the first, the one
+// file every such save was before #353. Never a cartridge (SaveFile::region):
+// null when the first is one, as Saturn's is.
+const SaveFile* bareFile(const std::vector<SaveFile>& files, const std::string& name);
 
 // --- Firmware a core can actually find --------------------------------------
 //
@@ -284,12 +315,16 @@ struct FirmwareAliases {
 };
 
 // THE SYSTEMS THAT CANNOT START WITHOUT THEIR OWN BIOS: 3DO, Saturn, Sega
-// CD, PlayStation 2 and TurboGrafx-CD (#90). Every other system either needs
+// CD, PlayStation 2 and TurboGrafx-CD (#90), and Triforce, whose Mario Karts
+// stop at a camera error for ever without segaboot.gcm (#618). Every other
+// system either needs
 // none or its core carries a stand-in (PlayStation, Dreamcast, GBA, DS,
 // GameCube). Arcade is not here on purpose: this console expects non-merged
 // sets, which carry each board's BIOS inside the game's own zip (MMagTech,
 // 2026-09-27; Metal Slug 2's zip holds the whole Neo Geo BIOS). Used only
-// to word a failure, never to refuse a launch.
+// to word a failure, never to refuse a launch, but Triforce's: its core
+// starts with none, so a start with no segaboot.gcm ends before the game
+// comes down (launch_routes.cpp).
 bool needsBios(const std::string& slug);
 
 // What to copy where, for this platform, or nothing for the platforms whose
@@ -362,8 +397,10 @@ const char* emulatorTag(const char* manifestCoreName);
 // SINCE 2026-09-23 every libretro core with states has a state tag, by
 // MMagTech's decision that states upload under Cabinet's tag whether or not
 // the other device can load them (savetable.cpp, emulatorTag). So this answers
-// from emulatorTag for all of them, and holds its own tags only for PS2 and
-// GameCube, which have no states at all.
+// from emulatorTag for all of them, and holds its own tags only for the
+// cores with no state tag: PS2 and GameCube, which have no states at all, and
+// the emulators of their own (Switch, PlayStation 3, Xbox and the rest; the
+// table in savetable.cpp).
 //
 // Returns nullptr when even a save should stay local.
 const char* saveTag(const char* manifestCoreName);
@@ -424,6 +461,25 @@ struct SaveForm {
     // while the cartridge holds no save: a formatted, empty cartridge is
     // never sent.
     bool batteryFirst = false;
+    // A FOLDER SAVE OF ONE FILE TRAVELS AS THAT FILE, under its own name, and
+    // several as a zip with no folders, as RomM takes an arcade save
+    // (docs/decisions/2026-11-25-arcade-saves-in-romms-form.md): xemu-chihiro's
+    // folder holds only the emulator's own files, no folder in it (saves.cpp,
+    // aloneInFolder), as Linux Loader's and Triforce's in the Dolphin core
+    // do. Other folder saves always travel as a zip.
+    bool aloneAsItIs = false;
+    // AN ARCADE BOARD'S OWN MEMORY, WHICH THE EMULATOR WRITES AS THE BOARD
+    // RUNS, nobody saving: the board keeps its counts and its clock there. The
+    // House of the Dead 4 writes Lindbergh's `sram.bin` every 2.0 s, new
+    // bytes each time, in its attract mode with no player (measured on the
+    // reference console, 2026-11-29), and xemu-chihiro writes the board's
+    // backup every 5 s while the board changes it (standalone_chihiro.cpp).
+    // A Windows arcade game in windowsarcadeloader rewrites its own backup
+    // files as it runs, every 4 to 36 s in every game the reference console
+    // played in the 30 days to 2026-12-14 (its logs: Raccoon Rampage, 156
+    // pictures in 12 minutes). So a change in play is no moment of saving, and the save's picture is
+    // taken as the game is left (savepicture.h).
+    bool boardMemory = false;
 };
 
 // Sigil's name for a machine's own memory in a zip of its save (its

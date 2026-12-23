@@ -19,9 +19,9 @@
 # outside the client"); this stops the list growing.
 #
 # A RomM PATH is `/api/`, `/assets/`, `/resources/roms/` or `/cover/` in code.
-# The last two are how image.cpp and covercache.cpp take a cover's address
-# apart, which `/api/` and `/assets/romm` alone would miss (the audit's
-# ROMM-18). Comments are not code: a line that starts with `//`, `/*`, `*` or
+# The last two are how covercache.cpp takes a cover's address apart, which
+# `/api/` and `/assets/romm` alone would miss (the audit's ROMM-18); a cover's
+# sizes are the client's (romm::coverOfSize). Comments are not code: a line that starts with `//`, `/*`, `*` or
 # `#`, and whatever follows ` //` or ` #`, is left out, so a comment may name
 # the call it explains.
 #
@@ -59,9 +59,10 @@ frontend/src/probes.cpp	"/api/roms/"	--rom-probe's download
 frontend/src/manual.cpp	"/assets/	the manual's address
 frontend/src/startup.cpp	"/api/users/"	an avatar's address
 frontend/src/image.cpp	"/assets/"	a cover's address, in a log line
-frontend/src/image.cpp	"/cover/	the large cover when the small one will not do
 frontend/src/covercache.cpp	"/resources/roms/"	the cover cache's key
+frontend/src/selftests.cpp	"/assets/romm/resources/roms/1/5/cover/big.png?ts=1"	the tile test's one cover address
 system_files/usr/libexec/cabinetos-report	"/api/heartbeat"	the report's server check, a program of its own
+licences/anybor-licensing.txt	/assets/	AnyBOR's own source folder (src/glue/assets/), in its licence text as fetched
 EOF
 
 if [[ $# -eq 2 ]]; then

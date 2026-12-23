@@ -182,7 +182,8 @@ Level forGame(int romId) {
 bool hasLevels(const std::string& core) {
     if (core == "melonds") return cab::Core::canServeDesktopGL();
     for (const char* c : {"pcsx2", "dolphin", "ppsspp", "mupen64plus", "flycast", "azahar",
-                          "eden", "rpcs3", "xemu", "vita3k", "sm2emu", "supermodel"})
+                          "eden", "rpcs3", "xemu", "vita3k", "sm2emu", "supermodel",
+                          "xemu-chihiro", "linuxloader", "windowsarcadeloader", "vpinball"})
         if (core == c) return true;
     return false;
 }
@@ -408,6 +409,18 @@ int sm2emu(Level l) {
     return pick(l, kScale);
 }
 
+int chihiro(Level l) {
+    // SEGA CHIHIRO, an Xbox inside, 640x480: 1x, 2x and 4x, as Xbox's
+    // (MMagTech, 2026-11-25, #619). Measured on the A9 at 4x (2560x1920),
+    // Vulkan, 2026-11-25: OutRun 2, OutRun 2 Special Tours, Crazy Taxi High
+    // Roller and the three light-gun games all at a median of 60 frames a
+    // second, the graphics chip 18 to 42% busy on average; the brief dips fall
+    // on the same moments at 1x, so they are the games' and the processor's,
+    // not the picture's.
+    static const int kScale[] = {1, 2, 4};
+    return pick(l, kScale);
+}
+
 int supermodelLines(Level l) {
     // SEGA MODEL 3, 496x384, drawn at the size it is given: 720, 1080 and
     // 2160 lines, at most the screen's, in its shape
@@ -415,6 +428,30 @@ int supermodelLines(Level l) {
     // all 17 games in the reference library ran at 60 frames a second, the
     // median frame 16.7 ms.
     static const int kLines[] = {720, 1080, 2160};
+    return pick(l, kLines);
+}
+
+int lindberghLines(Level l) {
+    // SEGA LINDBERGH, each game at its own size, 640x480 to 1360x768: the
+    // game's own size, 1080 lines and 2160 lines, the loader working out the
+    // width in the game's shape, and its render boost drawing the 3D inside
+    // higher in the games it knows (#620, the plan of 2026-11-26). Measured on
+    // the A9 at 2160 lines, 2026-11-26: all seven games tried at full speed
+    // (Hummer Extreme's own 30, the others 60, Ghost Squad Evolution a steady
+    // 56 at every size), the graphics chip under a third busy.
+    static const int kLines[] = {0, 1080, 2160};
+    return pick(l, kLines);
+}
+
+int vpinballLines(Level l) {
+    // PINBALL, Visual Pinball X drawing every effect at every level, only its
+    // size differing (#812, agreed 2026-12-08): 1080, 1440 and 1440 lines,
+    // turned into VPX's AAFactor for the screen it finds, never above 1
+    // (standalone_vpx.cpp). Measured on the A9 at 1440 lines, 2026-12-08:
+    // the heaviest tables tried held 60 frames a second; 1944 was on the
+    // edge and No Good Gofers fell to 57 at 2160, so Quality stays at 1440
+    // as Balanced, as PS3 has two levels the same.
+    static const int kLines[] = {1080, 1440, 1440};
     return pick(l, kLines);
 }
 

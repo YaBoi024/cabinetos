@@ -6,7 +6,7 @@ your Steam games' saves.
 
 ## What you need
 - **A Steam Deck.** The OLED is tested. The LCD is not tested yet.
-- **A [RomM](https://github.com/rommapp/romm) server**, version 5.1 or newer,
+- **A [RomM](https://github.com/rommapp/romm) server**, version 5.5 or newer,
   on your network, with your games, BIOS and firmware in it. See
   [Your RomM server](romm.md).
 - **A network.** Ethernet or Wi-Fi.

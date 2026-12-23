@@ -30,6 +30,10 @@ struct GameSession {
     // The core's manifest name, for the pause menu's Picture quality row
     // (quality::hasLevels). Standalones set it to the emulator's.
     std::string core;
+    // A GAME WITH NO PICTURE SIZE TO MOVE in an emulator that has levels: a
+    // Windows arcade game whose own profile offers none
+    // (standalone::hasPictureLevels). It gets no Picture row.
+    bool pictureFixed = false;
     // RomM's platform slug, for the pause menu's system rows (sysopts.h).
     std::string platformSlug;
     // An arcade game (catalog::Coverage::arcade): Flycast plays Dreamcast
@@ -38,6 +42,25 @@ struct GameSession {
     // The core, for what only an arcade game gets (the fight stick's layout,
     // Controls, holding Start), or empty for any other game.
     std::string arcadeCore() const { return arcade ? core : std::string(); }
+    // THE DEVICE ITS CORE IS GIVEN FOR GUN 1 (#575, lightgun::Takes): a
+    // light-gun game the lists name, on a core the console puts the gun in
+    // for. 0 for every other game.
+    unsigned gunDevice = 0;
+    // ITS CORE PUTS ITS OWN GUN IN (lightgun::Takes::corePorts): the game is a
+    // gun game once the core reads a gun (Core::gunPortsRead). In a game that
+    // is neither, the guns play nothing but the pause menu's hold, and no
+    // border shows.
+    bool gunsByCore = false;
+    // THE BORDER (#575 rule 9) has shown in this game: once a gun was plugged
+    // in, it stays until the game ends, so a gun dropping off USB never moves
+    // the picture under the other player (App::followGunsInGame). Over an
+    // emulator of its own, the console's border on its own window
+    // (App::drawOverGame), never one that program draws itself.
+    bool gunBorder = false;
+    // A LIGHT-GUN GAME IN AN EMULATOR OF ITS OWN THAT IS HANDED THE GUNS
+    // (cab::standalone::takesGuns): its virtual guns, or each gun on its
+    // player's stick (App::startStandalone).
+    bool gunProgram = false;
     std::string title;
     // The server's own file name for the game, without its extension. This
     // console's copy of a save, and the save a snapshot carries, are named
@@ -110,7 +133,7 @@ struct GameSession {
     std::string standaloneCore;
     std::string entryPath;
 
-    // --- Directory saves, which is PSP and nothing else -------------------
+    // --- Directory saves (catalog::directorySaveRoot) -----------------------
     //
     // Where the tree lives, and what was in it before the game ran. The
     // baseline is how a save is attributed to the game that wrote it: this
@@ -129,7 +152,7 @@ struct GameSession {
     // it is sent (syncDirSave). It is kept because it still answers a second
     // question the layout does not: whether this game wrote anything at all
     // this run, which is what decides between an upload and a no-op.
-    std::string dirSaveRoot;                  // empty but for PPSSPP and Wii
+    std::string dirSaveRoot;                  // empty for a game with none
     std::vector<cab::DirEntry> dirAtLaunch;
     // Which files under the root are the save (catalog::inDirectorySave):
     // all of them for PSP, only the games' `data/` folders for Wii.

@@ -11,7 +11,7 @@
 # and the reasons are in cores/build-cemu.sh.
 #
 # What it asserts: the source is at the pinned commit, and every library the
-# program still asks the system for is in Fedora 44, the image's base. What it
+# program still asks the system for is in Fedora 45, the image's base. What it
 # cannot: that a game runs. That is judged on the A9.
 
 name: Build Wii U

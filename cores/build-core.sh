@@ -646,6 +646,44 @@ azahar)
         -DENABLE_LTO=OFF
     )
     ;;
+anybor)
+    REPO=https://github.com/retrodiv/AnyBOR-libretro.git
+    COMMIT=4e93b1e9f41af3c433e5f3db72b5d679bf6e8cac
+    # OpenBOR games, the twenty-fourth core (#819): AnyBOR, which carries
+    # OpenBOR's engines from 3400 to 8023 and picks the one a game was made
+    # for from the game itself. The commit is its 0.3.0 release, the one
+    # Batocera builds. Its Makefile hands the build to its own build.py, which
+    # builds the bundled libvpx (its configure needs diff and cmp, so
+    # frontend/Containerfile installs diffutils) and links the core at a
+    # fixed address, which its states rely on (the anybor block below). It
+    # reports its release, 0.3.0, rather than a commit, so the revision
+    # cannot be read back out.
+    #
+    #   OBOR_BUILD_ROOT=/src/.build
+    #                        its own build folder named, which is where it
+    #                        builds anyway; named, its build.py leaves the
+    #                        core only there and makes no second copy at the
+    #                        top of the checkout, which the search for the
+    #                        built core below would find as a second core.
+    VERIFY_REVISION=0
+    MAKEDIR=.
+    MAKEFILE=Makefile
+    MAKEARGS=(OBOR_BUILD_ROOT=/src/.build)
+    ;;
+opencdi)
+    REPO=https://github.com/sigsantilio/opencdi.git
+    COMMIT=12b4a2b456ce002cf0960a92b6f9ea42bdcf21c8
+    # Philips CD-i, the twenty-fifth core (#821): OpenCDi's own libretro
+    # core, at its v0.4.4 release. Not same_cdi, whose machine reads only a
+    # relative mouse, so no light gun can aim in it. Written in Rust: cargo
+    # builds the one package, from the core's own Cargo.lock, with OpenCDi's
+    # own release profile (the cargo case below). It reports its release,
+    # 0.4.4, rather than a commit, so the revision cannot be read back out.
+    # The disc drive is our patch (the opencdi block below).
+    VERIFY_REVISION=0
+    BUILDSYS=cargo
+    CARGO_PACKAGE=opencdi-libretro
+    ;;
 *)
     echo "unknown core: $CORE" >&2
     exit 1
@@ -666,7 +704,7 @@ BUILDER="${CABINETOS_BUILDER:-cabinetos-builder}"
 # commit that was supposed to be built. Asserting the checkout proves what went
 # in; this proves what came out, which is the assertion open question 13
 # actually asks for. It runs inside the builder because the binary is linked
-# against Fedora 44's glibc and the host running this script need not have it.
+# against Fedora 45's glibc and the host running this script need not have it.
 verify_core() {
     local expect=""
     echo "verifying $SO"
@@ -937,6 +975,21 @@ if [ "$CORE" = mame2003_plus ]; then
         exit 1
     }
     echo "checked: MAME's menu opens on Tab, and the left stick click is its other key"
+
+    # ITS SAVE (#353), a check too: the board's memory and the high scores,
+    # `mame2003-plus/nvram/<set>.nv` and `mame2003-plus/hi/<set>.hi` in the save
+    # folder (frontend/src/savetable.cpp). Anywhere else, saves stop travelling
+    # with no error.
+    FILEIO_C="$SRC/src/fileio.c"
+    if ! grep -qF '"%s%c%s", options.libretro_save_path, PATH_DEFAULT_SLASH_C(), APPNAME);' "$FILEIO_C" ||
+        ! grep -qF '"%s%c%s", save_path_buffer, PATH_DEFAULT_SLASH_C(), "nvram");' "$FILEIO_C" ||
+        ! grep -qF '"%s%c%s", save_path_buffer, PATH_DEFAULT_SLASH_C(), "hi");' "$FILEIO_C" ||
+        ! sed -n '/case FILETYPE_NVRAM:.*NVRAM files/,/break;/p' "$FILEIO_C" | grep -qF 'extension = "nv";' ||
+        ! sed -n '/case FILETYPE_HIGHSCORE:.*high score files/,/break;/p' "$FILEIO_C" | grep -qF 'extension = "hi";'; then
+        echo "mame2003_plus: its board memory or high scores moved; check savetable.cpp, saveFiles" >&2
+        exit 1
+    fi
+    echo "checked: its board memory and high scores"
 fi
 
 if [ "$CORE" = fbneo_libretro ]; then
@@ -964,13 +1017,53 @@ if [ "$CORE" = fbneo_libretro ]; then
         exit 1
     fi
     echo "checked: FBNeo's combination buttons are the only \"Buttons ...\""
+
+    # ITS HIGH SCORES (#608), not a patch either. FBNeo keeps a game's scores
+    # only with its own list of where the game has them, hiscore.dat from the
+    # same commit, which goes beside the core and which a launch links into
+    # the system folder's `fbneo/` (frontend/src/launch.cpp). A pin that reads
+    # the list or writes the scores somewhere else, or that asks what a state
+    # is for another way (core_memory.cpp, environmentMemory), stops here:
+    # each would only show as scores quietly not kept.
+    FBN_HI="$SRC/src/burn/hiscore.cpp"
+    FBN_LR="$SRC/src/burner/libretro/libretro.cpp"
+    FBN_ST="$SRC/src/burner/libretro/retro_memory.cpp"
+    if ! grep -qF '_T("%shiscore.dat"), szAppHiscorePath)' "$FBN_HI" ||
+        ! grep -qF 'szAppHiscorePath, sizeof(szAppHiscorePath), "%s%cfbneo%c", g_system_dir,' "$FBN_LR"; then
+        echo "fbneo_libretro: it no longer reads <system>/fbneo/hiscore.dat; check launch.cpp, restoreBeforeLoad" >&2
+        exit 1
+    fi
+    if [ "$(grep -cF '_T("%s%s.hi"), szAppEEPROMPath,' "$FBN_HI")" != 2 ] ||
+        ! grep -qF 'szAppEEPROMPath, sizeof(szAppEEPROMPath), "%s%cfbneo%c", g_save_dir,' "$FBN_LR"; then
+        echo "fbneo_libretro: its high scores are no longer <save folder>/fbneo/<set>.hi; check launch.cpp, restoreBeforeLoad" >&2
+        exit 1
+    fi
+    # The rest of its save (#353), beside them: the board's memory and its
+    # EEPROM (frontend/src/savetable.cpp).
+    if ! grep -qF '"%s%cfbneo%c%s.fs", g_save_dir,' "$FBN_LR" ||
+        [ "$(grep -cF '_T("%s%s.nv"), szAppEEPROMPath,' "$SRC/src/burn/devices/eeprom.cpp")" != 2 ]; then
+        echo "fbneo_libretro: its board memory is no longer <save folder>/fbneo/<set>.fs, or its EEPROM .nv; check savetable.cpp, saveFiles" >&2
+        exit 1
+    fi
+    if ! grep -qF 'bLibretroSupportsSavestateContext = environ_cb(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, NULL);' "$FBN_LR" ||
+        ! grep -qF 'environ_cb(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, &nSavestateContext);' "$FBN_ST"; then
+        echo "fbneo_libretro: it no longer asks what a state is for the way it did; check core_memory.cpp, environmentMemory" >&2
+        exit 1
+    fi
+    [ -s "$SRC/metadata/hiscore.dat" ] || {
+        echo "fbneo_libretro: no metadata/hiscore.dat in the source tree at $COMMIT" >&2
+        exit 1
+    }
+    install -D -m 0644 "$SRC/metadata/hiscore.dat" "$OUT/fbneo/hiscore.dat"
+    echo "scores      $OUT/fbneo/hiscore.dat ($(grep -cE '^[a-z0-9_]+:' "$OUT/fbneo/hiscore.dat") games)"
 fi
 
 if [ "$CORE" = flycast ]; then
     # NOT A PATCH, A CHECK. Naomi and Atomiswave games lean on three things
-    # here: the board memory Flycast writes, `reicast/<the zip's own
-    # name>.nvmem` in the save folder (frontend/src/savetable.cpp, the one
-    # arcade file of Flycast's that reaches RomM); its RetroPad order for a
+    # here: the files Flycast writes for a board, `reicast/<the zip's own
+    # name>` in the save folder with `.nvmem`, `.nvmem2`, `.eeprom`, `.card` or
+    # `-p<player>.card` after it (frontend/src/savetable.cpp, saveFiles); its
+    # RetroPad order for a
     # board's buttons, B A Y X R L R2 L2 on Naomi and B A Y X R on Atomiswave,
     # which it declares the game's buttons in (frontend/src/fightstick.cpp);
     # and the board's Test and Service on L3 and R3, which the console keeps
@@ -981,8 +1074,12 @@ if [ "$CORE" = flycast ]; then
     if ! { grep -q 'snprintf(save_dir, sizeof(save_dir), "%s%creicast%c", dir, slash, slash);' "$FLY_LR" &&
         grep -q 'arcadeFlashPath = std::string(save_dir) + g_base_name;' "$FLY_LR" &&
         grep -q 'sys_nvmem->Save(getArcadeFlashPath());' "$SRC/core/hw/flashrom/nvmem.cpp" &&
-        grep -q 'suffix = ".nvmem";' "$SRC/core/hw/flashrom/nvmem.cpp"; }; then
-        echo "flycast: its arcade board memory is no longer reicast/<file>.nvmem in the save folder; check savetable.cpp" >&2
+        grep -q 'suffix = ".nvmem";' "$SRC/core/hw/flashrom/nvmem.cpp" &&
+        grep -qF 'Save(hostfs::getArcadeFlashPath() + ".nvmem2");' "$SRC/core/hw/flashrom/nvmem.cpp" &&
+        grep -qF 'return hostfs::getArcadeFlashPath() + ".eeprom";' "$SRC/core/hw/maple/maple_jvs.cpp" &&
+        grep -qF 'return hostfs::getArcadeFlashPath() + "-p" + std::to_string(playerNum) + ".card";' "$SRC/core/hw/maple/maple_jvs.cpp" &&
+        [ "$(grep -cF 'std::string path = hostfs::getArcadeFlashPath() + ".card";' "$SRC/core/hw/naomi/card_reader.cpp")" = 2 ]; }; then
+        echo "flycast: a board's files are no longer reicast/<file> and an ending savetable.cpp has; check saveFiles" >&2
         exit 1
     fi
     for MAP in nao_joymap aw_joymap; do
@@ -997,6 +1094,612 @@ if [ "$CORE" = flycast ]; then
         esac
     done
     echo "checked: Flycast's board memory, button order, Test and Service"
+fi
+
+if [ "$CORE" = dolphin ]; then
+    # NOT A PATCH, CHECKS (#618). A Triforce game leans on four things here,
+    # each a row in docs/reference/other-projects.md: the files the core
+    # writes for the board in `User/Triforce/`, `tricard_<id>.bin`,
+    # `tricard_<id>_slot<n>.bin`, `tribackup_<id>.bin` and `tridimm_<id>.bin`,
+    # which are the save (frontend/src/savetable.cpp, inDirectorySave);
+    # segaboot.gcm read from that folder (frontend/src/dolphinprep.cpp,
+    # prepareTriforce; libretro/dolphin #502 moves it to the system folder
+    # after our pin); `[OnFrame]` patches in a game settings file loaded with
+    # no cheat option (LoadPatches), which the Mario Karts' codes are; and
+    # Test on L, Service on L3 and R3 together, Coin on Select, which the
+    # console keeps from the board and presses Test with when Start is held
+    # (frontend/src/arcadesettings.h). A pin where any reads otherwise stops
+    # here, so the console is put right in the same change.
+    DOL="$SRC/Source/Core"
+    if ! { grep -q '#define TRI_USER_DIR "Triforce"' "$DOL/Common/CommonPaths.h" &&
+        grep -q '#define GAMESETTINGS_DIR "GameSettings"' "$DOL/Common/CommonPaths.h" &&
+        grep -qF 'card_name = fmt::format("tricard_{}.bin", SConfig::GetInstance().GetGameID());' "$DOL/Core/HW/SI/SI_DeviceAMBaseboard.cpp" &&
+        grep -qF 'fmt::format("{}tricard_{}_{}.bin", File::GetUserPath(D_TRIUSER_IDX),' "$DOL/Core/HW/Triforce/ICCardReader.cpp" &&
+        grep -qF 'std::string backup_filename(fmt::format("{}tribackup_{}.bin", File::GetUserPath(D_TRIUSER_IDX),' "$DOL/Core/HW/EXI/EXI_DeviceBaseboard.cpp" &&
+        grep -qF 's_dimm = OpenOrCreateFile(base_path + "tridimm_" + SConfig::GetInstance().GetGameID() + ".bin");' "$DOL/Core/HW/DVD/AMMediaboard.cpp" &&
+        grep -qF 'const std::string sega_boot_filename = base_path + "segaboot.gcm";' "$DOL/Core/HW/DVD/AMMediaboard.cpp"; }; then
+        echo "dolphin: a Triforce board's files are no longer where savetable.cpp and dolphinprep.cpp put them; check inDirectorySave and prepareTriforce" >&2
+        exit 1
+    fi
+    if ! sed -n '/^void LoadPatches()/,/^}/p' "$DOL/Core/PatchEngine.cpp" | grep -qF 'LoadPatchSection("OnFrame", &s_on_frame, globalIni, localIni);'; then
+        echo "dolphin: OnFrame patches no longer load as a game starts; the Triforce Mario Karts' codes (frontend/data/triforce-game-settings) would do nothing" >&2
+        exit 1
+    fi
+    if ! { grep -qF 'gcTriforce->SetControlExpression(0, "L");  // Test' "$DOL/DolphinLibretro/Input.cpp" &&
+        grep -qF 'gcTriforce->SetControlExpression(1, "L3&R3"); // Service' "$DOL/DolphinLibretro/Input.cpp" &&
+        grep -qF 'gcTriforce->SetControlExpression(2, "Select"); // Coin' "$DOL/DolphinLibretro/Input.cpp"; }; then
+        echo "dolphin: a Triforce board's Test, Service or Coin moved; check arcadesettings.cpp" >&2
+        exit 1
+    fi
+    echo "checked: Dolphin's Triforce files, segaboot, OnFrame patches, Test, Service and Coin"
+    # The Wii Balance Board (frontend/src/dolphinprep.cpp, prepareBalanceBoard;
+    # wiibridge/board.cpp): the fifth slot read from WiimoteNew.ini, a real one
+    # being 2, a board known by its name, and the core setting no slot but the
+    # four Remotes', which would undo ours.
+    if ! { grep -qF 'WIIMOTE_BB_SOURCE{{System::WiiPad, "BalanceBoard", "Source"}' "$DOL/Core/Config/WiimoteSettings.cpp" &&
+        grep -qF '#define WIIPAD_CONFIG "WiimoteNew.ini"' "$DOL/Common/CommonPaths.h" &&
+        grep -qE '^ *Real = 2,' "$DOL/Core/HW/Wiimote.h" &&
+        grep -qF 'return name.starts_with("Nintendo RVL-WBC");' "$DOL/Core/HW/WiimoteReal/WiimoteReal.cpp" &&
+        grep -qF 'IsBalanceBoardName(name) || wiimote->IsBalanceBoard()' "$DOL/Core/HW/WiimoteReal/IOhidapi.cpp" &&
+        ! grep -rqE 'BALANCE_BOARD|WIIMOTE_BB_SOURCE' "$DOL/DolphinLibretro"; }; then
+        echo "dolphin: the Balance Board's slot, its value or its name moved; check prepareBalanceBoard and wiibridge/board.cpp" >&2
+        exit 1
+    fi
+    echo "checked: Dolphin's Balance Board slot"
+fi
+
+if [ "$CORE" = anybor ]; then
+    # NOT A PATCH, CHECKS (#819). The console leans on three things AnyBOR
+    # does not promise, each a row in docs/reference/other-projects.md; a
+    # pin where any reads otherwise stops here, so the console is put right
+    # in the same change.
+    #
+    # A GAME IT REFUSES still loads: retro_load_game draws AnyBOR's own
+    # error page and answers true, and the one sign is the page's reason
+    # logged at error level as "[OpenBOR] <reason>", which the console
+    # watches for to close the game and say "Couldn't start this game"
+    # (frontend/src/core.cpp, logCallback; play.cpp, watchCoreRefusal).
+    ANY_LR="$SRC/src/glue/libretro.cpp"
+    if ! grep -qF 'if (log_cb) log_cb(RETRO_LOG_ERROR, "[OpenBOR] %s\n", g_error_reason);' "$ANY_LR" ||
+        ! perl -0ne 'exit(!/bool ok = loading_begin\(info, false\);\n    if \(!ok\) \{\n(?:[^\n]*\n){0,6}?        error_screen\(NULL\);\n        return true;\n/)' "$ANY_LR"; then
+        echo "anybor: a refused game no longer loads with its reason logged as \"[OpenBOR] <reason>\" at error level; check core.cpp's logCallback" >&2
+        exit 1
+    fi
+    # ITS SAVES are a game's files in <save folder>/AnyBOR/<game>/<build>/
+    # Saves/, beside the learned .obor_peak_* files the console leaves out,
+    # and its unpacking in <save folder>/AnyBOR-cache/, which the console
+    # makes room for (frontend/src/savetable.cpp, inDirectorySave;
+    # launch_routes.cpp, finish).
+    if ! grep -qF 'obor_storage_join(base, sizeof(base), save_dir, "AnyBOR")' "$SRC/src/glue/anybor_storage.h" ||
+        ! grep -qF 'obor_storage_join(g_storage.root, sizeof(g_storage.root), save_dir, "AnyBOR-cache")' "$SRC/src/glue/anybor_storage.h" ||
+        ! grep -qF '"%s/%s/Saves/.obor_peak_sparse_v2_%s.txt"' "$ANY_LR"; then
+        echo "anybor: its saves are no longer AnyBOR/<game>/<build>/Saves/ or its unpacking AnyBOR-cache/; check savetable.cpp and launch_routes.cpp" >&2
+        exit 1
+    fi
+    # ITS STATES load in a later start, or after another game, only because
+    # the core is linked to sit at one address, which the system honours
+    # when the range is free (measured on the reference console, #819).
+    grep -qF 'FIXED_ELF_IMAGE_BASE = "0x600000000000"' "$SRC/tools/build.py" || {
+        echo "anybor: the core is no longer linked at 0x600000000000; check its states load after a restart" >&2
+        exit 1
+    }
+    echo "checked: AnyBOR's refusal line, its save folders and its fixed address"
+fi
+
+if [ "$CORE" = opencdi ]; then
+    # THE DISC DRIVE (#821), our first patch to OpenCDi, approved on #821 and
+    # tracked there until OpenCDi takes it: its libretro core has no disc
+    # control and reads no .m3u, so a game on several discs could not change
+    # disc. It adds both, in crates/opencdi-libretro/src/lib.rs only, using
+    # OpenCDi's own swap (CdiBus::change_disc, which sends the slave's
+    # notify_disc_swapped), as OpenCDi's own program does: the console hands
+    # the core its list (disc.cpp, Change::Insert, Boot::InitialImage), and
+    # the list is emptied when the game unloads, so no later game starts on
+    # it (the Flycast lesson, docs/lessons/emulators.md). Each replacement is
+    # asserted to match exactly once, so a pin move that changes the code
+    # under it stops here.
+    OCDI_LIB="$SRC/crates/opencdi-libretro/src/lib.rs"
+    ocdi_once() {
+        FROM="$1" TO="$2" perl -0pi -e '
+            my $n = () = /\Q$ENV{FROM}\E/g;
+            die "matched $n times\n" unless $n == 1;
+            s/\Q$ENV{FROM}\E/$ENV{TO}/;
+        ' "$OCDI_LIB" || {
+            echo "opencdi patch did not apply to lib.rs; upstream shape changed" >&2
+            exit 1
+        }
+    }
+    ocdi_once \
+        $'        unsafe { env_call(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, input::CONTROLLER_INFO.0.as_ptr() as *mut c_void) };\n' \
+        $'        unsafe { env_call(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, input::CONTROLLER_INFO.0.as_ptr() as *mut c_void) };\n        disc_control::register();\n'
+    ocdi_once \
+        $'fn load(game: *const retro_game_info) -> Result<(), String> {\n    unload();\n' \
+        $'fn load(game: *const retro_game_info) -> Result<(), String> {\n    let initial = disc_control::take_initial();\n    unload();\n'
+    ocdi_once \
+        $'    let mut fmt = RETRO_PIXEL_FORMAT_XRGB8888;\n' \
+        $'    let disc = disc_control::resolve(disc, initial)?;\n    let mut fmt = RETRO_PIXEL_FORMAT_XRGB8888;\n'
+    ocdi_once \
+        $'    core.machine = None;\n    core.spec = None;\n' \
+        $'    core.machine = None;\n    core.spec = None;\n    disc_control::clear();\n'
+    grep -q '^mod disc_control' "$OCDI_LIB" && {
+        echo "opencdi: lib.rs already has a disc_control module" >&2
+        exit 1
+    }
+    sed 's/^    //' >>"$OCDI_LIB" <<-'RUST'
+    // cabinetos: libretro's disc control interface and .m3u lists (CabinetOS #821).
+    // A game on several discs is handed over as an .m3u of its discs; the drive is
+    // opened, a disc picked and the drive closed through the interface, and the
+    // disc goes in through OpenCDi's own swap (CdiBus::change_disc, which tells
+    // the slave the tray opened and a disc spun up, notify_disc_swapped).
+    mod disc_control {
+        use super::*;
+
+        const RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE: c_uint = 13;
+        const RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION: c_uint = 57;
+        const RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: c_uint = 58;
+
+        #[repr(C)]
+        struct DiskControl {
+            set_eject_state: unsafe extern "C" fn(bool) -> bool,
+            get_eject_state: unsafe extern "C" fn() -> bool,
+            get_image_index: unsafe extern "C" fn() -> c_uint,
+            set_image_index: unsafe extern "C" fn(c_uint) -> bool,
+            get_num_images: unsafe extern "C" fn() -> c_uint,
+            replace_image_index: unsafe extern "C" fn(c_uint, *const retro_game_info) -> bool,
+            add_image_index: unsafe extern "C" fn() -> bool,
+        }
+
+        #[repr(C)]
+        struct DiskControlExt {
+            base: DiskControl,
+            set_initial_image: unsafe extern "C" fn(c_uint, *const c_char) -> bool,
+            get_image_path: unsafe extern "C" fn(c_uint, *mut c_char, usize) -> bool,
+            get_image_label: unsafe extern "C" fn(c_uint, *mut c_char, usize) -> bool,
+        }
+
+        struct Discs {
+            paths: Vec<PathBuf>,
+            // The disc picked, and the one in the machine (differs while the tray is open).
+            index: usize,
+            inserted: usize,
+            ejected: bool,
+            initial: Option<(usize, String)>,
+        }
+
+        static DISCS: Mutex<Discs> = Mutex::new(Discs { paths: Vec::new(), index: 0, inserted: 0, ejected: false, initial: None });
+
+        const BASE: DiskControl = DiskControl {
+            set_eject_state,
+            get_eject_state,
+            get_image_index,
+            set_image_index,
+            get_num_images,
+            replace_image_index,
+            add_image_index,
+        };
+        static EXT: DiskControlExt = DiskControlExt { base: BASE, set_initial_image, get_image_path, get_image_label };
+        static PLAIN: DiskControl = BASE;
+
+        // Called from retro_set_environment.
+        pub fn register() {
+            let mut version: c_uint = 0;
+            // SAFETY: GET_DISK_CONTROL_INTERFACE_VERSION writes an `unsigned`.
+            let ext = unsafe { env_call(RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION, &mut version as *mut c_uint as *mut c_void) } && version >= 1;
+            // SAFETY: both read a static callback table during the call.
+            let ok = if ext {
+                unsafe { env_call(RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE, &EXT as *const DiskControlExt as *mut c_void) }
+            } else {
+                unsafe { env_call(RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE, &PLAIN as *const DiskControl as *mut c_void) }
+            };
+            if !ok {
+                log(RETRO_LOG_WARN, "frontend has no disc control interface");
+            }
+        }
+
+        // The start disc the frontend asked for, taken by the load it was asked for.
+        pub fn take_initial() -> Option<(usize, String)> {
+            lock(&DISCS).initial.take()
+        }
+
+        fn is_m3u(p: &Path) -> bool {
+            p.extension().is_some_and(|e| e.eq_ignore_ascii_case("m3u"))
+        }
+
+        fn read_m3u(list: &Path) -> Result<Vec<PathBuf>, String> {
+            let text = std::fs::read_to_string(list).map_err(|e| format!("cannot read {}: {}", list.display(), e))?;
+            let dir = list.parent().map(Path::to_path_buf).unwrap_or_default();
+            let paths: Vec<PathBuf> = text
+                .lines()
+                .map(|l| l.trim().trim_start_matches('\u{feff}'))
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .map(|l| {
+                    let p = PathBuf::from(l);
+                    if p.is_absolute() { p } else { dir.join(p) }
+                })
+                .collect();
+            if paths.is_empty() {
+                return Err(format!("{} lists no disc", list.display()));
+            }
+            Ok(paths)
+        }
+
+        // The disc to boot: an .m3u's start disc, or the content itself. Called from load.
+        pub fn resolve(content: Option<PathBuf>, initial: Option<(usize, String)>) -> Result<Option<PathBuf>, String> {
+            let Some(content) = content else {
+                clear();
+                return Ok(None);
+            };
+            let paths = if is_m3u(&content) { read_m3u(&content)? } else { vec![content] };
+            let index = match initial {
+                Some((i, path)) if i < paths.len() && (path.is_empty() || paths[i] == Path::new(&path)) => i,
+                Some((i, path)) => {
+                    log(RETRO_LOG_WARN, &format!("start disc {} ({}) is not in the list; starting on the first", i, path));
+                    0
+                }
+                None => 0,
+            };
+            let disc = paths[index].clone();
+            log(RETRO_LOG_INFO, &format!("disc {} of {}: {}", index + 1, paths.len(), disc.display()));
+            let mut d = lock(&DISCS);
+            d.paths = paths;
+            d.index = index;
+            d.inserted = index;
+            d.ejected = false;
+            Ok(Some(disc))
+        }
+
+        // Called from unload: no list outlives its game.
+        pub fn clear() {
+            let mut d = lock(&DISCS);
+            d.paths.clear();
+            d.index = 0;
+            d.inserted = 0;
+            d.ejected = false;
+        }
+
+        unsafe extern "C" fn set_eject_state(ejected: bool) -> bool {
+            guard("set_eject_state", false, true, || {
+                let (path, index) = {
+                    let mut d = lock(&DISCS);
+                    if ejected || !d.ejected {
+                        d.ejected = ejected;
+                        return true;
+                    }
+                    d.ejected = false;
+                    if d.index == d.inserted || d.index >= d.paths.len() {
+                        return true;
+                    }
+                    (d.paths[d.index].clone(), d.index)
+                };
+                let mut core = lock(&CORE);
+                let Some(m) = core.machine.as_mut() else { return false };
+                match m.bus.change_disc(&path) {
+                    Ok(()) => {
+                        if let Some(spec) = core.spec.as_mut() {
+                            spec.disc = Some(path.clone());
+                        }
+                        lock(&DISCS).inserted = index;
+                        log(RETRO_LOG_INFO, &format!("disc {} in: {}", index + 1, path.display()));
+                        true
+                    }
+                    Err(e) => {
+                        log(RETRO_LOG_ERROR, &format!("cannot change to disc {}: {}", path.display(), e));
+                        false
+                    }
+                }
+            })
+        }
+
+        unsafe extern "C" fn get_eject_state() -> bool {
+            guard("get_eject_state", false, false, || lock(&DISCS).ejected)
+        }
+
+        unsafe extern "C" fn get_image_index() -> c_uint {
+            guard("get_image_index", 0, false, || lock(&DISCS).index as c_uint)
+        }
+
+        // Only with the tray open; an index past the last is no disc.
+        unsafe extern "C" fn set_image_index(index: c_uint) -> bool {
+            guard("set_image_index", false, true, || {
+                let mut d = lock(&DISCS);
+                if !d.ejected {
+                    return false;
+                }
+                d.index = index as usize;
+                true
+            })
+        }
+
+        unsafe extern "C" fn get_num_images() -> c_uint {
+            guard("get_num_images", 0, false, || lock(&DISCS).paths.len() as c_uint)
+        }
+
+        unsafe extern "C" fn replace_image_index(index: c_uint, info: *const retro_game_info) -> bool {
+            guard("replace_image_index", false, true, || {
+                let mut d = lock(&DISCS);
+                let i = index as usize;
+                if !d.ejected || i >= d.paths.len() {
+                    return false;
+                }
+                // SAFETY: a null `info` removes the disc; otherwise the frontend's, valid for this call.
+                match unsafe { info.as_ref() } {
+                    None => {
+                        d.paths.remove(i);
+                        if d.inserted > i {
+                            d.inserted -= 1;
+                        }
+                    }
+                    Some(g) if !g.path.is_null() => {
+                        // SAFETY: non-null NUL-terminated path string.
+                        d.paths[i] = PathBuf::from(unsafe { CStr::from_ptr(g.path) }.to_string_lossy().into_owned());
+                    }
+                    Some(_) => return false,
+                }
+                true
+            })
+        }
+
+        unsafe extern "C" fn add_image_index() -> bool {
+            guard("add_image_index", false, true, || {
+                let mut d = lock(&DISCS);
+                if !d.ejected {
+                    return false;
+                }
+                d.paths.push(PathBuf::new());
+                true
+            })
+        }
+
+        unsafe extern "C" fn set_initial_image(index: c_uint, path: *const c_char) -> bool {
+            guard("set_initial_image", false, true, || {
+                // SAFETY: null or a NUL-terminated string valid for this call.
+                let p = if path.is_null() { String::new() } else { unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned() };
+                lock(&DISCS).initial = Some((index as usize, p));
+                true
+            })
+        }
+
+        fn copy_out(text: &str, out: *mut c_char, len: usize) -> bool {
+            if out.is_null() || len == 0 {
+                return false;
+            }
+            let bytes = text.as_bytes();
+            let n = bytes.len().min(len - 1);
+            // SAFETY: the frontend's buffer of `len` bytes.
+            unsafe {
+                std::ptr::copy_nonoverlapping(bytes.as_ptr() as *const c_char, out, n);
+                *out.add(n) = 0;
+            }
+            true
+        }
+
+        unsafe extern "C" fn get_image_path(index: c_uint, out: *mut c_char, len: usize) -> bool {
+            guard("get_image_path", false, false, || {
+                let d = lock(&DISCS);
+                d.paths.get(index as usize).is_some_and(|p| copy_out(&p.to_string_lossy(), out, len))
+            })
+        }
+
+        unsafe extern "C" fn get_image_label(index: c_uint, out: *mut c_char, len: usize) -> bool {
+            guard("get_image_label", false, false, || {
+                let d = lock(&DISCS);
+                d.paths
+                    .get(index as usize)
+                    .and_then(|p| p.file_stem())
+                    .is_some_and(|s| copy_out(&s.to_string_lossy(), out, len))
+            })
+        }
+    }
+	RUST
+    grep -q '^mod disc_control {$' "$OCDI_LIB" || {
+        echo "opencdi disc patch did not append its module" >&2
+        exit 1
+    }
+    # And the shapes the patch uses, which nothing would otherwise check:
+    # the swap OpenCDi's own program uses, and the slave's notice in it.
+    if ! grep -qF 'pub fn change_disc<P: AsRef<Path>>(&mut self, path: P) -> Result<(), Box<dyn std::error::Error>> {' "$SRC/src/bus.rs" ||
+        ! sed -n '/pub fn change_disc</,/^    }$/p' "$SRC/src/bus.rs" | grep -qF 'self.slave.notify_disc_swapped(is_data);'; then
+        echo "opencdi: CdiBus::change_disc no longer sends notify_disc_swapped; check the disc patch" >&2
+        exit 1
+    fi
+    # PLAY CD-I (#821), our second patch, offered to OpenCDi with the first:
+    # its libretro core boots to the CD-i's own menu and waits there for a
+    # click on PLAY CD-I, which OpenCDi's own program (its autoplay function in
+    # src/main.rs) makes for the player. This copies that function into the
+    # core, step for step: the shell-ready long, the clicks at the same frames
+    # and spot, the player's input held back meanwhile, and the end once the
+    # disc's program runs in RAM, with one change: that end is not taken while
+    # the shell says it is still up (the comment in the module says why). It is on by default and the option
+    # opencdi_autoplay turns it off, as the program's --no-autoplay does. It
+    # goes in the state, so a load never clicks again.
+    ocdi_once \
+        $'const OPT_CURSOR_BOOST: &CStr = c"opencdi_cursor_boost";\n' \
+        $'const OPT_CURSOR_BOOST: &CStr = c"opencdi_cursor_boost";\nconst OPT_AUTOPLAY: &CStr = c"opencdi_autoplay";\n'
+    ocdi_once \
+        'static OPTIONS: Table<[retro_core_option_definition; 13]>' \
+        'static OPTIONS: Table<[retro_core_option_definition; 14]>'
+    ocdi_once \
+        '    retro_core_option_definition { key: std::ptr::null(), desc: std::ptr::null()' \
+        $'    retro_core_option_definition {\n        key: OPT_AUTOPLAY.as_ptr(),\n        desc: c"Start the disc automatically (restart)".as_ptr(),\n        info: c"on clicks PLAY CD-I in the BIOS shell once it is ready, as the standalone OpenCDi does; off leaves the shell waiting for the player, as its --no-autoplay does. Takes effect when content is loaded.".as_ptr(),\n        values: option_values(&[(c"on", c"on"), (c"off", c"off")]),\n        default_value: c"on".as_ptr(),\n    },\n    retro_core_option_definition { key: std::ptr::null(), desc: std::ptr::null()'
+    ocdi_once \
+        'static VARIABLES: Table<[retro_variable; 13]>' \
+        'static VARIABLES: Table<[retro_variable; 14]>'
+    ocdi_once \
+        '    retro_variable { key: std::ptr::null(), value: std::ptr::null() },' \
+        $'    retro_variable { key: OPT_AUTOPLAY.as_ptr(), value: c"Start the disc automatically (restart); on|off".as_ptr() },\n    retro_variable { key: std::ptr::null(), value: std::ptr::null() },'
+    ocdi_once \
+        $'    rtc_seeded: bool,\n}' \
+        $'    rtc_seeded: bool,\n    autoplay: autoplay::Autoplay,\n}'
+    ocdi_once \
+        $'    rtc_seeded: false,\n});' \
+        $'    rtc_seeded: false,\n    autoplay: autoplay::Autoplay::new(),\n});'
+    ocdi_once \
+        $'                core.input.reset();\n                core.deinterlacer.reset();' \
+        $'                core.input.reset();\n                core.autoplay.reset();\n                core.deinterlacer.reset();'
+    ocdi_once \
+        '    let cursor_config = read_cursor_config();' \
+        $'    let cursor_config = read_cursor_config();\n    let autoplay_on = option_value(OPT_AUTOPLAY).as_deref() != Some("off");'
+    ocdi_once \
+        $'    core.input.reset();\n    core.input.config = cursor_config;' \
+        $'    core.input.reset();\n    core.input.config = cursor_config;\n    core.autoplay.enabled = autoplay_on;\n    core.autoplay.reset();'
+    ocdi_once \
+        $'            rtc_seeded,\n            ..\n        } = &mut *core;' \
+        $'            rtc_seeded,\n            autoplay,\n            ..\n        } = &mut *core;'
+    ocdi_once \
+        '        let speed_changed = input.apply(cb.input_state, &mut m.bus);' \
+        $'        if autoplay.step(m) {\n            input.reset(); // the program puts its pointer back in the middle at this point too\n        }\n        // As the program skips update_input while it clicks.\n        let speed_changed = if autoplay.holds_pointer(m) { None } else { input.apply(cb.input_state, &mut m.bus) };'
+    ocdi_once \
+        '    let Core { machine, input, state_buf, .. } = core;' \
+        '    let Core { machine, input, state_buf, autoplay, .. } = core;'
+    ocdi_once \
+        '    input.save(&mut fe);' \
+        $'    input.save(&mut fe);\n    autoplay.save(&mut fe);'
+    ocdi_once \
+        '        let Core { machine, input, .. } = &mut *core;' \
+        '        let Core { machine, input, autoplay, .. } = &mut *core;'
+    ocdi_once \
+        $'            input.reset();\n            return false;\n        }\n        true' \
+        $'            input.reset();\n            return false;\n        }\n        autoplay.load_or_launched(&mut r);\n        true'
+    grep -q '^mod autoplay' "$OCDI_LIB" && {
+        echo "opencdi: lib.rs already has an autoplay module" >&2
+        exit 1
+    }
+    sed 's/^    //' >>"$OCDI_LIB" <<-'RUST'
+    // cabinetos: PLAY CD-I clicked for the player (CabinetOS #821), as OpenCDi's own
+    // program does it (the autoplay function in OpenCDi's src/main.rs; src/bin/harness.rs and
+    // examples/test_host.rs do the same). Once the Mono-I shell says it is ready,
+    // the pointer goes to PLAY CD-I and presses it twice over four seconds, and the
+    // player's input waits until the disc's own program runs in RAM or the shell
+    // has closed. opencdi_autoplay off leaves the shell waiting, as --no-autoplay.
+    mod autoplay {
+        use super::*;
+        use opencdi::bus::CdiBus;
+
+        #[derive(Clone)]
+        pub struct Autoplay {
+            pub enabled: bool,
+            frames: u64,
+            launched: bool,
+            ready: u32,
+        }
+        // In the state, as the program keeps it with its own, so a load never clicks again.
+        opencdi::impl_state!(Autoplay { frames, launched, ready } skip { enabled });
+
+        fn send_pointer(bus: &mut CdiBus, x: i32, y: i32, buttons: u8) {
+            match bus.mono4.as_deref_mut() {
+                Some(m4) => m4.ikat.update_pointer(x, y, buttons),
+                None => bus.slave.update_mouse(x, y, buttons),
+            }
+        }
+
+        impl Autoplay {
+            pub const fn new() -> Self {
+                Autoplay { enabled: true, frames: 0, launched: false, ready: 0 }
+            }
+
+            // Power on: the clicks may run again; the option stays.
+            pub fn reset(&mut self) {
+                *self = Autoplay { enabled: self.enabled, ..Autoplay::new() };
+            }
+
+            // The program's update_input stands aside on the same test.
+            pub fn holds_pointer(&self, m: &Machine) -> bool {
+                !self.launched && m.bus.cdrom.is_some() && m.bus.mono4.is_none() && self.enabled && self.ready < 240
+            }
+
+            // Once a frame, before input and run_frame. True on the frame the disc's program takes over.
+            pub fn step(&mut self, m: &mut Machine) -> bool {
+                let mut just_launched = false;
+                if m.bus.cdrom.is_some() && !self.launched {
+                    let shell_state = if m.bus.dvc.is_fitted() {
+                        let s = m.bus.peek_long(0x00D08090u32.wrapping_add(0xFFFF9172)).unwrap_or(0);
+                        if s >= 2 { s } else { m.bus.peek_long(0x0000C000u32.wrapping_add(0xFFFF9172)).unwrap_or(0) }
+                    } else {
+                        m.bus.peek_long(0x0000C000u32.wrapping_add(0xFFFF9172)).unwrap_or(0)
+                    };
+                    // The shell click targets the Mono-I shell; on the 490 the player clicks Play.
+                    if shell_state >= 2 && m.bus.mono4.is_none() && self.enabled {
+                        if self.ready < 240 {
+                            self.ready += 1;
+                            let btn = match self.ready {
+                                1 | 50 | 150 | 200 => Some(0),
+                                26 | 176 => Some(1),
+                                _ => None,
+                            };
+                            if let Some(b) = btn {
+                                if b == 1 {
+                                    log(RETRO_LOG_INFO, &format!("BIOS shell ready (state {}): clicking PLAY CD-I", shell_state));
+                                }
+                                send_pointer(&mut m.bus, 575, 335, b);
+                            }
+                        }
+                    } else if self.ready > 0 {
+                        // The shell took the click and closed; never a second one.
+                        self.ready = 240;
+                    }
+                    // Not while the shell still says it is up: the one change from the
+                    // program. With the video cartridge fitted the shell itself can be
+                    // running in 0xD0xxxx as it comes up, and the program's test alone
+                    // then ends the clicks before the first (seen on every second start
+                    // of a game, its NVRAM saved; CabinetOS #821).
+                    let pc = m.cpu.pc;
+                    if ((0x0001_0000..0x0030_0000).contains(&pc) || (0x00D0_0000..0x00E0_0000).contains(&pc)) && self.frames > 250 && shell_state < 2 {
+                        log(RETRO_LOG_INFO, &format!("disc program running in RAM (PC=0x{:06X}); the pointer is the player's", pc));
+                        self.launched = true;
+                        m.bus.slave.clear_unread_pointer_click();
+                        send_pointer(&mut m.bus, 384, 280, 0);
+                        just_launched = true;
+                    }
+                }
+                self.frames += 1;
+                just_launched
+            }
+
+            // A state saved before this section existed was saved in a game: nothing is clicked into it.
+            pub fn load_or_launched(&mut self, r: &mut Reader) {
+                let mut a = self.clone();
+                match a.load(r) {
+                    Ok(()) => *self = a,
+                    Err(_) => self.launched = true,
+                }
+            }
+        }
+    }
+	RUST
+    grep -q '^mod autoplay {$' "$OCDI_LIB" || {
+        echo "opencdi autoplay patch did not append its module" >&2
+        exit 1
+    }
+    # And that it still matches the program it copies: the same spot, the
+    # same press frames and the same shell-ready long in OpenCDi's autoplay function.
+    OCDI_MAIN="$SRC/src/main.rs"
+    for line in 'send_pointer(&mut m.bus, 575, 335, b);' '26 | 176 => Some(1),' \
+        'm.bus.peek_long(0x0000C000u32.wrapping_add(0xFFFF9172)).unwrap_or(0)' \
+        'send_pointer(&mut m.bus, 384, 280, 0);' 'self.frame_count > 250 {'; do
+        grep -qF "$line" "$OCDI_MAIN" || {
+            echo "opencdi: the autoplay function in src/main.rs changed ($line); bring the autoplay patch in line" >&2
+            exit 1
+        }
+    done
+    # What the console leans on without patching it (docs/reference/
+    # other-projects.md): the RetroPad's B, Y and A as the CD-i's buttons 1,
+    # 2 and both, which the console's A-and-Y swap assumes (core_input.cpp,
+    # swapAAndY); the gun read as libretro's pointer on port 0 alone
+    # (lightgun.cpp, takes); and the name the swap is keyed on (core.cpp).
+    OCDI_IN="$SRC/crates/opencdi-libretro/src/input.rs"
+    for check in "$SRC/src/input_script.rs|if self.held(PadButton::B) { m |= BTN_1; }" \
+        "$SRC/src/input_script.rs|if self.held(PadButton::Y) { m |= BTN_2; }" \
+        "$SRC/src/input_script.rs|if self.held(PadButton::A) { m |= BTN_3; }" \
+        "$OCDI_IN|(RETRO_DEVICE_ID_JOYPAD_Y, PadButton::Y)," \
+        "$OCDI_IN|unsafe { f(0, device, index, id) };" \
+        "$OCDI_IN|q(RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED) != 0," \
+        "$OCDI_LIB|library_name: c\"OpenCDI\".as_ptr(),"; do
+        grep -qF "${check#*|}" "${check%%|*}" || {
+            echo "opencdi: ${check%%|*} no longer has: ${check#*|}" >&2
+            exit 1
+        }
+    done
+    echo "patched: OpenCDi's disc drive and .m3u lists, and PLAY CD-I"
 fi
 
 # platform=unix is the core's own Linux case, and on every Makefile-based core
@@ -1024,6 +1727,17 @@ if [ "$BUILDSYS" = cmake ]; then
                cmake -S /src -B /src/.cabinetos-build "$@" \
                && cmake --build /src/.cabinetos-build --target "$target" -j'"$(nproc)" \
         _ "$CMAKE_TARGET" "${CMAKEARGS[@]}"
+elif [ "$BUILDSYS" = cargo ]; then
+    # A Rust core: cargo builds the arm's one package (CARGO_PACKAGE) from
+    # the core's own Cargo.lock (--locked), into a target folder outside the
+    # checkout, and the one library it makes is copied into
+    # .cabinetos-build/, so the search below finds one core: cargo keeps a
+    # second copy of it in its deps/ folder.
+    podman run --rm -v "$SRC":/src:Z -w /src "$BUILDER" \
+        sh -c 'cargo build --release --locked -p "$1" --target-dir /tmp/cargo-target \
+               && mkdir -p /src/.cabinetos-build \
+               && cp /tmp/cargo-target/release/lib*_libretro.so /src/.cabinetos-build/' \
+        _ "$CARGO_PACKAGE"
 else
     podman run --rm -v "$SRC":/src:Z -w /src \
         -e GIT_CONFIG_COUNT=1 \

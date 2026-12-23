@@ -31,7 +31,7 @@ std::vector<bool> inOrder(const std::vector<int>& from) {
 }  // namespace
 
 void Glide::start(const std::vector<int>& from, const std::vector<Point>& was,
-                  const std::vector<Point>& now) {
+                  const std::vector<Point>& now, bool acrossLines) {
     const std::vector<bool> kept = inOrder(from);
     offset_.assign(now.size(), Point{});
     coming_.assign(now.size(), true);
@@ -41,7 +41,7 @@ void Glide::start(const std::vector<int>& from, const std::vector<Point>& was,
         if (f < 0 || f >= static_cast<int>(was.size()) || !kept[i]) continue;
         const Point d{was[static_cast<size_t>(f)].x - now[i].x, was[static_cast<size_t>(f)].y - now[i].y};
         // One that wrapped onto another line would cross the whole screen.
-        if (std::fabs(d.x) > 0.5f && std::fabs(d.y) > 0.5f) continue;
+        if (!acrossLines && std::fabs(d.x) > 0.5f && std::fabs(d.y) > 0.5f) continue;
         offset_[i] = d;
         coming_[i] = false;
         slid[static_cast<size_t>(f)] = true;

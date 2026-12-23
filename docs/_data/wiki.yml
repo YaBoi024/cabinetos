@@ -9,7 +9,8 @@
 #   Settings   what is changed once and left.
 #   Help       for looking things up.
 # A group with no section name draws no heading. A page that is not .md (the
-# controls guide) is in the side list but not in the previous and next links.
+# controls guide, the instruction booklet) is in the side list but not in the
+# previous and next links.
 - pages:
     - { file: README.md, title: Wiki home }
 - section: Set it up
@@ -19,6 +20,7 @@
     - { file: first-run.md, title: First run }
     - { file: romm.md, title: Your RomM server }
     - { file: controllers.md, title: Controllers and Bluetooth }
+    - { file: light-guns.md, title: Sinden light guns }
     - { file: network.md, title: Wi-Fi and network }
     - { file: drives.md, title: Drives and storage }
 - section: Playing
@@ -36,7 +38,11 @@
   pages:
     - { file: systems.md, title: "Systems, formats and BIOS" }
     - { file: arcade.md, title: Arcade }
+    - { file: linux-arcade.md, title: Linux arcade games }
+    - { file: windows-arcade.md, title: Windows Arcade }
+    - { file: pinball.md, title: Pinball }
     - { file: discs.md, title: Games on several discs }
+    - { file: game-updates-and-dlc.md, title: Game updates and DLC }
 - section: Settings
   pages:
     - { file: picture.md, title: Display and Sound }
@@ -47,5 +53,6 @@
   pages:
     - { file: navigation.md, title: Buttons and shortcuts }
     - { file: controls.pdf, title: Controls guide }
+    - { file: booklet.pdf, title: Instruction booklet }
     - { file: troubleshooting.md, title: When something is wrong }
     - { file: changelog.md, title: What's new }

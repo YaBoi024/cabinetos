@@ -64,7 +64,7 @@ unasked.
 
 1. **Find the pin and when it was set.** A core: `REPO` and `COMMIT` in its
    `case` arm in `cores/build-core.sh`. Others: the other `cores/build-*.sh`
-   (PCSX2, Cemu, sm2-emu, Supermodel, Sunshine), MAME's `MAME_COMMIT` in
+   (PCSX2, Cemu, sm2-emu, Supermodel, xemu-chihiro, Sunshine), MAME's `MAME_COMMIT` in
    `cores/fetch-mame.sh` (a libretro/mame commit, built once and downloaded),
    `build_files/install-*.sh` and
    `system_files/usr/share/cabinetos/flatpaks.list`. Date it with
@@ -81,7 +81,7 @@ unasked.
    the emulator's name), `docs/lessons/emulators.md`, and the index in
    `docs/PROJECT.md`. The changelog says what was fixed, not what is wrong, so
    it is not evidence for B.
-4. **D:** the patches table in `docs/ARCHITECTURE.md`, "Moved by a pin of
+4. **D:** the patches table in `docs/reference/other-projects.md`, "Moved by a pin of
    ours". For each patch we carry for this emulator, find the upstream commit
    that fixed its report, then run
    `gh api repos/<owner>/<repo>/compare/<fix>...<our pin> --jq .status`:
@@ -113,9 +113,11 @@ unasked.
    carries it, not a quiet stretch past it; where the fix exists only in a
    large jump, the move still needs everything step 7 names, with saves and
    states tried first. Security is a reason to move, never a reason to rush.
-7. **Cost:** this emulator's row in "Moved by a pin of ours": what we lean on
+7. **Cost:** this emulator's row in `docs/reference/other-projects.md`, "Moved by a pin of ours": what we lean on
    and what is checked when the pin moves. Choose the target build after a quiet
-   stretch of upstream history, not the newest commit. Search upstream's open
+   stretch of upstream history, not the newest commit (Windows Arcade's loader
+   is the exception: its newest release, docs/decisions/
+   2026-12-11-windowsarcadeloader-newest-release.md). Search upstream's open
    issues for regressions reported since the pin, and note each with its cause
    and any fix inside the range. A Yes also names the work the move starts:
    CONTRIBUTING.md, "Duties that come with some changes".

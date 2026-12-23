@@ -107,6 +107,10 @@ struct Coverage {
     // the fight stick, Controls, holding Start, the saves and
     // RetroAchievements ask, since Flycast plays Dreamcast discs as well.
     bool arcade = false;
+    // A LIGHT-GUN GAME (#575), playable now or "Needs a light gun": one a
+    // LinkUp friend never plays, a gun plugged in here or not
+    // (linkup::friendCanPlay).
+    bool lightGun = false;
 };
 
 // The file a core was built into, given the manifest's name for it.

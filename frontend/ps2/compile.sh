@@ -45,11 +45,35 @@ FLAGS=$(python3 -c "$EXTRACT" "$BUILD/compile_commands.json")
 
 echo "host layer: compiling with $(echo "$FLAGS" | wc -w) flags from PCSX2's own build"
 
-# -I/src/cabinet-ps2 so the two files find their own header; everything else is
-# PCSX2's.
-for f in CabinetPS2Host CabinetPS2Bios CabinetPS2HostStubs CabinetPS2Pad CabinetPS2Audio CabinetPS2Bridge CabinetPS2Probe; do
+# PCSX2'S OWN LIST OF THE GAMES THAT TAKE A GUNCON 2 (#575): the disc codes in
+# its GunCon 2's table of screen settings, s_game_config in
+# pcsx2/USB/usb-lightgun/guncon2.cpp, read from the source being built, so the
+# list moves with the pin. A row commented out there is no row here. The
+# table gone, or shrunk to a handful, stops the build: CabinetPS2Gun.cpp
+# would otherwise call no game a gun game, and nothing would say so.
+python3 - /src/pcsx2/USB/usb-lightgun/guncon2.cpp "$BUILD/CabinetPS2GunGames.inc" <<'PY'
+import re, sys
+src = open(sys.argv[1], encoding="utf-8").read()
+table = re.search(r"s_game_config\[\]\s*=\s*\{(.*?)\n\s*\};", src, re.S)
+if not table:
+    sys.exit("guncon2.cpp has no s_game_config table: PCSX2's list of GunCon 2 games moved")
+codes = []
+for line in table.group(1).splitlines():
+    row = re.match(r'\s*\{\s*"([A-Z]{4}-[0-9]{5})"', line)
+    if row and row.group(1) not in codes:
+        codes.append(row.group(1))
+if len(codes) < 20:
+    sys.exit(f"only {len(codes)} games in PCSX2's GunCon 2 table; it was 30 at v2.8.2")
+with open(sys.argv[2], "w", encoding="utf-8") as out:
+    out.write("".join(f'"{code}",\n' for code in codes))
+print(f"host layer: {len(codes)} GunCon 2 games from PCSX2's own table")
+PY
+
+# -I/src/cabinet-ps2 so the files find their own headers, -I$BUILD for the
+# list just written; everything else is PCSX2's.
+for f in CabinetPS2Host CabinetPS2Bios CabinetPS2HostStubs CabinetPS2Pad CabinetPS2Gun CabinetPS2Audio CabinetPS2Bridge CabinetPS2Probe; do
     # shellcheck disable=SC2086  # FLAGS is a deliberately word-split flag list
-    clang++ $FLAGS -I/src/cabinet-ps2 -DCABINETOS_PS2_VERSION="\"$VERSION\"" \
+    clang++ $FLAGS -I/src/cabinet-ps2 -I"$BUILD" -DCABINETOS_PS2_VERSION="\"$VERSION\"" \
         -c "/src/cabinet-ps2/$f.cpp" -o "$BUILD/$f.o"
 done
 
@@ -100,7 +124,7 @@ fi
 
 # shellcheck disable=SC2086  # SYS is a deliberately word-split flag list
 clang++ -o "$BUILD/cabinet-ps2-probe" \
-    "$BUILD/CabinetPS2Host.o" "$BUILD/CabinetPS2Bios.o" "$BUILD/CabinetPS2HostStubs.o" "$BUILD/CabinetPS2Pad.o" \
+    "$BUILD/CabinetPS2Host.o" "$BUILD/CabinetPS2Bios.o" "$BUILD/CabinetPS2HostStubs.o" "$BUILD/CabinetPS2Pad.o" "$BUILD/CabinetPS2Gun.o" \
     "$BUILD/CabinetPS2Audio.o" "$BUILD/CabinetPS2Probe.o" \
     -Wl,--start-group \
     "${PCSX2_LINK[@]}" "$BUILD/common/libcommon.a" \
@@ -152,7 +176,7 @@ echo "host layer: linked $BUILD/cabinet-ps2-probe"
 # CabinetPS2Bridge.cpp says why and what it does instead.
 clang++ -shared -Wl,-z,defs -Wl,-rpath,'$ORIGIN' -Wl,--disable-new-dtags -o "$BUILD/cabinetos-ps2.so" \
     -Wl,--wrap=_ZN12InputManager24SetPadVibrationIntensityEjff \
-    "$BUILD/CabinetPS2Host.o" "$BUILD/CabinetPS2Bios.o" "$BUILD/CabinetPS2HostStubs.o" "$BUILD/CabinetPS2Pad.o" \
+    "$BUILD/CabinetPS2Host.o" "$BUILD/CabinetPS2Bios.o" "$BUILD/CabinetPS2HostStubs.o" "$BUILD/CabinetPS2Pad.o" "$BUILD/CabinetPS2Gun.o" \
     "$BUILD/CabinetPS2Audio.o" "$BUILD/CabinetPS2Bridge.o" \
     -Wl,--start-group \
     "${PCSX2_LINK[@]}" "$BUILD/common/libcommon.a" \
@@ -172,7 +196,8 @@ int main(int argc, char** argv) {
     void* h = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!h) { printf("dlopen FAILED: %s\n", dlerror()); return 1; }
     const char* needed[] = {"cps2_start","cps2_stop","cps2_running","cps2_set_pad",
-                            "cps2_take_frame","cps2_drain_audio","cps2_version", 0};
+                            "cps2_take_frame","cps2_drain_audio","cps2_version",
+                            "cps2_gun_game","cps2_set_guns","cps2_set_gun", 0};
     for (int i = 0; needed[i]; i++)
         if (!dlsym(h, needed[i])) { printf("missing %s\n", needed[i]); return 1; }
     printf("dlopen ok, every entry point resolves\n");

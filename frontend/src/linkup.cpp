@@ -88,7 +88,7 @@ void App::applyLinkUp(const screens::Result& res) {
 bool App::linkupFriendCanPlay(int cardIndex) const {
     if (cardIndex < 0 || cardIndex >= static_cast<int>(cards.size())) return false;
     const design::Card& c = cards[static_cast<size_t>(cardIndex)];
-    return c.unavailable.empty() && !c.needsRemote;
+    return linkup::friendCanPlay(c.unavailable.empty(), c.needsRemote, c.lightGun);
 }
 
 // The Library chooses the game. A press on a game comes back to linkupPickedGame.
@@ -129,6 +129,9 @@ bool App::linkupPickedGame(int cardIndex) {
     const design::Card& card = cards[static_cast<size_t>(cardIndex)];
     sound::play(sound::Cue::Activate);
     linkupGameId = card.id;
+    // THE CONTROLLER THAT PICKED THE GAME LEADS IT, for the first game and
+    // every next one (players::startedBy, through linkupStartGame).
+    linkupLead = lastPressPad;
     if (linkupNextOpen) linkupNextStarts(card.title);
     else linkupInvite(card.title);
     return true;
@@ -366,6 +369,11 @@ void App::linkupJoin(const linkup::Friend& f) {
         linkupGalleryJoined(f.game);
     } else {
         linkupSendJoin(f);
+        // THE CONTROLLER THAT PRESSED JOIN IS THE ONE SENT, with its rumble
+        // and tilt, for the whole session: player 1 here, which is what
+        // linkup_pad.cpp reads. The session is this console's game
+        // (frame.cpp), so the numbers go back as it ends.
+        players::startedBy(lastPressPad);
     }
 }
 
@@ -421,4 +429,45 @@ void App::linkupPausePanel(const std::string& title) {
     linkupPanel(title, "", {}, 0, [](int) {});
     choiceScreen.setPrompt("Press", "A", "to resume");
     choiceScreen.setOnlyA(true);
+}
+
+// ---- Each frame -----------------------------------------------------------
+
+// Before the frame is drawn (frame.cpp), which is what the picture rule needs (linkupsession.cpp).
+void App::tickLinkUp(float dt) {
+    tickLinkUpLive(dt);
+    if (linkupWaitEndsIn > 0.0f) {
+        linkupWaitEndsIn -= dt;
+        linkupPlay.setFade(design::easeInOut((linkupWaitEndsIn - kWaitEndsGap) / kWaitEndsFade));
+        if (linkupWaitEndsIn <= 0.0f && linkupWaitEndsThen) {
+            const auto then = std::move(linkupWaitEndsThen);
+            linkupWaitEndsThen = nullptr;
+            then();
+        }
+    }
+    if (linkupPairingLeft > 0.0f) {
+        linkupPairingLeft -= dt;
+        if (linkupPairingLeft <= 0.0f) {
+            if (linkupGallery) {
+                linkUp.paired = true;
+                linkUp.server = linkupPairingAddress;
+                linkUp.instead.clear();
+                refreshLinkUpScreen();
+                buildSettings();
+                menuNotice.text.clear();
+            } else {
+                // Nothing came back at all: the program never got as far as asking.
+                linkupPairingCode.clear();
+                menuNotice.say("Can't reach that server", Tone::Problem);
+                if (!linkUp.paired) linkupWantProgram(false);
+            }
+        }
+    }
+    if (linkupNextOpen) {
+        linkupNextLeft -= dt;
+        if (linkupNextLeft <= 0.0f) linkupNextRanOut();
+    }
+    // Backed out of the Library without picking: the pick is over.
+    if (linkUp.picking && here() != Screen::Library && here() != Screen::Grid) linkupEndPick();
+    linkupGalleryTick(dt);
 }

@@ -88,6 +88,7 @@ private:
     float anchorRight_ = ui::kCanvasWidth - 60.0f;
     float anchorTop_ = 150.0f;
     design::Animated focus_;
+    design::LeftFocus left_;  // the row focus just left
     design::Animated appear_;
 };
 

@@ -180,13 +180,18 @@ int test() {
     check(read(1, Sensor::Gyro, v) && is(v, -0.75f, 0.25f, 1.0f),
           "and the seat's request turns it on with nothing asked again");
 
-    // A swap moves the request with the seat, not the pad.
-    check(players::swap(0, 1), "a swap puts the sensor pad in seat 1");
+    // A game started by the sensor pad (players::startedBy) puts it in seat
+    // 1, and the request moves with the seat, not the pad.
+    players::startedBy(again);
+    players::setInGame(true);
+    check(players::playerOf(again) == 0, "a game started by the sensor pad puts it in seat 1");
     check(read(0, Sensor::Gyro, v),
           "seat 1 was asked earlier, when its pad had none, so the sensor pad there reads now");
     check(!read(1, Sensor::Gyro, v) && is(v, 0, 0, 0), "seat 2 now holds the plain pad and reads nothing");
     check(set(0, Sensor::Gyro, false) && !read(0, Sensor::Gyro, v), "seat 1 turned off reads nothing");
-    check(players::swap(0, 1) && read(1, Sensor::Gyro, v), "swapped back, seat 2 reads its gyroscope again");
+    players::setInGame(false);
+    check(players::playerOf(again) == 1 && read(1, Sensor::Gyro, v),
+          "the game over, the sensor pad is back in seat 2 and reads its gyroscope again");
 
     reset();
     check(!read(1, Sensor::Gyro, v) && !read(1, Sensor::Accel, v), "after reset no seat reads anything");

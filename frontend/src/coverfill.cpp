@@ -1,13 +1,16 @@
 // The Library's platform covers, fetched behind Home, and the frame's
 // share of what arrived (#398, restructure batch d). Their start at boot
 // is in startup.cpp's startBrowsing, with the sweep of the cover cache.
+// And the games' tile covers made ahead (pumpCoversAhead, covertiles.h).
 
 #include "app.h"
 
 #include <cstdio>
+#include <unordered_set>
 #include <utility>
 
 #include "covercache.h"
+#include "screenparts.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
 
@@ -135,4 +138,27 @@ void App::drainCovers() {
         if (!arrived.empty() && coverFill.next.load() >= coverFill.want.size())
             covercache::saveTiles(lib.tileCache);
     }
+}
+
+// THE GAMES' TILE COVERS, MADE AHEAD (covertiles.h). Held while a game is on,
+// so a core never shares the drive, the network or a CPU with it, and while
+// any cover asked for is still waiting, so what is on the screen is never
+// behind it. The shelves first, then every game in the library's order.
+void App::pumpCoversAhead() {
+    coversAhead.hold(playing || standaloneRun.active() || images.pendingCount() > 0);
+    if (cards.size() == coversAheadOffered) return;
+    coversAheadOffered = cards.size();
+    std::vector<std::string> keys;
+    std::unordered_set<std::string> seen;
+    auto add = [&](int i) {
+        if (i < 0 || i >= static_cast<int>(cards.size())) return;
+        const Card& c = cards[static_cast<size_t>(i)];
+        std::string key = covertiles::tileFor(c.cover, c.coverLarge);
+        if (covertiles::owns(key) && seen.insert(key).second) keys.push_back(std::move(key));
+    };
+    for (const int i : shelf) add(i);
+    for (const int i : favorites) add(i);
+    for (size_t i = 0; i < cards.size(); ++i) add(static_cast<int>(i));
+    std::fprintf(stderr, "[covers] ahead: %zu games' covers to check\n", keys.size());
+    coversAhead.offer(std::move(keys));
 }

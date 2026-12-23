@@ -145,10 +145,12 @@ void App::gameEventEnded(int64_t playedMs) {
 
 // Once a frame: the pause menu over a game, a core's or an emulator's. A
 // quit waiting on a core still booting is the menu still up, so Exit to Home
-// never says resumed before it says ended.
+// never says resumed before it says ended. The light guns' calibration screen
+// alone is no pause menu, over either.
 void App::followGameEventsPause() {
     if (!gameevents::on() || !gameevents::inGame(/*friendSide=*/false)) return;
-    const bool menu = (playing && (overlayOpen || exitPending)) || standalonePaused;
+    const bool menu = (playing && (overlayOpen || exitPending)) ||
+                      (standalonePaused && !standaloneCalibrating);
     if (menu != gameevents::pausedNow()) gameevents::paused(menu, gameEventsWho());
 }
 

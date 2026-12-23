@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CabinetOS Instruction Booklet</title>
+<!-- The instruction booklet, made into booklet.pdf beside it: 19 pages,
+     5.5 by 8.5 in, for reading on a phone or a screen. Its pages follow the
+     wiki pages each page's corner links to: a change there that a page here
+     repeats changes here too, and the PDF is made again.
+     The pictures come from docs/media. The fonts are Futura, Avenir Next and
+     DIN Condensed, which come with macOS: make the PDF on a Mac, from the
+     docs/wiki folder, with
+       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+         --headless=new --no-pdf-header-footer --allow-file-access-from-files \
+         --virtual-time-budget=5000 --print-to-pdf=booklet.pdf "file://$PWD/booklet.html"
+     The script at the end shrinks the pictures as the page loads, which
+     keeps the PDF small; it needs --allow-file-access-from-files. -->
+<style>
+  @page { size: 5.5in 8.5in; margin: 0; }
+  :root {
+    --ink: #ece6ff;
+    --dim: #b7acd6;
+    --deep: #120c26;
+    --key: #2a1a4f;
+    --cyan: #58e8f6;
+    --pink: #ff7ac7;
+    --amber: #ffc457;
+    --line: rgba(255,255,255,0.14);
+    --sec: var(--cyan);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--deep); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { color: var(--ink); font-family: "Avenir Next", "Avenir", sans-serif; font-size: 12px; line-height: 1.45; }
+  p { margin: 0 0 8px; }
+  b { font-weight: 700; }
+
+  /* One page: the cover's night sky, with a grid floor along the bottom. */
+  .page {
+    position: relative;
+    width: 528px;
+    height: 816px;
+    overflow: hidden;
+    padding: 46px 52px 56px 42px;
+    break-after: page;
+    background:
+      linear-gradient(180deg, rgba(18,12,38,0) 70%, rgba(201,79,156,0.35) 100%),
+      linear-gradient(180deg, #1b1036, #24154a);
+  }
+  .page.even { padding: 46px 42px 56px 52px; }
+  .page:last-child { break-after: auto; }
+  .page:not(.cover):not(.back)::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; z-index: 0;
+    background:
+      repeating-linear-gradient(90deg, rgba(88,232,246,0.28) 0 1.5px, transparent 1.5px 44px),
+      repeating-linear-gradient(180deg, rgba(88,232,246,0.28) 0 1.5px, transparent 1.5px 24px);
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000);
+    mask-image: linear-gradient(180deg, transparent, #000);
+  }
+  .page:not(.cover):not(.back) > * { position: relative; z-index: 1; }
+
+  /* Section colours. */
+  .s-start  { --sec: var(--cyan); }
+  .s-play   { --sec: var(--pink); }
+  .s-save   { --sec: var(--amber); }
+  .s-people { --sec: #9cc8f2; }
+  .s-extra  { --sec: #b59cf0; }
+
+  /* The coloured band down the outside edge, and the page number with its wiki page. */
+  .page:not(.cover):not(.back) > .band {
+    position: absolute; top: 0; bottom: 0; right: 0; width: 22px;
+    background: var(--sec);
+  }
+  .page.even > .band { right: auto; left: 0; }
+  .band .stripe { position: absolute; top: 0; bottom: 0; width: 4px; background: #fff; opacity: 0.5; left: -8px; }
+  .even .band .stripe { left: auto; right: -8px; }
+  .page:not(.cover):not(.back) > .folio {
+    position: absolute; bottom: 22px; right: 52px;
+    font-family: "Futura", sans-serif; font-weight: 700; font-size: 15px;
+    color: #fff;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .page.even > .folio { right: auto; left: 52px; flex-direction: row-reverse; }
+  .folio i { display: block; width: 46px; height: 3px; background: var(--sec); }
+  .folio a { font-family: "DIN Condensed", sans-serif; font-weight: 700; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); text-decoration: none; }
+
+  /* Headings. */
+  .kicker {
+    font-family: "DIN Condensed", sans-serif; font-weight: 700; font-size: 13px; letter-spacing: 0.24em;
+    text-transform: uppercase; color: var(--sec); margin-bottom: 2px;
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-family: "Futura", sans-serif; font-weight: 700;
+    font-size: 31px; line-height: 1.12; letter-spacing: 0.01em; text-transform: uppercase;
+    color: #fff;
+    text-shadow: 0 0 14px var(--sec), 0 0 2px var(--sec);
+  }
+  .rule { display: flex; gap: 4px; margin: 8px 0 14px; }
+  .rule i { height: 5px; border-radius: 3px; background: #fff; }
+  .rule i:nth-child(1) { width: 70px; background: var(--sec); }
+  .rule i:nth-child(2) { width: 22px; }
+  .rule i:nth-child(3) { width: 10px; opacity: 0.4; }
+  h2 {
+    margin: 14px 0 5px;
+    font-family: "Futura", sans-serif; font-weight: 700;
+    font-size: 16px; line-height: 1.1; letter-spacing: 0.01em; text-transform: uppercase; color: #fff;
+  }
+  h2:first-child { margin-top: 0; }
+  .lead { font-size: 13.5px; line-height: 1.45; margin-bottom: 12px; }
+
+  /* Buttons drawn as keys. */
+  .k {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 18px; padding: 0 6px; border-radius: 6px;
+    background: #fff; color: var(--deep);
+    font-family: "Avenir Next", sans-serif; font-size: 10px; font-weight: 700; line-height: 1;
+    vertical-align: 1px;
+  }
+  .k.face { width: 18px; min-width: 18px; padding: 0; border-radius: 50%; }
+  .k.stick { background: linear-gradient(180deg, #ff9bd6, #ff5fb8); color: var(--deep); }
+  .k.home { background: var(--amber); color: var(--deep); }
+
+  /* Numbered steps. */
+  ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  ol.steps li { position: relative; padding: 0 0 0 34px; margin: 0 0 11px; counter-increment: s; }
+  ol.steps li::before {
+    content: counter(s);
+    position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--sec); color: var(--deep);
+    font-family: "Futura", sans-serif; font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  ol.steps li b.t { display: block; font-size: 12.5px; }
+
+  /* Lists of buttons and what they do. */
+  .keys { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 6px; align-items: baseline; margin: 4px 0 8px; }
+  .keys > :nth-child(odd) { white-space: nowrap; }
+
+  ul.plain { margin: 0 0 8px; padding: 0 0 0 14px; }
+  ul.plain li { margin: 0 0 5px; }
+  ul.plain li::marker { color: var(--sec); }
+
+  /* Panels, and the cabinet buddy who gives the tips from a speech bubble. */
+  .panel { border-radius: 14px; padding: 12px 15px 6px; background: rgba(255,255,255,0.06); border: 1.5px solid var(--sec); margin: 10px 0; }
+  .tip {
+    position: relative; border-radius: 14px; padding: 16px 15px 6px 15px; margin: 18px 0 10px 92px;
+    background: var(--amber); color: var(--deep); border: 3px solid var(--deep);
+  }
+  .tip p { color: var(--deep); }
+  .tip .tag {
+    position: absolute; top: -11px; left: 14px;
+    padding: 3px 10px 2px; border-radius: 999px;
+    background: var(--pink); color: var(--deep);
+    font-family: "Futura", sans-serif; font-weight: 700; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+    transform: rotate(-3deg);
+  }
+  .tip .k { background: var(--deep); color: #fff; }
+  .tip .k.home { background: #fff; color: var(--deep); }
+  .tip::before {
+    content: ""; position: absolute; left: -15px; top: 50%; width: 22px; height: 22px; margin-top: -11px;
+    background: var(--amber); border-left: 3px solid var(--deep); border-bottom: 3px solid var(--deep);
+    transform: rotate(45deg);
+  }
+  .tip::after {
+    content: ""; position: absolute; left: -96px; top: 50%; width: 74px; height: 92px; margin-top: -40px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 100'%3E%3Crect x='6' y='4' width='68' height='90' rx='8' fill='%23f4efe0' stroke='%23120c26' stroke-width='3'/%3E%3Crect x='12' y='10' width='56' height='9' fill='%23f68cb8'/%3E%3Crect x='12' y='23' width='56' height='42' fill='%23f99a4c'/%3E%3Ccircle cx='29' cy='40' r='5' fill='%23120c26'/%3E%3Ccircle cx='51' cy='40' r='5' fill='%23120c26'/%3E%3Ccircle cx='31' cy='38' r='1.6' fill='%23fff'/%3E%3Ccircle cx='53' cy='38' r='1.6' fill='%23fff'/%3E%3Cpath d='M30 51 q10 9 20 0' stroke='%23120c26' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Crect x='2' y='70' width='76' height='14' rx='4' fill='%23dad4c3' stroke='%23120c26' stroke-width='3'/%3E%3Ccircle cx='20' cy='77' r='3' fill='%233d3548'/%3E%3Ccircle cx='40' cy='77' r='3' fill='%23e8395a'/%3E%3Ccircle cx='50' cy='77' r='3' fill='%23f5b82e'/%3E%3C/svg%3E") no-repeat center / contain;
+  }
+  .small { font-size: 10.5px; color: var(--dim); }
+
+  table.t { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  table.t th { text-align: left; font-family: "DIN Condensed", sans-serif; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sec); padding: 0 6px 4px 0; font-weight: 700; }
+  table.t td { padding: 5px 6px 5px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  table.t td:first-child { font-weight: 700; white-space: nowrap; }
+  table.msgs td:first-child { font-style: italic; white-space: normal; width: 40%; }
+
+  /* The controller picture from the one-page controls guide. */
+  .pad { display: block; width: 100%; height: auto; margin: 6px 0 8px; }
+  .pad text { font-family: "Avenir Next", sans-serif; fill: var(--ink); }
+  .pad text[font-size="11"] { fill: var(--deep); }
+  .pad .name { font-size: 12.5px; font-weight: 700; }
+  .pad .note { font-size: 11px; fill: var(--dim); }
+  .pad .lead { stroke: #a79ec2; stroke-width: 1; fill: none; }
+  .pad .dot { fill: #a79ec2; }
+
+  .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 10px 0; }
+  .three div { border-radius: 12px; background: rgba(255,255,255,0.06); border: 1.5px solid var(--sec); padding: 10px 8px 8px; text-align: center; }
+  .three .big { display: block; margin: 0 auto 6px; }
+  .three .big .k { height: 28px; min-width: 28px; font-size: 13px; }
+  .three b { display: block; font-family: "Futura", sans-serif; font-weight: 700; font-size: 15px; letter-spacing: 0.01em; text-transform: uppercase; color: #fff; }
+  .three > div > span:last-child { font-size: 10.5px; color: var(--dim); }
+
+  /* The pause menu as it looks on the TV. */
+  .screen {
+    border-radius: 16px; padding: 14px 16px; margin: 10px 0 12px;
+    background: #0d0820; border: 2px solid var(--sec); box-shadow: 0 0 0 4px rgba(255,122,199,0.18);
+    display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; row-gap: 0;
+  }
+  .screen .row { padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 11px; color: #cfc6e6; }
+  .screen .row b { display: block; color: #fff; font-size: 12px; }
+  .screen .row.on b { color: var(--cyan); }
+
+  .bigcombo { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+  .bigcombo .k { height: 34px; min-width: 46px; border-radius: 17px; font-size: 16px; }
+  .bigcombo .plus { font-family: "Futura", sans-serif; font-weight: 700; font-size: 24px; color: var(--sec); }
+  .bigcombo .what { font-family: "Futura", sans-serif; font-weight: 700; font-size: 22px; text-transform: uppercase; margin-left: 6px; color: #fff; }
+
+  /* Pictures of the TV, framed like a screenshot in an old manual. */
+  figure.shot { display: flex; align-items: flex-end; gap: 14px; margin: 16px 0 6px; }
+  figure.shot img { display: block; width: 60%; flex: none; border-radius: 8px; border: 2.5px solid var(--deep); box-shadow: 5px 5px 0 var(--sec); }
+  figure.shot figcaption { font-size: 10.5px; line-height: 1.4; color: var(--dim); padding-bottom: 2px; }
+  figure.shot figcaption b { display: block; font-family: "DIN Condensed", sans-serif; font-size: 11px; letter-spacing: 0.16em; color: var(--sec); margin-bottom: 2px; }
+
+  /* Questions and answers. */
+  .qa { margin: 0 0 15px; }
+  .qa .q { display: flex; gap: 10px; align-items: baseline; font-family: "Futura", sans-serif; font-weight: 700; font-size: 14.5px; line-height: 1.15; letter-spacing: 0.01em; text-transform: uppercase; color: #fff; margin-bottom: 4px; }
+  .qa .q span { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--pink); color: var(--deep); font-size: 14px; border: 2px solid var(--deep); transform: translateY(-2px); }
+  .qa .a { padding-left: 34px; }
+
+  /* Contents. */
+  .toc { margin: 4px 0 0; }
+  .toc div { display: flex; align-items: baseline; gap: 6px; padding: 1px 0; font-size: 12px; }
+  .toc div i { flex: 1; border-bottom: 2px dotted rgba(255,255,255,0.25); transform: translateY(-3px); }
+  .toc div b { font-family: "Futura", sans-serif; font-weight: 700; font-size: 14px; min-width: 18px; text-align: right; color: #fff; }
+  .toc .chip { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--sec); margin-right: 4px; }
+  .toc .head { font-family: "DIN Condensed", sans-serif; font-weight: 700; font-size: 12px; letter-spacing: 0.2em; color: var(--dim); padding-top: 5px; }
+
+  /* Cover and back cover. */
+  .cover, .back { padding: 0; }
+  .cover svg.art, .back svg.art { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cover .top {
+    position: absolute; top: 26px; left: 26px; right: 26px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: "DIN Condensed", sans-serif; font-weight: 700; letter-spacing: 0.24em; font-size: 13px; color: #fff;
+  }
+  .cover .badge {
+    border: 2px solid var(--cyan); color: var(--cyan); border-radius: 8px; padding: 5px 9px 3px; letter-spacing: 0.14em;
+  }
+  .cover .bottom {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 92px;
+    background: var(--deep); color: #fff;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 28px;
+    border-top: 4px solid var(--pink);
+  }
+  .cover .bottom .ib {
+    font-family: "Futura", sans-serif; font-stretch: condensed; font-weight: 800; font-size: 26px; line-height: 1; text-transform: uppercase;
+    transform: skewX(-6deg);
+  }
+  .cover .bottom .ib small { display: block; font-family: "DIN Condensed", sans-serif; font-size: 12px; letter-spacing: 0.24em; color: var(--cyan); font-weight: 700; transform: none; margin-top: 4px; }
+  .cover .bottom .stripes { display: flex; gap: 5px; }
+  .cover .bottom .stripes i { width: 12px; height: 44px; border-radius: 3px; transform: skewX(-14deg); }
+</style>
+</head>
+<body>
+
+<!-- 1: Cover -->
+<section class="page cover">
+  <svg class="art" viewBox="0 0 528 816" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#120c26"/>
+        <stop offset="0.45" stop-color="#2b1757"/>
+        <stop offset="0.66" stop-color="#7a2a7f"/>
+        <stop offset="0.72" stop-color="#c94f9c"/>
+      </linearGradient>
+      <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffd36a"/>
+        <stop offset="0.55" stop-color="#f99a4c"/>
+        <stop offset="1" stop-color="#ff5fb8"/>
+      </linearGradient>
+      <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#1b0f3a"/>
+        <stop offset="1" stop-color="#120c26"/>
+      </linearGradient>
+      <linearGradient id="title" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff"/>
+        <stop offset="0.48" stop-color="#ffe3a3"/>
+        <stop offset="0.52" stop-color="#ffb35c"/>
+        <stop offset="1" stop-color="#ff7ac7"/>
+      </linearGradient>
+      <linearGradient id="marquee" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#f68cb8"/>
+        <stop offset="1" stop-color="#fbc27a"/>
+      </linearGradient>
+      <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffd36a"/>
+        <stop offset="0.55" stop-color="#f99a4c"/>
+        <stop offset="1" stop-color="#ef5f38"/>
+      </linearGradient>
+      <clipPath id="sunclip">
+        <rect x="0" y="0" width="528" height="560"/>
+      </clipPath>
+      <clipPath id="sundisc">
+        <circle cx="264" cy="560" r="170"/>
+      </clipPath>
+    </defs>
+    <rect width="528" height="816" fill="url(#sky)"/>
+    <!-- Stars -->
+    <g fill="#fff">
+      <circle cx="60" cy="120" r="1.4" opacity="0.8"/><circle cx="130" cy="80" r="1" opacity="0.6"/>
+      <circle cx="400" cy="96" r="1.4" opacity="0.8"/><circle cx="470" cy="160" r="1" opacity="0.6"/>
+      <circle cx="350" cy="190" r="1" opacity="0.5"/><circle cx="90" cy="230" r="1" opacity="0.5"/>
+      <circle cx="450" cy="260" r="1.2" opacity="0.7"/><circle cx="200" cy="150" r="0.9" opacity="0.5"/>
+      <circle cx="300" cy="70" r="1.1" opacity="0.6"/><circle cx="40" cy="330" r="1" opacity="0.5"/>
+    </g>
+    <!-- The sun, cut into bands, sitting on the horizon -->
+    <g clip-path="url(#sunclip)">
+      <circle cx="264" cy="560" r="170" fill="url(#sun)"/>
+      <g fill="#7a2a7f" clip-path="url(#sundisc)">
+        <rect x="80" y="470" width="368" height="5"/>
+        <rect x="80" y="492" width="368" height="7"/>
+        <rect x="80" y="514" width="368" height="9"/>
+        <rect x="80" y="537" width="368" height="11"/>
+      </g>
+    </g>
+    <!-- The grid floor -->
+    <rect x="0" y="560" width="528" height="256" fill="url(#floor)"/>
+    <g stroke="#58e8f6" stroke-width="1.6" opacity="0.9">
+      <line x1="0" y1="560" x2="528" y2="560" stroke="#ff7ac7" stroke-width="2.5"/>
+      <line x1="0" y1="568" x2="528" y2="568" opacity="0.35"/>
+      <line x1="0" y1="580" x2="528" y2="580" opacity="0.45"/>
+      <line x1="0" y1="598" x2="528" y2="598" opacity="0.55"/>
+      <line x1="0" y1="624" x2="528" y2="624" opacity="0.7"/>
+      <line x1="0" y1="662" x2="528" y2="662" opacity="0.85"/>
+      <line x1="0" y1="716" x2="528" y2="716"/>
+      <line x1="264" y1="560" x2="264" y2="816"/>
+      <line x1="244" y1="560" x2="184" y2="816"/><line x1="284" y1="560" x2="344" y2="816"/>
+      <line x1="224" y1="560" x2="104" y2="816"/><line x1="304" y1="560" x2="424" y2="816"/>
+      <line x1="204" y1="560" x2="24" y2="816"/><line x1="324" y1="560" x2="504" y2="816"/>
+      <line x1="184" y1="560" x2="-56" y2="816"/><line x1="344" y1="560" x2="584" y2="816"/>
+      <line x1="164" y1="560" x2="-136" y2="816"/><line x1="364" y1="560" x2="664" y2="816"/>
+      <line x1="144" y1="560" x2="-216" y2="816"/><line x1="384" y1="560" x2="744" y2="816"/>
+    </g>
+    <!-- The cabinet, standing on the grid in front of the sun -->
+    <g transform="translate(204,428) scale(0.42)">
+      <rect x="175" y="150" width="250" height="330" rx="20" fill="#f4efe0" transform="translate(-160,-146)"/>
+      <g transform="translate(-160,-146)">
+        <rect x="193" y="168" width="214" height="34" fill="url(#marquee)"/>
+        <rect x="193" y="213" width="214" height="159" fill="url(#screen)"/>
+        <rect x="165" y="390" width="270" height="48" rx="10" fill="#dad4c3"/>
+        <circle cx="221" cy="414" r="11" fill="#3d3548"/>
+        <circle cx="293" cy="414" r="11" fill="#e8395a"/>
+        <circle cx="331" cy="414" r="11" fill="#f5b82e"/>
+        <rect x="371" y="405" width="31" height="18" rx="5" fill="#fbe7cc"/>
+      </g>
+    </g>
+    <ellipse cx="264" cy="572" rx="80" ry="7" fill="#000" opacity="0.45"/>
+    <!-- The title -->
+    <g transform="translate(264,262) skewX(-8)" font-family="Futura" font-stretch="condensed" font-weight="800" text-anchor="middle">
+      <text x="6" y="6" font-size="104" fill="#58e8f6" letter-spacing="1">CABINET</text>
+      <text x="0" y="0" font-size="104" fill="url(#title)" stroke="#120c26" stroke-width="3" letter-spacing="1" paint-order="stroke">CABINET</text>
+      <text x="6" y="98" font-size="104" fill="#58e8f6" letter-spacing="1">OS</text>
+      <text x="0" y="92" font-size="104" fill="url(#title)" stroke="#120c26" stroke-width="3" letter-spacing="1" paint-order="stroke">OS</text>
+    </g>
+    <text x="264" y="382" text-anchor="middle" font-family="DIN Condensed" font-weight="700" font-size="17" letter-spacing="5" fill="#fff" opacity="0.9">YOUR WHOLE LIBRARY. ONE CONTROLLER.</text>
+  </svg>
+  <div class="top"><span>ROMM LIBRARY CONSOLE</span><span class="badge">1 TO 4 PLAYERS</span></div>
+  <div class="bottom">
+    <div class="ib">Instruction Booklet<small>Please read before you play</small></div>
+    <div class="stripes"><i style="background:var(--cyan)"></i><i style="background:var(--pink)"></i><i style="background:var(--amber)"></i><i style="background:#b59cf0"></i></div>
+  </div>
+</section>
+
+<!-- 2: Thank you and contents -->
+<section class="page even s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">Welcome</div>
+  <h1>Thank you<br>for choosing<br>CabinetOS</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p class="lead">Your whole RomM library on your television, from cartridges to discs, all played with one controller.</p>
+  <p>Keep it on your phone. It's harder to lose under the couch that way.</p>
+  <div class="toc">
+    <div class="head">CONTENTS</div>
+    <div><span class="chip"></span>Before you play<i></i><b>3</b></div>
+    <div><span class="chip"></span>Your controller<i></i><b>4</b></div>
+    <div><span class="chip"></span>Getting started<i></i><b>5</b></div>
+    <div><span class="chip"></span>Getting around<i></i><b>6</b></div>
+    <div class="s-play"><span class="chip"></span>Choosing a game<i></i><b>7</b></div>
+    <div class="s-play"><span class="chip"></span>The pause menu<i></i><b>8</b></div>
+    <div class="s-save"><span class="chip"></span>Saving and stopping<i></i><b>9</b></div>
+    <div class="s-people"><span class="chip"></span>More players<i></i><b>10</b></div>
+    <div class="s-people"><span class="chip"></span>Everybody gets their own<i></i><b>11</b></div>
+    <div class="head">IF YOU HAVE ONE</div>
+    <div class="s-extra"><span class="chip"></span>Light guns<i></i><b>12</b></div>
+    <div class="s-extra"><span class="chip"></span>Guitars, dance mats and Wii Remotes<i></i><b>13</b></div>
+    <div class="s-extra"><span class="chip"></span>Fight sticks, LinkUp, shortcuts<i></i><b>14</b></div>
+    <div class="head">AND THE REST</div>
+    <div class="s-start"><span class="chip"></span>Questions and answers<i></i><b>15</b></div>
+    <div class="s-start"><span class="chip"></span>If something seems off<i></i><b>17</b></div>
+    <div class="s-start"><span class="chip"></span>When something is wrong<i></i><b>18</b></div>
+  </div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/">The wiki</a><i></i>2</div>
+</section>
+
+<!-- 3: Before you play -->
+<section class="page odd s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">Important</div>
+  <h1>Before you play</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <div class="panel">
+    <h2>There is nothing to blow into</h2>
+    <p>Your games live on your RomM server. The console brings them to your TV. No cartridges, no discs, no dust.</p>
+  </div>
+  <div class="panel">
+    <h2>Turn it off properly</h2>
+    <p>Use the Power menu, not the plug. Every way out of a game through the menus sends your save home first.</p>
+  </div>
+  <div class="panel">
+    <h2>Take a break</h2>
+    <p>Your game saves itself when you leave it, so it will be right where you left it. Stretch, get a snack, come back.</p>
+  </div>
+  <div class="panel">
+    <h2>Look after yourself</h2>
+    <p>If flashing lights make you feel unwell, stop playing and rest. Sit a comfortable distance from the screen.</p>
+  </div>
+  <div class="panel">
+    <h2>Share the couch</h2>
+    <p>Up to four people can play at once, and everyone in the house can have their own saves.</p>
+  </div>
+  <p class="small" style="margin-top:14px">Need more than this booklet? The wiki has every detail: <b>cabinetos.mmagtech.com/wiki</b></p>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/">The wiki</a><i></i>3</div>
+</section>
+
+<!-- 4: Your controller -->
+<section class="page even s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">Know your buttons</div>
+  <h1>Your controller</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p>Xbox, PlayStation (PS4 and PS5) and Switch controllers all work, over Bluetooth or a cable. Most other pads work too.</p>
+  <svg class="pad" viewBox="110 0 540 238" role="img" aria-label="A controller with every button named">
+    <defs>
+      <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#f1ecfb"/>
+        <stop offset="1" stop-color="#fde7f4"/>
+      </linearGradient>
+      <linearGradient id="stick" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ff9bd6"/>
+        <stop offset="1" stop-color="#ff5fb8"/>
+      </linearGradient>
+    </defs>
+
+    <rect x="268" y="2" width="58" height="26" rx="10" fill="#d8cfee" stroke="#3a2268" stroke-width="1.5"/>
+    <text x="297" y="19" text-anchor="middle" class="name" font-size="11">L2</text>
+    <rect x="402" y="2" width="58" height="26" rx="10" fill="#d8cfee" stroke="#3a2268" stroke-width="1.5"/>
+    <text x="431" y="19" text-anchor="middle" class="name" font-size="11">R2</text>
+    <rect x="252" y="21" width="86" height="30" rx="13" fill="#e9e3f7" stroke="#3a2268" stroke-width="1.5"/>
+    <text x="297" y="35" text-anchor="middle" class="name" font-size="11">L1</text>
+    <rect x="390" y="21" width="86" height="30" rx="13" fill="#e9e3f7" stroke="#3a2268" stroke-width="1.5"/>
+    <text x="431" y="35" text-anchor="middle" class="name" font-size="11">R1</text>
+
+    <path transform="translate(112,-41) scale(0.84)" vector-effect="non-scaling-stroke"
+          fill="url(#body)" stroke="#3a2268" stroke-width="2"
+          d="M190,110 C220,92 260,90 300,96 C340,90 380,92 410,110
+             C450,125 470,170 485,230 C497,280 490,318 462,322
+             C438,326 420,305 405,280 C395,262 380,252 360,252 L240,252
+             C220,252 205,262 195,280 C180,305 162,326 138,322
+             C110,318 103,280 115,230 C130,170 150,125 190,110 Z"/>
+
+    <circle cx="280" cy="85" r="23" fill="url(#stick)" stroke="#3a2268" stroke-width="1.5"/>
+    <circle cx="280" cy="85" r="15" fill="#ffc6e6"/>
+    <text x="280" y="89" text-anchor="middle" class="name" font-size="11">L3</text>
+
+    <circle cx="416" cy="135" r="23" fill="url(#stick)" stroke="#3a2268" stroke-width="1.5"/>
+    <circle cx="416" cy="135" r="15" fill="#ffc6e6"/>
+    <text x="416" y="139" text-anchor="middle" class="name" font-size="11">R3</text>
+
+    <rect x="294" y="124" width="36" height="14" rx="3" fill="#3a2268"/>
+    <rect x="305" y="113" width="14" height="36" rx="3" fill="#3a2268"/>
+
+    <circle cx="448" cy="66" r="10.5" fill="#2a1a4f"/>
+    <text x="448" y="70" text-anchor="middle" font-size="11" font-weight="700" style="fill:#fff">Y</text>
+    <circle cx="429" cy="85" r="10.5" fill="#2a1a4f"/>
+    <text x="429" y="89" text-anchor="middle" font-size="11" font-weight="700" style="fill:#fff">X</text>
+    <circle cx="467" cy="85" r="10.5" fill="#2a1a4f"/>
+    <text x="467" y="89" text-anchor="middle" font-size="11" font-weight="700" style="fill:#fff">B</text>
+    <circle cx="448" cy="104" r="10.5" fill="#2a1a4f"/>
+    <text x="448" y="108" text-anchor="middle" font-size="11" font-weight="700" style="fill:#fff">A</text>
+
+    <rect x="331" y="84" width="18" height="8" rx="4" fill="#3a2268"/>
+    <rect x="379" y="84" width="18" height="8" rx="4" fill="#3a2268"/>
+    <circle cx="364" cy="62" r="9" fill="#ffc457" stroke="#3a2268" stroke-width="1.5"/>
+
+    <path class="lead" d="M364,22 V51"/>
+    <text x="364" y="16" text-anchor="middle" class="name">Home</text>
+
+    <path class="lead" d="M340,94 V190"/>
+    <circle class="dot" cx="340" cy="94" r="2"/>
+    <text x="340" y="205" text-anchor="middle" class="name">Select</text>
+    <path class="lead" d="M388,94 V190"/>
+    <circle class="dot" cx="388" cy="94" r="2"/>
+    <text x="388" y="205" text-anchor="middle" class="name">Start</text>
+
+    <path class="lead" d="M256,85 H196"/>
+    <circle class="dot" cx="256" cy="85" r="2"/>
+    <text x="190" y="82" text-anchor="end" class="name">Left stick</text>
+    <text x="190" y="96" text-anchor="end" class="note">Press it in: L3</text>
+
+    <path class="lead" d="M293,131 H196"/>
+    <circle class="dot" cx="293" cy="131" r="2"/>
+    <text x="190" y="135" text-anchor="end" class="name">D-pad</text>
+
+    <path class="lead" d="M479,85 H540"/>
+    <circle class="dot" cx="479" cy="85" r="2"/>
+    <text x="546" y="82" text-anchor="start" class="name">Face buttons</text>
+    <text x="546" y="96" text-anchor="start" class="note">Named by position</text>
+
+    <path class="lead" d="M440,135 H540"/>
+    <circle class="dot" cx="440" cy="135" r="2"/>
+    <text x="546" y="131" text-anchor="start" class="name">Right stick</text>
+    <text x="546" y="145" text-anchor="start" class="note">Press it in: R3</text>
+  </svg>
+  <h2>A is always the bottom button</h2>
+  <p>Buttons are named by where they sit, the Xbox way, whichever controller you hold.</p>
+  <table class="t">
+    <tr><th>Here</th><th>Xbox</th><th>PlayStation</th><th>Nintendo</th></tr>
+    <tr><td><span class="k face">A</span> bottom</td><td>A</td><td>Cross</td><td>B</td></tr>
+    <tr><td><span class="k face">B</span> right</td><td>B</td><td>Circle</td><td>A</td></tr>
+    <tr><td><span class="k face">X</span> left</td><td>X</td><td>Square</td><td>Y</td></tr>
+    <tr><td><span class="k face">Y</span> top</td><td>Y</td><td>Triangle</td><td>X</td></tr>
+  </table>
+  <div class="three">
+    <div><span class="big"><span class="k face">A</span></span><b>Select</b><span>Pick what is lit</span></div>
+    <div><span class="big"><span class="k face">B</span></span><b>Back</b><span>One step back</span></div>
+    <div><span class="big"><span class="k stick">L3</span> <span class="k stick">R3</span></span><b>Pause</b><span>Both sticks in, in any game</span></div>
+  </div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/navigation.html">Wiki: Buttons and shortcuts</a><i></i>4</div>
+</section>
+
+<!-- 5: Getting started -->
+<section class="page odd s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">The first time</div>
+  <h1>Getting started</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p class="lead">The first time CabinetOS starts, it walks you through four steps. Keep a USB keyboard plugged in until a controller is paired.</p>
+  <ol class="steps">
+    <li><b class="t">Connect to a network</b>Plug in a network cable and it connects by itself, or pick your Wi-Fi and type its password.</li>
+    <li><b class="t">Find your RomM server</b>Type the address you open RomM at in a browser, such as <b>192.168.0.20:8080</b>. The keyboard has <b>.local</b> and <b>:8080</b> keys to save typing.</li>
+    <li><b class="t">Pair with RomM</b>Scan the code on the TV with your phone, signed in to RomM as the person who will play, and approve <b>CabinetOS</b>. The console never asks for your RomM password.</li>
+    <li><b class="t">Pair a controller</b>Put a Bluetooth controller into pairing mode and pick its name. A wired one just works. You can also skip this.</li>
+  </ol>
+  <div class="tip"><span class="tag">Ready!</span>
+    <p>Press <b>Start playing</b> and you are on Home. You can unplug the keyboard now. The first person to pair becomes the console's <b>owner</b>.</p>
+  </div>
+  <p class="small">Switch and Xbox games stay grey for a few minutes the first time, while the console fetches those two emulators. Not installed yet? The wiki's <b>Install</b> page starts from a blank PC.</p>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/first-run.html">Wiki: First run</a><i></i>5</div>
+</section>
+
+<!-- 6: Getting around -->
+<section class="page even s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">The menus</div>
+  <h1>Getting around</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p class="lead">Along the top of the screen is the top bar: <b>Home</b>, <b>Library</b>, <b>Search</b> and <b>Settings</b>, with your name on the right.</p>
+  <div class="keys">
+    <span>D-pad</span><span>Move around. Hold it to keep going.</span>
+    <span><span class="k face">A</span></span><span>Select</span>
+    <span><span class="k face">B</span></span><span>Back</span>
+    <span><span class="k">L1</span> <span class="k">R1</span></span><span>Jump to the previous or next screen on the top bar, from anywhere</span>
+    <span>Up from the top row</span><span>Reach the top bar</span>
+    <span><span class="k">Start</span></span><span>The Power menu</span>
+  </div>
+  <h2>Typing</h2>
+  <p>When you need to type, a keyboard comes up on the TV.</p>
+  <div class="keys">
+    <span><span class="k face">A</span></span><span>Type the key</span>
+    <span><span class="k face">X</span></span><span>Delete. Hold to keep deleting.</span>
+    <span><span class="k face">Y</span></span><span>Capitals: once for one, twice to keep them on</span>
+    <span><span class="k">Start</span></span><span>Done</span>
+  </div>
+  <p class="small">A USB keyboard and a mouse work in the menus too. When the screen has dimmed, the first press only wakes it.</p>
+  <figure class="shot"><img src="../media/home.webp" alt=""><figcaption><b>ON THE TV</b>Home, with the top bar along the top.</figcaption></figure>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/navigation.html">Wiki: Buttons and shortcuts</a><i></i>6</div>
+</section>
+
+<!-- 7: Choosing a game -->
+<section class="page odd s-play">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">Find something to play</div>
+  <h1>Choosing a game</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <h2>Home</h2>
+  <p>Your last 16 games, newest first. The first one says <b>Resume</b>: press it and you are straight back in. Games you gave a heart have a row of their own.</p>
+  <h2>Library</h2>
+  <p><b>Platforms</b> has a tile for each system on your server. <b>Collections</b> has your RomM collections, and other people's shared ones. In a long list of games, <span class="k">L2</span> and <span class="k">R2</span> jump a letter at a time.</p>
+  <h2>Search</h2>
+  <p>Type part of a name. <span class="k">Start</span> goes to the results.</p>
+  <h2>A game's page</h2>
+  <div class="keys">
+    <span><span class="k face">A</span> on Play</span><span>Start the game. Some say <b>Download</b> first.</span>
+    <span>Up</span><span>The heart, to make it a favourite</span>
+    <span>Down</span><span><b>Continue from</b>: start from one of your save states</span>
+    <span><span class="k">R1</span></span><span>The game's own manual, when its cover shows a small book</span>
+  </div>
+  <div class="tip"><span class="tag">Did you know?</span>
+    <p>A small cyan tab in the corner of a cover means the game is already on the console.</p>
+  </div>
+  <figure class="shot"><img src="../media/game.webp" alt=""><figcaption><b>ON THE TV</b>A game's page, with Continue from along the bottom.</figcaption></figure>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/library.html">Wiki: The library</a><i></i>7</div>
+</section>
+
+<!-- 8: The pause menu -->
+<section class="page even s-play">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">In every game</div>
+  <h1>The pause menu</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p class="lead">One menu, the same in every game on every system. To open it, press both sticks in at once.</p>
+  <div class="bigcombo"><span class="k stick">L3</span><span class="plus">+</span><span class="k stick">R3</span><span class="what">Pause</span></div>
+  <div class="screen">
+    <div class="row on"><b>Resume</b>Back to the game</div>
+    <div class="row"><b>Save state</b>Keeps this exact moment</div>
+    <div class="row"><b>Load latest state</b>Back to your newest one</div>
+    <div class="row"><b>Screenshot</b>Goes to your RomM gallery</div>
+    <div class="row"><b>Change disc</b>For games on several discs</div>
+    <div class="row"><b>Look</b>CRT, LCD, sharp or plain</div>
+    <div class="row"><b>Controls</b>Move an arcade game's buttons</div>
+    <div class="row"><b>Exit to Home</b>Saves, then leaves</div>
+  </div>
+  <p>A row only shows up where it fits the game. Some systems have no save states, for example, so those rows are missing there. <span class="k face">B</span> closes the menu.</p>
+  <div class="tip"><span class="tag">Pro tip</span>
+    <p>If a controller switches off in the middle of a game, the game pauses and waits for you.</p>
+  </div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/pause-menu.html">Wiki: The pause menu</a><i></i>8</div>
+</section>
+
+<!-- 9: Saving and stopping -->
+<section class="page odd s-save">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">Your progress</div>
+  <h1>Saving and stopping</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <h2>Saves look after themselves</h2>
+  <p>Save in the game the way you always did: the memory card, the save slot, the battery. When you leave the game, the save goes to your RomM server. Next time, the game starts from your newest save, even one you made on another device.</p>
+  <h2>Save states</h2>
+  <p><b>Save state</b> in the pause menu freezes the game at that exact moment, with a picture. A game's page shows your three newest under <b>Continue from</b>. <b>Resume</b> on Home starts from the newest one.</p>
+  <h2>The Power menu</h2>
+  <p>Press the PC's <b>power button</b> anywhere, or <span class="k">Start</span> on Home.</p>
+  <div class="keys">
+    <span><b>Sleep</b></span><span>Rests the console until you press a button</span>
+    <span><b>Restart</b></span><span>Starts it again</span>
+    <span><b>Power off</b></span><span>Turns it off</span>
+  </div>
+  <p>In a game, <b>Resume</b> comes first. Anything else leaves the game properly, saves included.</p>
+  <div class="tip"><span class="tag">Remember</span>
+    <p>No connection? Saves wait on the console and go to the server as soon as it is back. Nothing is lost.</p>
+  </div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/saves.html">Wiki: Saves, states and sync</a><i></i>9</div>
+</section>
+
+<!-- 10: More players -->
+<section class="page even s-people">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">Bring a friend</div>
+  <h1>More players</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p class="lead">Up to four players. Each controller takes the next free number as it connects.</p>
+  <h2>Add a controller</h2>
+  <ol class="steps">
+    <li>Settings, Controllers, <b>Controllers</b>, <b>Add a controller</b>.</li>
+    <li>Put the controller into pairing mode. Its manual says how.</li>
+    <li>Pick its name in the list with <span class="k face">A</span>.</li>
+    <li>Press any button on the new controller. The TV says which player it is.</li>
+  </ol>
+  <p>A controller with a cable needs none of that: plug it in.</p>
+  <h2>Who is player 1?</h2>
+  <p><b>Whoever presses Play.</b> That controller is player 1 for the game and trades numbers with the old player 1. Nobody else moves, and when you leave the game the numbers go back. The top bar shows <b>P1</b> to <b>P4</b>, with each battery.</p>
+  <div class="tip"><span class="tag">Good to know</span>
+    <p>On older systems, players 3 and 4 only join games made for more than two players, just like on the real console.</p>
+  </div>
+  <figure class="shot"><img src="../media/settings-controllers.webp" alt=""><figcaption><b>ON THE TV</b>Settings, Controllers.</figcaption></figure>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/controllers.html#players">Wiki: Controllers</a><i></i>10</div>
+</section>
+
+<!-- 11: Everybody gets their own -->
+<section class="page odd s-people">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">The whole house</div>
+  <h1>Everybody gets their own</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p class="lead">Each person has their own saves, save states, favourites, play time and colour. Every controller plays as whoever is signed in.</p>
+  <h2>Add a person</h2>
+  <ol class="steps">
+    <li>Make them a user in RomM first.</li>
+    <li>Settings, Accounts, <b>Add an account</b>.</li>
+    <li>On their phone, signed in to RomM as <b>them</b>, scan the code and approve.</li>
+  </ol>
+  <h2>Switch person</h2>
+  <p>Press Up to the top bar, go to the name on the right and press <span class="k face">A</span>. Pick who is playing.</p>
+  <h2>The owner and the PIN</h2>
+  <p>The first person paired is the owner. Only the owner can set a four-digit PIN. With one set, the console asks for it before the grown-up things: changing the network or the server, adding or removing people, updates, and the like.</p>
+  <figure class="shot"><img src="../media/settings-accounts.webp" alt=""><figcaption><b>ON THE TV</b>Settings, Accounts.</figcaption></figure>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/players.html">Wiki: Players and accounts</a><i></i>11</div>
+</section>
+
+<!-- 12: Light guns -->
+<section class="page even s-extra">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">If you have one</div>
+  <h1>Light guns</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p class="lead">Plug in one or two Sinden light guns and play arcade and home light-gun games. There is nothing to install.</p>
+  <ul class="plain">
+    <li>Plug each gun straight into the PC, not into a USB hub.</li>
+    <li>The first gun plugged in is player 1. The top bar shows <b>G1</b> and <b>G2</b>.</li>
+    <li>Arcade gun games need a gun for each player.</li>
+    <li>In a home console game, <b>press Play with the trigger</b> to play with the gun, or with a controller to play with controllers.</li>
+  </ul>
+  <h2>Gun buttons</h2>
+  <div class="keys">
+    <span>Hold the rear right button</span><span>The pause menu, in any game</span>
+    <span>Tap it</span><span>A coin in an arcade gun game</span>
+    <span>Hold D-pad left, 3 seconds</span><span>Calibrate, in a gun game</span>
+  </div>
+  <div class="tip"><span class="tag">Pro tip</span>
+    <p>A sticker on each gun helps you tell player 1 from player 2.</p>
+  </div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/light-guns.html">Wiki: Sinden light guns</a><i></i>12</div>
+</section>
+
+<!-- 13: Guitars, dance mats and Wii Remotes -->
+<section class="page odd s-extra">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">If you have one</div>
+  <h1>Guitars, dance mats and Wii Remotes</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <h2>Guitars</h2>
+  <p>A Guitar Hero or Rock Band guitar plays every PlayStation 2 and PlayStation 3 game as a guitar. Nothing to set up.</p>
+  <ul class="plain">
+    <li><b>Turn the guitar on first</b>, then start the game.</li>
+    <li><b>Start the game with the guitar</b> and it is player 1. A second guitar is player 2.</li>
+    <li>Star power: tilt the neck up, or press View or Select.</li>
+    <li>Pause menu: tap <span class="k home">Home</span>.</li>
+  </ul>
+  <h2>Dance mats</h2>
+  <p>A dance mat plays every PlayStation and PlayStation 2 dance game as a mat, jumps included. Plug it in, then start the game.</p>
+  <ul class="plain">
+    <li>Pause menu: hold <b>Select</b> for two seconds.</li>
+  </ul>
+  <h2>Wii Remotes</h2>
+  <ol class="steps">
+    <li>Settings, Controllers, <b>Wii controllers</b>, <b>Pair a Wii controller</b>.</li>
+    <li>Press the red <b>sync</b> button under the battery cover.</li>
+    <li>Tell the console whether your sensor bar sits above or below the TV.</li>
+  </ol>
+  <p>Hold <b>HOME</b> for a second for the pause menu. A short press is the game's own HOME menu.</p>
+  <p>A <b>Balance Board</b> pairs the same way. Turn it on with its front button.</p>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/controllers.html#guitars">Wiki: Controllers</a><i></i>13</div>
+</section>
+
+<!-- 14: Fight sticks, LinkUp, shortcuts -->
+<section class="page even s-extra">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">If you have one</div>
+  <h1>Sticks, friends and shortcuts</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <h2>8BitDo Arcade Stick</h2>
+  <p>Pair it over Bluetooth in <b>X mode</b> and arcade games use the buttons the way the cabinet did. Tap <span class="k home">Home</span> for the pause menu.</p>
+  <h2>LinkUp</h2>
+  <p>Play with a friend on their own CabinetOS console, at their house. You host the game and they play as player 2. Like going round to a friend's, call them first. It is off until you turn it on in Settings, <b>Streaming</b>.</p>
+  <h2>In-game shortcuts</h2>
+  <p>Turn on <b>In-game shortcuts</b> in Settings, Controllers. Then, holding <span class="k home">Home</span>:</p>
+  <div class="keys">
+    <span><span class="k home">Home</span> + <span class="k">R1</span></span><span>Save state</span>
+    <span><span class="k home">Home</span> + <span class="k">L1</span></span><span>Load the newest state</span>
+    <span><span class="k home">Home</span> + <span class="k">R2</span></span><span>Fast forward, while held</span>
+    <span><span class="k home">Home</span> + <span class="k">L2</span></span><span>Rewind, while held</span>
+    <span><span class="k home">Home</span> + <span class="k face">X</span></span><span>Screenshot</span>
+  </div>
+  <p class="small">A tap of Home opens the pause menu. The newer systems, some arcade boards and pinball only take the tap.</p>
+  <figure class="shot"><img src="../media/linkup-friends.webp" alt=""><figcaption><b>ON THE TV</b>LinkUp, with friends on the list.</figcaption></figure>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/linkup.html">Wiki: LinkUp</a><i></i>14</div>
+</section>
+
+<!-- 15: Questions and answers, part 1 -->
+<section class="page odd s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">You asked</div>
+  <h1>Questions and answers</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <div class="qa"><div class="q"><span>Q</span>Who is player 1?</div><div class="a">Whoever presses Play. That controller leads the game, whatever number it had before, and the numbers go back when you leave. Playing from a save, or <b>Resume</b> on Home, counts too.</div></div>
+  <div class="qa"><div class="q"><span>Q</span>I played this on my phone. Will it carry on here?</div><div class="a">Yes. A game starts from your newest save on your RomM server, wherever you made it. The first time, it says <i>Continuing from another device</i>.</div></div>
+  <div class="qa"><div class="q"><span>Q</span>Why is a game greyed out?</div><div class="a">It needs something first, and it says what. <i>Emulator not installed</i> means the console is still fetching it, the first time. <i>Turn on a Wii Remote</i> or <i>Needs a Wii Remote</i> means just that.</div></div>
+  <div class="qa"><div class="q"><span>Q</span>Why can't player 3 join?</div><div class="a">On older systems, players 3 and 4 only join games made for more than two players, just like on the real console.</div></div>
+  <div class="qa"><div class="q"><span>Q</span>Can I play with my updates and DLC?</div><div class="a">On Switch, PlayStation 3 and Xbox 360, yes. Put them in <b>update</b> and <b>dlc</b> folders inside the game's folder in RomM. The console uses every DLC, and the newest update (every update on PlayStation 3). The wiki's <b>Game updates and DLC</b> page says how.</div></div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/">The wiki</a><i></i>15</div>
+</section>
+
+<!-- 16: Questions and answers, part 2 -->
+<section class="page even s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">More questions</div>
+  <h1>And a few more</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <div class="qa"><div class="q"><span>Q</span>Can my kids have their own saves?</div><div class="a">Yes. Everyone gets their own account, with their own saves and favourites. The owner's PIN keeps the grown-up settings safe.</div></div>
+  <div class="qa"><div class="q"><span>Q</span>I pressed a button and nothing happened.</div><div class="a">A dimmed screen only wakes up on the first press. Right after the console wakes from Sleep, buttons wait 3 seconds.</div></div>
+  <div class="qa"><div class="q"><span>Q</span>What if the internet goes down?</div><div class="a">Keep playing. Saves wait on the console and go to the server when it is back. The top bar says <i>Offline</i> meanwhile.</div></div>
+  <div class="qa"><div class="q"><span>Q</span>Do I need Steam?</div><div class="a">No. Everything plays without it. If you have PC games on Steam, <b>Switch to Steam</b> in the Power menu hands the TV over, and you come back when Steam closes.</div></div>
+  <div class="qa"><div class="q"><span>Q</span>A PlayStation game wants me to press ANALOG.</div><div class="a">Press <span class="k">L1</span> + <span class="k">R1</span> + <span class="k">Select</span> together.</div></div>
+  <div class="tip"><span class="tag">Your turn</span>
+    <p>Got a question this booklet doesn't answer? The wiki has the rest: cabinetos.mmagtech.com/wiki</p>
+  </div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/">The wiki</a><i></i>16</div>
+</section>
+
+<!-- 17: If something seems off -->
+<section class="page odd s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">Rules of thumb</div>
+  <h1>If something seems off</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <div class="qa"><div class="q"><span>1</span>Turn everything on first</div><div class="a">Controllers, a guitar, a Wii Remote: switch them on before you press Play. A game sets them up as it starts.</div></div>
+  <div class="qa"><div class="q"><span>2</span>Start the game again</div><div class="a">If a controller, a guitar or a gun acts strangely, choose <b>Exit to Home</b> and press Play again. A fresh start clears up most odd things.</div></div>
+  <div class="qa"><div class="q"><span>3</span>Fewer controllers</div><div class="a">If a controller does nothing in a game, turn off the ones nobody is using and start the game again.</div></div>
+  <div class="qa"><div class="q"><span>4</span>Restart the console</div><div class="a">Power menu, <b>Restart</b>. Your saves are safe: every way out sends them home first.</div></div>
+  <div class="qa"><div class="q"><span>5</span>No sound?</div><div class="a">The sound plays on the TV the picture is on. Check the TV's volume and its input.</div></div>
+  <div class="tip"><span class="tag">Still stuck?</span>
+    <p>Settings, System, <b>Diagnostic report</b> makes a report you can attach to a GitHub issue. The wiki says how.</p>
+  </div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/troubleshooting.html">Wiki: When something is wrong</a><i></i>17</div>
+</section>
+
+<!-- 18: When something is wrong -->
+<section class="page even s-start">
+  <div class="band"><div class="stripe"></div></div>
+  <div class="kicker">Don't panic</div>
+  <h1>When something is wrong</h1>
+  <div class="rule"><i></i><i></i><i></i></div>
+  <p class="lead">When a game can't start, the console says why. The messages you are most likely to see:</p>
+  <table class="t msgs">
+    <tr><th>It says</th><th>What to do</th></tr>
+    <tr><td>Needs a controller</td><td>Only Wii Remotes are on. Turn on a pad.</td></tr>
+    <tr><td>Needs a light gun</td><td>An arcade gun game. Plug in a Sinden light gun.</td></tr>
+    <tr><td>Couldn't download this game</td><td>Check the server is up (the top bar says <i>Offline</i> when it isn't) and try again.</td></tr>
+    <tr><td>Needs X GB more space</td><td>Remove some downloads in Settings, Storage, or plug in a drive.</td></tr>
+    <tr><td>No ... BIOS on the server</td><td>Add the system's BIOS to RomM as firmware. The wiki lists the file names.</td></tr>
+  </table>
+  <p>If a game crashes or freezes, you are brought back to Home and your save is still sent.</p>
+  <div class="tip"><span class="tag">Still stuck?</span>
+    <p>The wiki's <b>When something is wrong</b> page has every message: cabinetos.mmagtech.com/wiki</p>
+  </div>
+  <div class="folio"><a href="https://cabinetos.mmagtech.com/wiki/troubleshooting.html">Wiki: When something is wrong</a><i></i>18</div>
+</section>
+
+<!-- 19: Back cover -->
+<section class="page back">
+  <svg class="art" viewBox="0 0 528 816" aria-hidden="true">
+    <defs>
+      <linearGradient id="bsky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#120c26"/>
+        <stop offset="0.7" stop-color="#26174c"/>
+        <stop offset="1" stop-color="#3a2268"/>
+      </linearGradient>
+      <linearGradient id="bmarquee" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#f68cb8"/>
+        <stop offset="1" stop-color="#fbc27a"/>
+      </linearGradient>
+      <linearGradient id="bscreen" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffd36a"/>
+        <stop offset="0.55" stop-color="#f99a4c"/>
+        <stop offset="1" stop-color="#ef5f38"/>
+      </linearGradient>
+    </defs>
+    <rect width="528" height="816" fill="url(#bsky)"/>
+    <g stroke="#58e8f6" stroke-width="1" opacity="0.25">
+      <line x1="0" y1="640" x2="528" y2="640"/><line x1="0" y1="664" x2="528" y2="664"/>
+      <line x1="0" y1="700" x2="528" y2="700"/><line x1="0" y1="750" x2="528" y2="750"/>
+      <line x1="264" y1="620" x2="264" y2="816"/>
+      <line x1="234" y1="620" x2="144" y2="816"/><line x1="294" y1="620" x2="384" y2="816"/>
+      <line x1="204" y1="620" x2="24" y2="816"/><line x1="324" y1="620" x2="504" y2="816"/>
+      <line x1="174" y1="620" x2="-96" y2="816"/><line x1="354" y1="620" x2="624" y2="816"/>
+    </g>
+    <g transform="translate(219,170) scale(0.32)">
+      <g transform="translate(-160,-146)">
+        <rect x="175" y="150" width="250" height="330" rx="20" fill="#f4efe0"/>
+        <rect x="193" y="168" width="214" height="34" fill="url(#bmarquee)"/>
+        <rect x="193" y="213" width="214" height="159" fill="url(#bscreen)"/>
+        <rect x="165" y="390" width="270" height="48" rx="10" fill="#dad4c3"/>
+        <circle cx="221" cy="414" r="11" fill="#3d3548"/>
+        <circle cx="293" cy="414" r="11" fill="#e8395a"/>
+        <circle cx="331" cy="414" r="11" fill="#f5b82e"/>
+        <rect x="371" y="405" width="31" height="18" rx="5" fill="#fbe7cc"/>
+      </g>
+    </g>
+    <g font-family="Futura" font-stretch="condensed" font-weight="800" text-anchor="middle">
+      <text x="264" y="330" font-size="40" fill="#fff" transform="skewX(-6) translate(34,0)">CABINETOS</text>
+    </g>
+    <g font-family="Avenir Next" text-anchor="middle" fill="#cfc6e6" font-size="13">
+      <text x="264" y="372">Everything this booklet leaves out is in the wiki:</text>
+      <text x="264" y="396" fill="#58e8f6" font-weight="700" font-size="15">cabinetos.mmagtech.com/wiki</text>
+      <text x="264" y="444">Free and open source.</text>
+      <text x="264" y="464">github.com/MMagTech/cabinetos</text>
+    </g>
+    <g font-family="DIN Condensed" font-weight="700" text-anchor="middle" fill="#8a81a3" font-size="11" letter-spacing="3">
+      <text x="264" y="560">KEEP THIS BOOKLET FOR FUTURE REFERENCE</text>
+    </g>
+  </svg>
+</section>
+
+<script>
+// Shrink each picture to what its frame needs, so the PDF stays small.
+for (const img of document.querySelectorAll('figure.shot img')) {
+  img.addEventListener('load', () => {
+    const c = document.createElement('canvas');
+    c.width = 900;
+    c.height = Math.round(900 * img.naturalHeight / img.naturalWidth);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    img.src = c.toDataURL('image/jpeg', 0.82);
+  }, { once: true });
+}
+</script>
+</body>
+</html>

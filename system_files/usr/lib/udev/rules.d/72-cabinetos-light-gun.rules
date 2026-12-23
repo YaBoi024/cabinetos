@@ -1,0 +1,33 @@
+# Sinden light guns (#575): the console reads each gun's two input devices
+# itself (frontend/src/lightgun.cpp), so nothing else may. libinput, under
+# gamescope, would make the gun's absolute mouse a pointer and its keyboard's
+# arrow keys player 1's D-pad in every game; SDL would seat a gun in Sinden's
+# joystick mode as a player's pad. Told by the USB product string the guns
+# carry, "SindenLightgun" (read on the reference console, 2026-11-27), never
+# by an id: two guns can share one.
+#
+# The seat's user gets read access, as systemd gives a pad: a mouse is the
+# input group's alone by default. After 60-input-id.rules, which sets
+# ID_INPUT_*, and 70-uaccess.rules; before 73-seat-late.rules, which turns the
+# tag into the grant. The gun's serial port and camera, which Sinden's own
+# software drives, are not matched here.
+SUBSYSTEM=="input", ATTRS{product}=="SindenLightgun", ENV{LIBINPUT_IGNORE_DEVICE}="1", \
+  ENV{ID_INPUT_JOYSTICK}="", TAG+="uaccess"
+
+# The console's own virtual guns (frontend/src/vgun.h): one per player in a
+# light-gun game of an emulator of its own, which reads them in place of the
+# real guns. Told by their ids, pid.codes 1209 with cab2 for gun 1 and cab3
+# for gun 2, which nothing else on the console has. Kept from libinput (an
+# absolute pointer gamescope would move its cursor with) and from SDL as the
+# real guns are; the seat's user, whom the emulator runs as, given access;
+# marked a gun, ID_INPUT_GUN, by which windowsarcadeloader takes a virtual
+# device for a gun at all and sm2-emu finds one at all (udev gives a uinput
+# node no name or model it would know a gun by); and each given an ID_PATH,
+# by which sm2-emu orders guns that hang from no USB device, so gun 1 is its
+# player 1 whatever event node it got.
+SUBSYSTEM=="input", ATTRS{id/vendor}=="1209", ATTRS{id/product}=="cab2", \
+  ENV{LIBINPUT_IGNORE_DEVICE}="1", ENV{ID_INPUT_JOYSTICK}="", ENV{ID_INPUT_GUN}="1", \
+  ENV{ID_PATH}="cabinetos-light-gun-1", TAG+="uaccess"
+SUBSYSTEM=="input", ATTRS{id/vendor}=="1209", ATTRS{id/product}=="cab3", \
+  ENV{LIBINPUT_IGNORE_DEVICE}="1", ENV{ID_INPUT_JOYSTICK}="", ENV{ID_INPUT_GUN}="1", \
+  ENV{ID_PATH}="cabinetos-light-gun-2", TAG+="uaccess"

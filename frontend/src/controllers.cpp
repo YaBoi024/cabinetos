@@ -1,6 +1,7 @@
 // The controllers: Add a controller and its Bluetooth window, the
 // Controllers panel, the four presses taken before the event switch, and
-// the low-battery notice (#65, #293) (#398, restructure batch e).
+// the low-battery notice (#65, #293, #575) (#398, restructure batch e). The
+// light guns' panel is gunpanel.cpp.
 
 #include "app.h"
 
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <utility>
 
+#include "lightgun.h"
 #include "shortcuts.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
@@ -182,38 +184,18 @@ void App::openPadsPanelAt(int focus) {
             return;
         }
         if (i < 0 || i >= add) return;
+        // A PAD'S NUMBER IS NOT SET HERE: whoever presses Play leads the
+        // game (players.h, 2026-12-05). A Bluetooth pad can be forgotten; a
+        // wired pad has nothing to press.
         const players::Pad pad = padsShown[static_cast<size_t>(i)];
-        const int me = pad.player;
-        std::vector<std::string> opts;
-        std::vector<int> numbers;
-        for (const players::Pad& o : padsShown)
-            if (o.player != me) {
-                opts.push_back("Make player " + std::to_string(o.player + 1));
-                numbers.push_back(o.player);
-            }
-        const bool canForget = !pad.address.empty();
-        if (numbers.empty() && !canForget) {   // a lone wired pad
+        if (pad.address.empty()) {
             sound::play(sound::Cue::Edge);
             return;
         }
-        if (canForget) opts.push_back("Forget");
-        opts.push_back("Cancel");
         sound::play(sound::Cue::Activate);
-        askChoice(pad.name, "Player " + std::to_string(me + 1), opts, 0,
-                  [&, me, numbers, canForget, pad, i](int k) {
-            if (k >= 0 && k < static_cast<int>(numbers.size())) {
-                players::swap(me, numbers[k]);
-                rebuildSettingsRows();
-                // ON THE SAME PAD, which the swap moved to its new
-                // number's row (the list is in player order).
-                int at = i;
-                const std::vector<players::Pad> now = players::connected();
-                for (size_t j = 0; j < now.size(); ++j)
-                    if (now[j].id == pad.id) at = static_cast<int>(j);
-                openPadsPanelAt(at);
-                return;
-            }
-            if (!canForget || k != static_cast<int>(numbers.size())) {
+        askChoice(pad.name, "Player " + std::to_string(pad.player + 1), {"Forget", "Cancel"}, 0,
+                  [&, pad, i](int k) {
+            if (k != 0) {
                 openPadsPanelAt(i);
                 return;
             }
@@ -249,8 +231,10 @@ bool App::interceptControllers(const SDL_Event& e) {
     if (interceptControls(e)) return true;
     // THE NEW PAD SAYING IT WORKS: any button on a pad that was not
     // here when Add a controller opened closes it, and the press goes
-    // no further.
+    // no further. Not a light gun's, which moves through the window as
+    // a pad already here does.
     if (padWindowOpen && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+        !lightgun::isGun(e.gbutton.which) &&
         std::find(padWindowBefore.begin(), padWindowBefore.end(), e.gbutton.which) ==
             padWindowBefore.end()) {
         choiceScreen.close();
@@ -312,14 +296,16 @@ bool App::interceptControllers(const SDL_Event& e) {
         shortcutTakenAt = 0;
         return true;
     }
-    // WHICH PAD IS WHICH: the pad last pressed has a dot on its row
-    // in the Controllers panel (padsPanelRows). With shortcuts on, the
-    // Shortcut button row follows it too.
+    // WHICH PAD IS WHICH: the pad or light gun last pressed has a dot on
+    // its row, a pad's in the Controllers panel (padsPanelRows) and a gun's
+    // in the Light guns panel (gunsPanelRows). With shortcuts on, the
+    // Shortcut button row follows the pad too.
     if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && here() == Screen::Settings)
-        if (players::playerOf(e.gbutton.which) >= 0) {
+        if (players::playerOf(e.gbutton.which) >= 0 || lightgun::isGun(e.gbutton.which)) {
             const bool moved = settingsLastPad != e.gbutton.which;
             settingsLastPad = e.gbutton.which;
-            if (moved && shortcuts::enabled()) buildSettings();
+            if (moved && shortcuts::enabled() && !lightgun::isGun(e.gbutton.which))
+                buildSettings();
         }
     return false;
 }
@@ -358,8 +344,7 @@ void App::noticeLowBattery(float dt) {
             };
             for (const players::Held& h : players::held()) {
                 if (h.stream || h.key.empty()) continue;
-                battery::Reading r = battery::kernel(h.dir);
-                if (r.segments == 0) r = battery::sdl(h.gp);
+                const battery::Reading r = battery::pad(h.dir, h.gp, h.address);
                 // FORK (handheld): the Deck's own controls carry the machine's battery,
                 // and it is the Deck's, not "P1"'s.
                 const std::string who = h.dir == battery::systemDir()
@@ -371,12 +356,18 @@ void App::noticeLowBattery(float dt) {
                 for (const wiiremote::Battery& b : wiiremote::batteries())
                     if (b.byte >= 0)
                         warn("wii:" + b.address, "W" + std::to_string(b.light), b.low, !b.low);
+            if (!players::streaming() && !wiiremote::gameRunning())
+                for (const wiiremote::Paired& b : wiiboard::known()) {
+                    const battery::Reading r = battery::board(b.address);
+                    if (b.connected && r.segments > 0)
+                        warn("board:" + b.address, "Balance Board", r.low(), !r.low());
+                }
         }
     }
 }
 
 // THE CONTROLLERS PANEL FOLLOWS THE PADS while it is open: one
-// connecting or going, a swap, and the dot on the pad last pressed.
+// connecting or going, and the dot on the pad last pressed.
 void App::followPads() {
     if (choiceScreen.isOpen() && choiceScreen.title() == "Controllers" && padsPanelSeenOpen &&
         here() == Screen::Settings &&
@@ -394,6 +385,7 @@ void App::pumpPadWindow() {
         if (!choiceScreen.isOpen() || here() != Screen::Settings) {
             choiceScreen.close();
             closePadWindow();
+            // Back on Add a controller, after the pads.
             if (padWindowFromPanel && here() == Screen::Settings)
                 openPadsPanelAt(static_cast<int>(players::connected().size()));
             padWindowFromPanel = false;

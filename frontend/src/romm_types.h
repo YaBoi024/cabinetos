@@ -346,6 +346,13 @@ struct Facts {
     // The game's files, from the same payload: how the game page knows
     // a game is on several discs (disc.h).
     std::vector<RomFile> files;
+    // NOT RomM's, but read from `files` by the game's page: what the game's
+    // one zip or 7z holds unpacked (lindberghprograms::unpackedIn), and the
+    // size of the archive that was read from. Kept in the facts note
+    // (timewords.h) so Download counts what the game unpacks to with no call
+    // to the server (#769, launch.cpp, keptBytes). 0 when not known.
+    int64_t unpacked = 0;
+    int64_t unpackedOf = 0;
 };
 
 // One play session, as Client::postPlaySessions sends it (romm.h).
@@ -543,6 +550,10 @@ struct PushAnswer {
     // manifest names (RomM's `ContentMismatch`): that part, "save" or
     // "state:<core>:<slot>". Empty for any other refusal.
     std::string unhashed;
+    // Refused with 422 because the channel is not on the file the push names
+    // (RomM's `FileMismatch`, under `rom_file_id`): on another file of the
+    // game, or on none since the game's file changed in RomM (#841).
+    bool wrongFile = false;
 };
 
 // A game read back from a record written in RomM's own field names (plus a

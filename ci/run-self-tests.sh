@@ -2,7 +2,7 @@
 #
 # The frontend's self-tests that need no screen, no server, no controller
 # and no console, run against the binary the Compile step just built (#398,
-# step 4). They are the table in CONTRIBUTING.md, "Running and testing",
+# step 4). They are the table in docs/reference/self-tests.md,
 # except --check-option-tables, which has a step of its own. Each exits 0
 # when it passes.
 #
@@ -20,11 +20,12 @@
 #                     real one.
 #   --evict-test, --state-test, --speed-test, --sync-test, --overlay-test
 #                     need a screen, a core and a game, or a server.
-#   --motion-device-test
-#                     makes real devices through /dev/uinput and opens them
-#                     as RPCS3 does, which needs the image's udev rule; the
-#                     container has neither. It runs on a console
-#                     (ci/base-watch.txt, Kernel and startup).
+#   --motion-device-test, --virtual-gun-test
+#                     make real devices through /dev/uinput and open them
+#                     as RPCS3 and the arcade boards' emulators do, which
+#                     needs the image's udev rules; the container has
+#                     neither. They run on a console (ci/base-watch.txt,
+#                     Kernel and startup).
 #
 # RUN HERE BUT PASSING FOR WANT OF A DEVICE: --dualsense-test makes its
 # stand-ins through /dev/uhid, which the container has no more than it has
@@ -55,14 +56,31 @@ TESTS=(
     --first-run-writes
     --accounts-test
     --players-test
+    --multitap-test
     --tilt-test
     --fightstick-test
     --guitar-test
+    --dance-mat-test
+    --light-gun-test
+    --program-gun-test
+    --program-settings-test
+    --pinball-memory-test
+    --gun-camera-test
+    --mame-home-test
+    --ps2-widescreen-test
+    --ps2-multitap-test
+    --arcade-pad-test
     --arcade-settings-test
+    --stick-lever-test
     --arcade-match-test
     --arcade-tile-test
     --library-refresh-test
+    --wii-board-test
+    --rows-glide-test
+    --grid-moves-test
     --screen-view-test
+    --screen-look-test
+    --look-input-test
     --controls-test
     --netblock-test
     --idle-test
@@ -75,17 +93,22 @@ TESTS=(
     --linkup-test
     --linkup-pad-test
     --files-test
+    --ps3-install-test
+    --windows-setup-test
     --vectrex-sheets-test
     --gone-games-test
     --save-notes-test
     --save-pick-test
     --save-push-test
     --save-picture-test
+    --press-writer-test
     --gpu-choice-test
     --tailscale-switch-test
+    --sunshine-log-test
     --update-romm-test
     --game-events-test
     --romm-snapshots-test
+    --game-codes-test
     --token-revoke-test
     --dualsense-test
 )

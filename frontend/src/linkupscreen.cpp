@@ -132,6 +132,7 @@ void LinkUpScreen::setState(const linkup::State& state, bool inUse) {
         sinceChange_ = 0.0f;
         if (!tiles_.empty()) at_ = 0;
     }
+    left_.reset(focusKey());
 }
 
 void LinkUpScreen::enter() {
@@ -139,6 +140,7 @@ void LinkUpScreen::enter() {
     appear_.elapsed = 0.0f;
     appear_.retarget(1.0f, 0.280f);
     at_ = tiles_.empty() ? -1 : 0;
+    left_.reset(focusKey());
     scroll_.settle(0.0f);
     focus_.settle(1.0f);
     sinceChange_ = kChangeOver;
@@ -164,6 +166,7 @@ void LinkUpScreen::moved() {
 void LinkUpScreen::tick(float dt) {
     appear_.tick(dt);
     focus_.tick(dt);
+    left_.track(focusKey(), dt);
     scroll_.tick(dt);
     sinceChange_ = std::min(sinceChange_ + dt, kChangeOver);
 }
@@ -227,7 +230,7 @@ void LinkUpScreen::drawTile(Ctx& c, const FriendTile& tile, float x, float y, fl
         const bool invite = tile.kind == Status::InvitedYou;
         ui::Rect edge{x, y, w, h, kTileRadius, ui::Color::white(0)};
         edge.border = invite ? 3.0f : 1.5f;
-        edge.borderColor = invite ? ui::palette::kMarqueeAmber : ui::Color::white(0.10f);
+        edge.borderColor = invite ? ui::palette::kMarqueeAmber : ui::Color::white(look::sheen(0.10f));
         c.r.draw(edge);
     }
     if (f > 0.0f) {
@@ -381,7 +384,7 @@ void LinkUpScreen::drawGlass(Ctx& c) {
     const float f = focus_.value();
     // With nobody to see it, the switch has nothing to say.
     drawPill(c, pill_, design::kLibraryInset, design::kSwitcherTop - scroll + rise, true,
-             at_ < 0 && hasFocus_ ? f : 0.0f);
+             at_ < 0 && hasFocus_ ? f : left_.of(0));
 
     // The focused one last, so it grows over its neighbours.
     for (int pass = 0; pass < 2; ++pass) {
@@ -390,7 +393,7 @@ void LinkUpScreen::drawGlass(Ctx& c) {
             if ((pass == 1) != on) continue;
             const float cellX = design::kLibraryInset + static_cast<float>(i % cols) * (cellW + kCellGap);
             const float cellY = gridTop + static_cast<float>(i / cols) * pitch - scroll + rise;
-            const float ff = on ? f : 0.0f;
+            const float ff = on ? f : left_.of(i + 1);
             const float s = 1.0f + ff * (design::kPillFocusScale - 1.0f);
             const float w = cellW * s, h = kTileH * s;
             drawTile(c, tiles_[static_cast<size_t>(i)], cellX - (w - cellW) * 0.5f, cellY - (h - kTileH) * 0.5f, w, h, ff);
@@ -471,7 +474,7 @@ void LinkUpPlayScreen::draw(Ctx& c) {
             const float t = clock_ * 0.4f + static_cast<float>(i) * 0.7f;
             const float bx = 160.0f + static_cast<float>(i) * 200.0f;
             const float by = 520.0f + std::sin(t) * 120.0f;
-            c.r.draw(ui::Rect{bx, by, 90.0f, 90.0f, 14.0f, ui::Color::white(0.05f)});
+            c.r.draw(ui::Rect{bx, by, 90.0f, 90.0f, 14.0f, ui::Color::white(look::sheen(0.05f))});
         }
         centred(title_, ui::TextStyle::LargeTitle, 480.0f, 0.22f);
         centred("The game's picture goes here", ui::TextStyle::Callout, 540.0f, 0.18f);

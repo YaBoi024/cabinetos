@@ -2,6 +2,7 @@
 // game, under the curtain and the dim (#398, restructure batch g).
 
 #include "app.h"
+#include "look.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,8 +55,8 @@ void App::drawNotice(float sc) {
         fill.a = 0.96f * na;
         ui::Rect pill{x, y, w, kPillH, kPillH * 0.5f, fill};
         pill.border = 1.5f;
-        pill.borderColor = ui::Color::white(0.14f * na);
-        pill.edgeLight = ui::Color::white(0.18f * na);
+        pill.borderColor = ui::Color::white(look::sheen(0.14f * na));
+        pill.edgeLight = ui::Color::white(look::sheen(0.18f * na));
         pill.shadowBlur = 26.0f;
         pill.shadowOffsetY = 10.0f;
         pill.shadowColor = ui::Color::black(0.45f * na);

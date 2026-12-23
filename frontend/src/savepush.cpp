@@ -186,6 +186,26 @@ std::string nameWithExtensionOf(const std::string& fsStem, const std::string& co
     return sanitisedStem(fsStem) + file.substr(dot);
 }
 
+// THE ONE FILE A SAVE OF A CORE'S FILES GOES UP AS, as it is: the only file
+// there can be, or of an arcade game's (catalog::SaveFile::unitName) the only
+// one that holds anything, when a start would put it back where it came from
+// by its name alone (catalog::bareFile). RomM's and Sigil's form: one file is
+// sent as it is, several as a zip. Null: a zip.
+const cab::FileSaveState* travelsAlone(const GameSession& sess) {
+    if (sess.fileSaves.size() == 1) return &sess.fileSaves.front();
+    const cab::FileSaveState* only = nullptr;
+    std::vector<catalog::SaveFile> specs;
+    for (const cab::FileSaveState& f : sess.fileSaves) {
+        specs.push_back(f.spec);
+        if (f.atLaunch.empty()) continue;
+        if (only) return nullptr;
+        only = &f;
+    }
+    if (!only || only->spec.unitName.empty() || only->kept.empty()) return nullptr;
+    const catalog::SaveFile* named = catalog::bareFile(specs, only->spec.path);
+    return named && named->path == only->spec.path ? only : nullptr;
+}
+
 // THE SAVE THE SESSION LEFT, in the form a start reads a snapshot's save
 // (saves.h), named after the game with the extension its emulator gives it:
 // where the bytes are on this console, the name they go up under and how
@@ -193,7 +213,8 @@ std::string nameWithExtensionOf(const std::string& fsStem, const std::string& co
 // kind of save. By what the session was set up with, a save folder first,
 // then the files a core writes, then the battery, which is the order the
 // restores look in. Several files are zipped here, each under the path its
-// core reads it from whatever name it was left under, and the zip is written
+// core reads it from whatever name it was left under, or under its own name
+// with no folder (catalog::SaveFile::unitName), and the zip is written
 // beside them so a push tried again after a restart sends the same bytes.
 // A BATTERY WITH ITS CLOCK OR ITS CARTRIDGE (#346, step 11; SaveForm::clock,
 // SaveForm::batteryFirst) goes the same way, from this console's copies:
@@ -204,18 +225,24 @@ std::string nameWithExtensionOf(const std::string& fsStem, const std::string& co
 bool gather(const GameSession& sess, cache::OwedPush* p) {
     const catalog::SaveForm form = catalog::saveForm(sess.core.c_str(), sess.platformSlug);
     if (!sess.dirSaveRoot.empty()) {
-        p->saveName = dirSaveZipName(sess.title);
+        // One file as it is, where the folder's form says (saves.h,
+        // aloneInFolder), under the emulator's own name for it; and then
+        // several are a zip of files with no folder, as a core's several are.
+        const std::string alone = aloneInFolder(sess);
+        p->saveName = alone.empty() ? dirSaveZipName(sess.title) : alone;
         p->savePath = sess.saveDir + "/" + p->saveName;
-        p->saveShape = kFolder;
-    } else if (!form.batteryFirst && sess.fileSaves.size() == 1) {
-        const cab::FileSaveState& f = sess.fileSaves.front();
-        p->saveName = nameWithExtensionOf(sess.fsStem, f.spec.path);
-        p->savePath = f.kept;
+        p->saveShape = !alone.empty() ? kSingle : form.aloneAsItIs ? kMulti : kFolder;
+    } else if (const cab::FileSaveState* alone =
+                   form.batteryFirst ? nullptr : travelsAlone(sess)) {
+        p->saveName = nameWithExtensionOf(sess.fsStem, alone->spec.path);
+        p->savePath = alone->kept;
         p->saveShape = kSingle;
     } else if (!form.batteryFirst && !sess.fileSaves.empty()) {
         std::vector<cab::ZipFile> files;
         for (const cab::FileSaveState& f : sess.fileSaves)
-            if (!f.atLaunch.empty()) files.push_back({f.spec.path, f.atLaunch});
+            if (!f.atLaunch.empty())
+                files.push_back(
+                    {f.spec.unitName.empty() ? f.spec.path : f.spec.unitName, f.atLaunch});
         if (!zipBeside(sess, files, p)) return false;
     } else {
         const std::string stem = sanitisedStem(sess.fsStem);
@@ -244,6 +271,10 @@ bool gather(const GameSession& sess, cache::OwedPush* p) {
     return !p->savePath.empty() && sizeOf(p->savePath) > 0;
 }
 
+// Held by whatever writes a game's marker (the head of savepush.h's marks): a
+// state's mark is made on a worker beside the frame thread's.
+std::mutex markLock;
+
 // THE CORE'S OWN NAME, in Sigil's spelling (catalog::SaveForm), sent beside
 // the tag the save travels under (answer 7 of 2026-11-17), so the same core
 // in another app gets the same bytes and RomM converts the save for any
@@ -270,24 +301,24 @@ std::string labelOf(const storage::User& user, int romId, const std::string& cha
 // the game still unsent is the save this session started from (savepick.h: a
 // save still owed wins), so what that one could not go on top of, this one
 // cannot either.
-void aim(const GameSession& sess, const storage::User& user, cache::OwedPush* p) {
-    p->couldNotUseNewest = sess.couldNotUseNewest;
+void aim(const AimFrom& from, const storage::User& user, cache::OwedPush* p) {
+    p->couldNotUseNewest = from.couldNotUseNewest;
     cache::OwedPush earlier;
-    if (cache::owedPush(user, sess.romId, &earlier))
+    if (cache::owedPush(user, from.romId, &earlier))
         p->couldNotUseNewest = p->couldNotUseNewest || earlier.couldNotUseNewest;
     savemirror::Held held;
-    std::string channel = sess.startChannelId;
-    int base = sess.startSnapshotId;
-    if (savemirror::getHeld(user, sess.romId, &held)) {
+    std::string channel = from.startChannelId;
+    int base = from.startSnapshotId;
+    if (savemirror::getHeld(user, from.romId, &held)) {
         channel = held.channelId;
         base = held.snapshotId;
     }
-    if (base != 0 && sess.startHardcore && channel == sess.startChannelId) {
+    if (base != 0 && from.startHardcore && channel == from.startChannelId) {
         p->label = kSoftcoreChannel;
         p->parentId = base;
     } else if (base != 0) {
         p->channelId = channel;
-        p->label = labelOf(user, sess.romId, channel);
+        p->label = labelOf(user, from.romId, channel);
         p->expectedCurrentId = base;
     } else {
         p->label = kDefaultChannel;
@@ -326,8 +357,18 @@ const romm::Channel* byId(const std::vector<romm::Channel>& channels, const std:
 
 }  // namespace
 
+AimFrom::AimFrom(const GameSession& sess)
+    : romId(sess.romId),
+      stateTag(sess.stateTag),
+      core(coreNameOf(sess)),
+      startChannelId(sess.startChannelId),
+      startSnapshotId(sess.startSnapshotId),
+      startHardcore(sess.startHardcore),
+      couldNotUseNewest(sess.couldNotUseNewest) {}
+
 bool mark(GameSession& sess, const storage::User& user) {
     if (!sess.saveChanged) return false;
+    std::lock_guard<std::mutex> lock(markLock);
     sess.saveChanged = false;
     if (sess.saveTag.empty() || sess.romId <= 0 || !user.valid()) {
         std::fprintf(stderr, "[save] game %d's save stays on this console: %s\n", sess.romId,
@@ -376,34 +417,35 @@ bool mark(GameSession& sess, const storage::User& user) {
     return true;
 }
 
-bool markState(const GameSession& sess, const storage::User& user, const StateMade& made) {
-    if (sess.stateTag.empty() || sess.romId <= 0 || !user.valid() || made.path.empty())
+bool markState(const AimFrom& from, const storage::User& user, const StateMade& made) {
+    if (from.stateTag.empty() || from.romId <= 0 || !user.valid() || made.path.empty())
         return false;
+    std::lock_guard<std::mutex> lock(markLock);
     cache::OwedPush p;
-    if (!cache::owedPush(user, sess.romId, &p)) {
+    if (!cache::owedPush(user, from.romId, &p)) {
         p = cache::OwedPush{};
-        p.romId = sess.romId;
-        p.emulator = sess.stateTag;
-        p.core = coreNameOf(sess);
+        p.romId = from.romId;
+        p.emulator = from.stateTag;
+        p.core = from.core;
     }
     // States alone are aimed from this session, where they were made; a
     // push with a save stays where its save goes.
     if (!p.hasSave) {
         cache::OwedPush aimed;
-        aim(sess, user, &aimed);
+        aim(from, user, &aimed);
         p.channelId = aimed.channelId;
         p.label = aimed.label;
         p.expectedCurrentId = aimed.expectedCurrentId;
         p.parentId = aimed.parentId;
         p.couldNotUseNewest = aimed.couldNotUseNewest;
     }
-    p.states.insert(p.states.begin(), {sess.stateTag, made.fileName, made.path, made.pictureName,
+    p.states.insert(p.states.begin(), {from.stateTag, made.fileName, made.path, made.pictureName,
                                        made.picturePath, made.madeMs});
     keepNewest(&p.states);
     if (cache::markPushOwed(user, p, owedBytes(p)).empty()) return false;
     std::fprintf(stderr, "[state] game %d: %s owed to RomM in the game's snapshot, %zu state(s) "
                          "in it%s\n",
-                 sess.romId, made.fileName.c_str(), p.states.size(),
+                 from.romId, made.fileName.c_str(), p.states.size(),
                  p.hasSave ? ", with its save" : "");
     return true;
 }
@@ -418,6 +460,7 @@ bool markOldSave(const GameSession& sess, const storage::User& user,
                  const std::vector<std::vector<uint8_t>>& bytes) {
     if (copy.rows.empty() || sess.saveTag.empty() || sess.romId <= 0 || !user.valid())
         return false;
+    std::lock_guard<std::mutex> lock(markLock);
     cache::OwedPush earlier;
     const bool hadEarlier = cache::owedPush(user, sess.romId, &earlier);
     // A save this console owes wins at a start (savepick.h), so a start that
@@ -491,6 +534,7 @@ bool markOldSave(const GameSession& sess, const storage::User& user,
 }
 
 int adoptOldSaves(const storage::User& who) {
+    std::lock_guard<std::mutex> lock(markLock);
     std::map<int, std::vector<cache::Owed>> byGame;
     for (const cache::Owed& o : cache::owed(who))
         if (!o.isState && !o.isScreenshot) byGame[o.romId].push_back(o);
@@ -570,6 +614,7 @@ int adoptOldSaves(const storage::User& who) {
 }
 
 int adoptOldStates(const storage::User& who) {
+    std::lock_guard<std::mutex> lock(markLock);
     std::map<int, std::vector<cache::Owed>> byGame;
     for (const cache::Owed& o : cache::owed(who))
         if (o.isState) byGame[o.romId].push_back(o);
@@ -914,11 +959,17 @@ Sent sendOne(const Server& server, const storage::User& who, int romId, std::str
     // now, carrying that snapshot's save, whoever made it (the head of
     // savepush.h); not when the session could not use the newest save, nor
     // onto a save of another emulator's, and then it is aimed as a save is.
+    // A SAVE GOES ONTO A CURRENT THAT HOLDS NONE (#353): the game's states went
+    // up before it had a save RomM takes, as an arcade game's did. Nothing is
+    // there for it to go beside, and RomM carries the states into the new
+    // snapshot; beside it, they would leave the game's newest, and RomM with
+    // its history.
     auto onTopOf = [&](const romm::Snapshot& current) {
-        return !owed.hasSave && !owed.couldNotUseNewest && !current.hardcore &&
-               (!current.hasSave || savepick::ownForm(current, owed.emulator));
+        return !owed.couldNotUseNewest && !current.hardcore &&
+               (!current.hasSave ||
+                (!owed.hasSave && savepick::ownForm(current, owed.emulator)));
     };
-    if (!owed.hasSave) {
+    if (!owed.hasSave || push.parentId == 0) {
         const romm::Channel* target = push.channelId.empty() ? named(channels, push.label)
                                                              : byId(channels, push.channelId);
         if (target && !target->hardcore && target->currentId != 0 && onTopOf(target->current)) {
@@ -1156,6 +1207,16 @@ Sent sendOne(const Server& server, const storage::User& who, int romId, std::str
                 }
                 continue;
             }
+            // Onto a current that holds no save, as onto the one it listed.
+            if (push.hasSave && answer.hasCurrent && onTopOf(answer.current)) {
+                std::fprintf(stderr, "[save] game %d: RomM's channel had moved on to snapshot %d, "
+                                     "which holds no save; it goes again onto that one\n",
+                             romId, answer.current.id);
+                push.channelId = held.channelId.empty() ? push.channelId : held.channelId;
+                push.expectedCurrentId = answer.current.id;
+                push.parentId = 0;
+                continue;
+            }
             // The current's save dated by its own row (savepick::savedAt): a
             // current that changed only its states is newer than its save.
             if (answer.hasCurrent) {
@@ -1233,11 +1294,38 @@ Sent sendOne(const Server& server, const storage::User& who, int romId, std::str
                 continue;
             }
         }
+        // A CHANNEL NOT ON THE FILE THE PUSH NAMED (422 under `rom_file_id`;
+        // #841): RomM keys a channel to its file's content, so a file
+        // changed in RomM's library leaves the channels made on it on no
+        // file of the game, and RomM refuses every push into them. The
+        // game's files are asked afresh first, when this push has not, so a
+        // channel on a file added since this console last asked goes on
+        // there, naming that file.
+        const bool wrongFile = answer.status == 422 && answer.wrongFile &&
+                               !push.channelId.empty() && !retargeted && !beside;
+        if (wrongFile && !askedFiles) {
+            askedFiles = true;
+            romm::ChannelFiles fresh;
+            bool gone = false;
+            if (!server.files(romId, true, &fresh, &err)) return unasked();
+            if (fresh.files.empty())
+                return stop(Sent::Refused, "RomM lists no file of this game for its channels");
+            if (!server.channels(fresh.files, &channels, &err, &gone)) return unasked();
+            files = fresh;
+            if (byId(channels, push.channelId)) continue;
+        }
+        if (wrongFile)
+            std::fprintf(stderr, "[save] game %d: RomM's channel %s is on no file of the game "
+                                 "now; the save goes into the person's own \"%s\"\n",
+                         romId, push.channelId.c_str(), push.label.c_str());
         // REFUSED. A channel or a snapshot the marker names that RomM no
         // longer has (404; a channel deleted on RomM's website takes its
-        // older snapshots with it) is asked once more as a save of its own,
-        // into the person's channel of that name. Anything else stays owed.
-        if (answer.status == 404 && !retargeted && !beside) {
+        // older snapshots with it), or a channel on no file of the game now
+        // (above), is asked once more as a save of its own, into the
+        // person's channel of that name, as a console that holds nothing of
+        // the game aims (RomM's web player starts a session the same way).
+        // Anything else stays owed.
+        if ((answer.status == 404 || wrongFile) && !retargeted && !beside) {
             retargeted = true;
             const romm::Channel* again = named(channels, push.label);
             push.channelId = again && !again->hardcore ? again->id : std::string();

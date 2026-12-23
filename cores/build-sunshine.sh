@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Builds Sunshine, Remote Play's streaming host, as a Fedora 44 package: the
+# Builds Sunshine, Remote Play's streaming host, as a Fedora 45 package: the
 # pinned release, with our change for #304 on it, by LizardByte's own recipe.
 #
 # WHY WE BUILD IT AT ALL (MMagTech, 2026-10-09, #304). Until then the image
@@ -27,7 +27,7 @@
 # WHAT IT CANNOT: that a stream shows a picture. That is seen on the A9.
 #
 # Usage: cores/build-sunshine.sh
-# Output: cores/build/sunshine/{Sunshine-<version>-1.fc44.x86_64.rpm, VERSION}
+# Output: cores/build/sunshine/{Sunshine-<version>-1.fc45.x86_64.rpm, VERSION}
 
 set -euo pipefail
 
@@ -138,13 +138,19 @@ tar -czf "$WORK/tarball.tar.gz" -C "$SRC" .
 # user than the container's root, git then refuses to answer, and Sunshine
 # falls back to build-deps' NEWEST FFmpeg, which does not link with this
 # version (undefined swr_* in libavcodec; A9, 2026-10-09). Checked below.
+#
+# FORK (handheld): QT FROM FEDORA 45 AS RELEASED, NOT ITS UPDATES. The base
+# holds its own Qt (6.11 in 45.20261125) while Fedora's updates moved on to
+# 6.12, and a Sunshine built with the newer one cannot be installed on the
+# older. Upstream reuses a build made before that; our sound patch makes this
+# one build again. Checked below against base-manifest.txt.
 podman run --rm -v "$WORK":/work:Z -w /work \
     -e GIT_CONFIG_COUNT=1 \
     -e GIT_CONFIG_KEY_0=safe.directory \
     -e GIT_CONFIG_VALUE_0='*' \
     "$BUILDER" bash -c '
     set -euo pipefail
-    dnf builddep -y --setopt=install_weak_deps=False /work/Sunshine.spec >/dev/null
+    dnf builddep -y --setopt=install_weak_deps=False --setopt="updates.excludepkgs=qt6-*" /work/Sunshine.spec >/dev/null
     HOME=/work/home rpmbuild -bb \
         --define "_topdir /work/rpmbuild" \
         --define "_sourcedir /work" \
@@ -156,8 +162,17 @@ if ! grep -qxF -- "-- Using FFmpeg from build-deps tag: $FFMPEG_TAG" "$WORK/rpmb
 fi
 
 # --- what goes into the image ----------------------------------------------
-rpm=$(find "$WORK/rpmbuild/RPMS" -name "Sunshine-$VERSION-1.fc44.x86_64.rpm" | head -1)
-[ -n "$rpm" ] || { echo "rpmbuild made no Sunshine-$VERSION-1.fc44.x86_64.rpm" >&2; exit 1; }
+rpm=$(find "$WORK/rpmbuild/RPMS" -name "Sunshine-$VERSION-1.fc45.x86_64.rpm" | head -1)
+[ -n "$rpm" ] || { echo "rpmbuild made no Sunshine-$VERSION-1.fc45.x86_64.rpm" >&2; exit 1; }
+# FORK (handheld): the Qt it needs is one the base has (above).
+base_qt=$(sed -nE 's/^qt6-qtbase ([0-9]+\.[0-9]+)\..*/\1/p' "$ROOT/base-manifest.txt")
+needs_qt=$(podman run --rm -v "$(dirname "$rpm")":/rpm:Z "$BUILDER" rpm -qpR "/rpm/$(basename "$rpm")" |
+    grep -oE 'Qt_[0-9]+\.[0-9]+' | sed 's/Qt_//' | sort -Vu | tail -1 || true)
+echo "Sunshine needs Qt ${needs_qt:-none}; the base has ${base_qt:-none}"
+if [ -n "$needs_qt" ] && [ "$(printf '%s\n%s\n' "$needs_qt" "$base_qt" | sort -V | tail -1)" != "$base_qt" ]; then
+    echo "Sunshine was built with Qt $needs_qt, newer than the base's $base_qt, and cannot be installed on it" >&2
+    exit 1
+fi
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp "$rpm" "$OUT/"

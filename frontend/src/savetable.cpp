@@ -15,7 +15,9 @@
 #include <cctype>
 #include <cstring>
 
+#include "arcadematch.h"
 #include "catalog_internal.h"
+#include "standalone.h"
 #include "wii.h"
 
 namespace catalog {
@@ -157,6 +159,17 @@ const char* emulatorTag(const char* core) {
         // the MAME that made it; a pin move is taken to break them
         // (docs/decisions/2026-10-28-emulator-updates-and-saves.md).
         {"mame_libretro", "mame"},                 // 5f5a0774, 0.289
+        // OpenBOR, in AnyBOR (#819). No Cabinet app plays OpenBOR, so the
+        // tag is the emulator's name, as Azahar's is; its saves keep the
+        // same tag through saveTag. A state loads only in the AnyBOR build
+        // that made it, with the same game (AnyBOR's docs), so a pin move
+        // can strand older states, as for MAME. No rewind (rewindAllowed).
+        {"anybor", "anybor"},                      // 4e93b1e9, 0.3.0
+        // Philips CD-i, in OpenCDi (#821). No Cabinet app plays CD-i, so the
+        // tag is the emulator's name, which is also Sigil's for it; its save
+        // keeps the same tag through saveTag. A state is OpenCDi's own whole
+        // machine and loads only in the OpenCDi that made it, as for MAME.
+        {"opencdi", "opencdi"},                    // 12b4a2b4, 0.4.4
         //
         // PS2 and GameCube have no states at all (snapshotsAllowed), by open
         // question 25, so they need no tag here.
@@ -171,12 +184,18 @@ bool snapshotsAllowed(const char* core) {
     // True to the machines: memory-card consoles, and everything after them.
     // Not the 3DS, a handheld, by MMagTech's decision of 2026-10-20, though
     // its states may not survive an emulator update (emulatorTag). And every
-    // emulator run as a program of its own, sm2-emu's Model 2 and
-    // Supermodel's Model 3 among them, whose pause menu is Resume, Screenshot
-    // and Exit to Home (MMagTech, 2026-10-29).
+    // emulator run as a program of its own, sm2-emu's Model 2, Supermodel's
+    // Model 3 and xemu-chihiro's Chihiro among them, whose pause menu has
+    // no Save state or Load latest state (MMagTech, 2026-10-29; Chihiro
+    // 2026-11-25, #619), Linux Loader's Lindbergh (2026-11-26, #620) and
+    // windowsarcadeloader's Windows arcade boards (2026-11-26, #762: a Windows
+    // program under Wine cannot be frozen and put back as an emulated machine
+    // can), and Visual Pinball X's tables (#812: no save states, no mid-game
+    // save).
     static const char* const kNoSnapshots[] = {"pcsx2", "dolphin", "eden", "rpcs3", "xemu",
                                                "xenia", "cemu", "vita3k", "sm2emu",
-                                               "supermodel"};
+                                               "supermodel", "xemu-chihiro", "linuxloader",
+                                               "windowsarcadeloader", "vpinball"};
     for (const char* c : kNoSnapshots)
         if (std::strcmp(c, core) == 0) return false;
     return true;
@@ -191,7 +210,13 @@ bool rewindAllowed(const char* core) {
     // docs/PROJECT.md question 50), which would play a 3DS game at 37% to 65%
     // of its speed; RetroArch's core info marks it "basic", with no rewind
     // either. A list, because asking a core its cost means making a state.
-    static const char* const kNoRewind[] = {"azahar"};
+    //
+    // AND NO REWIND WHERE IT WOULD KEEP TOO LITTLE: AnyBOR's states are 64 MiB
+    // each, so the big OpenBOR games keep about 4 seconds of rewind inside
+    // its 192 MiB (Final Fight and Cadillacs, measured on the A9, #819),
+    // which is not the rewind every other game has
+    // (docs/decisions/2026-12-09-no-rewind-for-openbor.md).
+    static const char* const kNoRewind[] = {"azahar", "anybor"};
     for (const char* c : kNoRewind)
         if (std::strcmp(c, core) == 0) return false;
     return true;
@@ -205,7 +230,8 @@ const char* saveTag(const char* core) {
 
     // SINCE 2026-09-23 EVERY LIBRETRO CORE WITH STATES HAS A STATE TAG, so
     // every one of them is answered by the line above, and this table is only
-    // for the two cores with no states at all. Until that day it also held
+    // for the cores with no state tag: PS2 and GameCube, which have no states
+    // at all, and the emulators of their own below. Until that day it also held
     // Flycast, 3DO, FBNeo, MAME 2003-Plus, Beetle NGP and Beetle Saturn as
     // saves-only, when their states stayed local; their history is in git and
     // in docs/PROJECT.md, *The save audit*.
@@ -271,6 +297,41 @@ const char* saveTag(const char* core) {
         // game, the board's `<set>.nv` as Supermodel names it, which drops
         // into any Supermodel's NVRAM folder. No Cabinet app plays Model 3.
         {"supermodel", "supermodel"},
+        // Sega Chihiro, in xemu-chihiro: the board's `<game>.sav`, the media
+        // board's `<game>.dimm` and a player's card, under the emulator's own
+        // names, the only one alone as it is and several as a zip with no
+        // folders, as RomM takes an arcade save (docs/decisions/
+        // 2026-11-25-arcade-saves-in-romms-form.md;
+        // SaveForm::aloneAsItIs). They drop into any xemu-chihiro's saves folder,
+        // a card into its cards folder. No Cabinet app plays Chihiro, and
+        // Sigil has no row for it. The emulator's own name, as Batocera's.
+        {"xemu-chihiro", "xemu-chihiro"},
+        // Sega Lindbergh, in Linux Loader: the board's `eeprom.bin` (its
+        // settings and coin counts) and `sram.bin` (scores and rankings), and
+        // a player's card files where a game uses them, under the loader's
+        // own names, in RomM's arcade form as Chihiro's (#620). The loader
+        // writes both of the board's files at every start, so the save is
+        // always a zip with no folders. They drop into any Linux Loader's
+        // folder for them. Sigil has no row for Lindbergh. The loader's own
+        // name, as Batocera's.
+        {"linuxloader", "linuxloader"},
+        // Windows arcade boards, in windowsarcadeloader: what the game wrote
+        // into its own folder (`game/`: a board's memory, an Unreal game's
+        // saves), into its run folder in the Windows setup and into Wine's
+        // user folders (`prefix/drive_c/wal/`, `prefix/drive_c/users/`), as
+        // one zip of those folders, the way MAME 0.289's and Model 2's
+        // travel (#762; standalone_windows.cpp). Another windowsarcadeloader
+        // reads them from the same three places. Sigil has no row for these
+        // boards. The loader's own name.
+        {"windowsarcadeloader", "windowsarcadeloader"},
+        // Pinball tables, in Visual Pinball X: what VPX and PinMAME write
+        // into the table's folder, under the same paths, as one zip:
+        // PinMAME's `pinmame/nvram/` and `pinmame/cfg/` (a ROM table's
+        // machine memory and settings) and the script's `user/VPReg.ini`
+        // (every table's high scores) (#812; standalone_vpx.cpp). They drop
+        // into any VPX table folder. Sigil has no row for pinball. The
+        // program's own name, as every program's is (agreed 2026-12-08).
+        {"vpinball", "vpinball"},
         //
         // Nintendo 3DS has states, so its save tag comes from emulatorTag
         // above: a zip of the emulated SD card's `Nintendo 3DS` folder
@@ -288,9 +349,9 @@ SaveForm saveForm(const char* core, const std::string& slug) {
     const std::string name = manifestName(core);
     // Sigil's spelling where it differs from this console's name for the
     // core (the Layouts table of Sigil's platforms page, at the commit RomM
-    // 5.5.0-alpha.2 builds in). Xbox and Xbox 360 have no row there yet;
-    // `xemu` and `xenia_edge` are the ids of the rows waiting in Sigil
-    // (argosy-sigil#25 to #27).
+    // 5.5.0-beta.2 and beta.3 build in). Sigil has rows for Xbox (`xemu`) and
+    // Xbox 360 (`xenia_edge`) since argosy-sigil#25 to #27; RomM's side,
+    // rommapp/romm#5646 and #5647, is not in a release yet.
     struct { const char* core; const char* sigil; } kNames[] = {
         {"beetle_saturn", "mednafen_saturn"}, {"beetle_ngp", "mednafen_ngp"},
         {"beetle_pce_fast", "mednafen_pce_fast"}, {"beetle_vb", "mednafen_vb"},
@@ -323,6 +384,24 @@ SaveForm saveForm(const char* core, const std::string& slug) {
     if (name == "cemu") f.profile = "80000001";
     if (name == "vita3k") f.profile = "00";
     if (name == "rpcs3") f.profile = "00000001";
+
+    // Chihiro's and Lindbergh's save folders: one file as it is, several as
+    // a zip with no folders (SaveForm::aloneAsItIs); each is the board's own
+    // memory, written as the board runs (SaveForm::boardMemory).
+    if (name == "xemu-chihiro" || name == "linuxloader") f.aloneAsItIs = f.boardMemory = true;
+    // Triforce's in the Dolphin core the same way (#618): the board's backup
+    // is written at each byte the game changes (EXI_DeviceBaseboard.cpp at
+    // our pin), its credits and settings among them. Sigil has no row for
+    // Triforce; the core's name goes as it does for GameCube.
+    if (name == "dolphin" && slug == "triforce") f.aloneAsItIs = f.boardMemory = true;
+    // A TeknoParrot game's in Linux Loader holds folders (`game/`): a zip,
+    // as a Windows arcade game's.
+    if (name == "linuxloader" && arcadematch::isWindowsSlug(slug)) f.aloneAsItIs = false;
+    // A Windows arcade game's save is what the game writes into its own
+    // folders as it runs, its board's memory and backup files among them: a
+    // zip of those folders, never one file as it is, and written as the
+    // board runs (SaveForm::boardMemory).
+    if (name == "windowsarcadeloader") f.boardMemory = true;
 
     // A folder save's place in Sigil's answer (its restore targets) against
     // this console's root for the same folder.
@@ -363,6 +442,11 @@ SaveCheck batteryCheck(const std::string& slug) {
     // mupen64plus-next's battery is every kind of N64 save in one struct, the
     // same 296960 bytes for every game at our pin (savetable.cpp, emulatorTag).
     if (slug == "n64") c.sizes = {296960};
+    // OpenCDi's battery is the CD-i's NVRAM, the MK48T08's 8 KB, one per
+    // game (opencdi_nvram_mode per_game, coreoptions.cpp). It ends in the
+    // chip's clock, so it carries no mark of its own. 32 KB only on the
+    // Mono-IV board, which the console never picks.
+    if (slug == "philips-cd-i") c.sizes = {8192};
     return c;
 }
 
@@ -386,8 +470,11 @@ const char* directorySaveRoot(const char* core, const std::string& platformSlug,
     if (!core) return nullptr;
     if (manifestName(core) == "ppsspp") return "PSP/SAVEDATA";
     if (manifestName(core) == "azahar") return "Azahar/sdmc/Nintendo 3DS";
+    if (manifestName(core) == "mame_libretro") return "mame";
+    if (manifestName(core) == "anybor") return "AnyBOR";
     if (manifestName(core) == "dolphin" && platformSlug == "wii")
         return wii::isMiiChannel(titleId) ? "User/Wii" : "User/Wii/title";
+    if (manifestName(core) == "dolphin" && platformSlug == "triforce") return "User/Triforce";
     if (manifestName(core) == "dolphin" && platformSlug == "ngc") {
         const char* region = gameCubeRegion(titleId);
         if (!region) return nullptr;
@@ -408,6 +495,75 @@ bool inDirectorySave(const char* core, const std::string& platformSlug,
         return relPath.find('/') == std::string::npos && relPath.size() > ext.size() &&
                relPath.compare(relPath.size() - ext.size(), ext.size(), ext) == 0;
     }
+    // MAME 0.289: the board's memory and the game's high scores. Not `cfg/`,
+    // its own settings; not `diff/`, a hard disk's changes; not the high-score
+    // plugin's own settings beside the scores (savetable.h).
+    if (core && manifestName(core) == "mame_libretro") {
+        const std::string hi = ".hi";
+        return relPath.compare(0, 6, "nvram/") == 0 ||
+               (relPath.compare(0, 8, "hiscore/") == 0 && relPath.size() > hi.size() &&
+                relPath.compare(relPath.size() - hi.size(), hi.size(), hi) == 0);
+    }
+    // OpenBOR: what each game writes in `<game>/<build>/Saves/` (its
+    // progress, scores and settings), and not the learned `.obor_peak_*`
+    // files AnyBOR keeps there, the game's logs and screenshots beside it,
+    // or AnyBOR's unpacking (`AnyBOR-cache/`, beside the root) (#819).
+    if (core && manifestName(core) == "anybor") {
+        const size_t game = relPath.find('/');
+        const size_t build = game == std::string::npos ? game : relPath.find('/', game + 1);
+        if (game == 0 || build == std::string::npos || build == game + 1 ||
+            relPath.compare(build, 7, "/Saves/") != 0)
+            return false;
+        const std::string file = relPath.substr(relPath.find_last_of('/') + 1);
+        return !file.empty() && file.compare(0, 11, ".obor_peak_") != 0;
+    }
+    // Triforce (#618): a player's cards, the board's backup and the media
+    // board's memory, as the Dolphin core names them after the game's id
+    // (`tricard_GNLE82.bin`, `tricard_<id>_slot1.bin`, `tribackup_<id>.bin`,
+    // `tridimm_<id>.bin`), at the folder's top. Not the network settings and
+    // the media check every game shares (`trinetcfg.bin`, `trinetctrl.bin`,
+    // `triextra.bin`), the media board's `backup_<id>.bin`, which it writes
+    // and never reads, the stand-in backup it writes when the real one will
+    // not open (`tribackup_tmp_<random><id>.bin`), nor the BIOS
+    // (dolphinprep.cpp, prepareTriforce). The core's names are checked as it
+    // builds (cores/build-core.sh, dolphin).
+    if (core && manifestName(core) == "dolphin" && platformSlug == "triforce") {
+        auto starts = [&](const char* b) { return relPath.compare(0, std::strlen(b), b) == 0; };
+        const std::string bin = ".bin";
+        return relPath.find('/') == std::string::npos && relPath.size() > bin.size() &&
+               relPath.compare(relPath.size() - bin.size(), bin.size(), bin) == 0 &&
+               (starts("tricard_") || (starts("tribackup_") && !starts("tribackup_tmp_")) ||
+                starts("tridimm_"));
+    }
+    // Chihiro: the board's backup, the media board's and a player's card, as
+    // xemu-chihiro names them, and not the temporary file it writes each
+    // through (standalone_chihiro.cpp).
+    if (core && manifestName(core) == "xemu-chihiro") {
+        auto ends = [&](const char* e) {
+            const size_t n = std::strlen(e);
+            return relPath.size() > n && relPath.compare(relPath.size() - n, n, e) == 0;
+        };
+        return relPath.find('/') == std::string::npos && (ends(".sav") || ends(".dimm") ||
+                                                          ends(".bin"));
+    }
+    // Lindbergh: what the loader writes into the person's folder for the
+    // game, the board's two files and a player's cards, all at its top; and
+    // a TeknoParrot game's layer over its folder, `game/`, less what is no
+    // save, by the Windows arcade games' rule (standalone_lindbergh.cpp).
+    if (core && manifestName(core) == "linuxloader")
+        return relPath.find('/') == std::string::npos ||
+               (relPath.compare(0, 5, "game/") == 0 &&
+                cab::standalone::windowsSaveFile(relPath));
+    // Windows arcade boards: what the game wrote under this person's two
+    // layers, and nothing Wine or the loader wrote there for itself
+    // (standalone_windows.cpp).
+    if (core && manifestName(core) == "windowsarcadeloader")
+        return cab::standalone::windowsSaveFile(relPath);
+    // Pinball: PinMAME's machine memory and settings, and the script's high
+    // scores, and nothing else the table's folder holds (standalone_vpx.cpp).
+    if (core && manifestName(core) == "vpinball")
+        return relPath.compare(0, 14, "pinmame/nvram/") == 0 ||
+               relPath.compare(0, 12, "pinmame/cfg/") == 0 || relPath == "user/VPReg.ini";
     if (!core || manifestName(core) != "dolphin" || platformSlug != "wii") return true;
     // The Mii Channel's root is `User/Wii`: its Mii list, and under `title/`
     // the same rule as every other game.
@@ -428,9 +584,21 @@ bool inDirectorySave(const char* core, const std::string& platformSlug,
            rel.compare(18, 5, "data/") == 0;
 }
 
+const SaveFile* bareFile(const std::vector<SaveFile>& files, const std::string& name) {
+    auto ending = [](const std::string& path) {
+        const std::string file = path.substr(path.find_last_of('/') + 1);
+        const size_t dot = file.find_last_of('.');
+        return dot == std::string::npos ? std::string() : file.substr(dot);
+    };
+    const std::string end = ending(name);
+    for (const SaveFile& f : files)
+        if (!end.empty() && f.region != "cart" && ending(f.path) == end) return &f;
+    return files.empty() || files.front().region == "cart" ? nullptr : &files.front();
+}
+
 bool needsBios(const std::string& slug) {
     return slug == "3do" || slug == "saturn" || slug == "segacd" || slug == "ps2" ||
-           slug == "turbografx-cd";
+           slug == "turbografx-cd" || slug == "triforce";
 }
 
 FirmwareAliases firmwareAliases(const std::string& slug, const std::string& fsSlug) {
@@ -473,6 +641,13 @@ FirmwareAliases firmwareAliases(const std::string& slug, const std::string& fsSl
     if (slug == "dc")
         return {2097152, {"dc_boot.bin"}, "dc"};
 
+    // Triforce: the board's BIOS, `segaboot.gcm`, 2 MB, under the one name
+    // the Dolphin core opens (#618). It reads it from the person's own
+    // `User/Triforce/`, so the start copies it on from `bios/`
+    // (dolphinprep.cpp, prepareTriforce).
+    if (slug == "triforce")
+        return {2097152, {"segaboot.gcm"}, nullptr};
+
     return {};
 }
 
@@ -499,13 +674,30 @@ std::vector<SaveFile> saveFiles(const std::string& slug, const std::string& core
     // BY THE EMULATOR THE GAME'S ZIP PICKED (arcadematch.h), not by its
     // folder, which says nothing about which file a game writes. First, so a
     // Naomi zip in Dreamcast's folder is a board's save, not a VMU.
+    //
+    // EVERY FILE OF THE BOARD'S THAT IS THE GAME'S SAVE (#353): its memory, its
+    // high scores and a player's card, which is what Sigil's arcade page counts
+    // as one, with Sigil's files for FinalBurn Neo and MAME 2003-Plus. An
+    // emulator's own settings (`cfg/`) and a hard disk's changes (`diff/`) are
+    // not. They travel as RomM has an arcade save travel, the emulator's own
+    // files under their own names (docs/decisions/
+    // 2026-11-25-arcade-saves-in-romms-form.md). THE FIRST IS THE ONE THAT
+    // TRAVELLED ALONE BEFORE, so a save from then is still read as it, and the
+    // rest are no row's from before save channels (SaveFile::region).
     if (arcade) {
-        SaveFile f;
-        f.untouched = Untouched::Uniform;
-        // Every arcade board's memory is written as the game closes: MAME
-        // 2003-Plus in mame_done, FinalBurn Neo in retro_unload_game,
-        // Flycast in Emulator::stop (and whenever a state is made).
-        f.writtenAtClose = true;
+        std::vector<SaveFile> out;
+        auto add = [&out](const std::string& path) {
+            SaveFile f;
+            f.path = path;
+            f.unitName = path.substr(path.find_last_of('/') + 1);
+            if (!out.empty()) f.region = "beside";
+            f.untouched = Untouched::Uniform;
+            // Every arcade board's files are written as the game closes: MAME
+            // 2003-Plus in mame_done, FinalBurn Neo in retro_unload_game,
+            // Flycast in Emulator::stop (and whenever a state is made).
+            f.writtenAtClose = true;
+            out.push_back(std::move(f));
+        };
         if (core == "mame2003_plus") {
             // ONE DIRECTORY DEEPER THAN THE REFERENCE IMPLEMENTATION SAYS, and
             // this was measured rather than carried across. Cabinet wrote
@@ -522,32 +714,26 @@ std::vector<SaveFile> saveFiles(const std::string& slug, const std::string& core
             // writes that — so the restore silently does nothing and a
             // capture aimed at the same wrong path finds nothing either. That
             // is what the first run of this did.
-            f.path = "mame2003-plus/nvram/" + stem + ".nv";
-            return {f};
+            add("mame2003-plus/nvram/" + stem + ".nv");
+            add("mame2003-plus/hi/" + stem + ".hi");
+        } else if (core == "fbneo_libretro") {
+            // The board's memory, its EEPROM where the board keeps one, and
+            // the high scores FinalBurn Neo itself keeps (launch.cpp).
+            add("fbneo/" + stem + ".fs");
+            add("fbneo/" + stem + ".nv");
+            add("fbneo/" + stem + ".hi");
+        } else if (core == "flycast") {
+            // `reicast/<the zip's own name>` and an ending, named after the
+            // whole file it was handed (hostfs::getArcadeFlashPath at our pin;
+            // cores/build-core.sh stops when one moves): the board's memory,
+            // Atomiswave's second, the I/O board's EEPROM, and a player's card
+            // in a game with a card reader or one a player.
+            for (const char* end : {".nvmem", ".nvmem2", ".eeprom", ".card", "-p1.card", "-p2.card"})
+                add("reicast/" + fileName + end);
         }
-        if (core == "fbneo_libretro") {
-            f.path = "fbneo/" + stem + ".fs";
-            return {f};
-        }
-        // MAME 0.289 WRITES SEVERAL FILES A GAME, all in this person's save
-        // folder for it: `mame/nvram/<set>/`, `mame/cfg/<set>.cfg`, a hard
-        // disk game's `mame/diff/<set>.dif`, and the high scores
-        // (mamehome.h). None reaches RomM: they wait with the other arcade
-        // extras (#353) until Sigil collects and restores an arcade game's
-        // files, since how a channel will carry them is not known yet. They
-        // stay on the console, never in cache/.
-        if (core == "mame_libretro") return {};
-        // FLYCAST'S BOARD MEMORY, `reicast/<the zip's own name>.nvmem`, named
-        // after the whole file it was handed (hostfs::getArcadeFlashPath at
-        // our pin; cores/build-core.sh stops when it moves). The one file of
-        // a game's that reaches RomM, as FinalBurn Neo and 2003-Plus send one:
-        // a board's `.eeprom` and Atomiswave's `.nvmem2` stay on the console
-        // with the other arcade extras (#353), as MAME 0.289's do above.
-        if (core == "flycast") {
-            f.path = "reicast/" + fileName + ".nvmem";
-            return {f};
-        }
-        return {};
+        // MAME 0.289's names are the board's to choose, so its save is a
+        // folder (directorySaveRoot).
+        return out;
     }
 
     // Dreamcast. Flycast never answers RETRO_MEMORY_SAVE_RAM (its own

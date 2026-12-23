@@ -111,6 +111,10 @@ void App::startOverOnDisc(int n) {
     disc::remember(storage::currentUser(), session.romId, n, disc::highest(session.discs));
     gNextStartDisc = n;
     relaunchRomId = session.romId;
+    // THE SAME PLAYER 1 CARRIES ON (2026-12-05): the exit puts the numbers
+    // back, and the game starts again led by the one who had them.
+    SDL_Gamepad* lead = players::gamepad(0);
+    relaunchLead = lead ? SDL_GetGamepadID(lead) : 0;
     if (choiceScreen.isOpen()) choiceScreen.close();
     exitToHome();
     // The exit just remembered the disc that was in; this one wins.
@@ -171,6 +175,7 @@ void App::pumpDiscChange() {
     if (relaunchRomId && !playing && !exitPending && !launchJob.busy()) {
         const int id = relaunchRomId;
         relaunchRomId = 0;
-        if (!launchById(id)) gNextStartDisc = 0;
+        if (launchById(id)) launchJob.startedByPad = relaunchLead;
+        else gNextStartDisc = 0;
     }
 }

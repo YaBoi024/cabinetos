@@ -1,6 +1,7 @@
 // The controllers' batteries in the top bar (#293): which pads are on, the
-// row's slots and their slides, and drawing them (#398, restructure
-// batch d). The bar calls both halves at their points in its draw.
+// light guns beside them (#575), the row's slots and their slides, and
+// drawing them (#398, restructure batch d). The bar calls both halves at
+// their points in its draw.
 
 #include "app.h"
 
@@ -8,6 +9,7 @@
 #include <utility>
 
 #include "batteryrow.h"
+#include "lightgun.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
 
@@ -16,20 +18,37 @@ using namespace design;   // NOLINT: the design system's names (design.h, motion
 // shape as you move along it; never in a game or on a game's page,
 // where the notice speaks instead. Whenever a pad is on, left of
 // the name, so a longer name pushes the row along and the name
-// never moves. P1-P4 in player order, then the Wii Remotes as
-// W1-W4, the light lit on each (out of a game their numbers are
-// their own, so a P would make two P1s). Each is its label and a
-// battery of four segments, a bolt while charging. A pad with no
-// reading, and every stream pad, is its label alone. While someone
-// streams the Remotes leave the row with the console's own pads.
+// never moves. The light guns (#575) as G1 and G2, for each plugged
+// in, then P1-P4 in player order, then the Wii Remotes as W1-W4,
+// the light lit on each (out of a game their numbers are their own,
+// so a P would make two P1s), then a Balance Board that is on as WB, no
+// number, since it is no player (MMagTech, 2026-12-21). Each is its label and a battery of
+// four segments, a bolt while charging. A pad with no reading, and
+// every stream pad, is its label alone, and so is a gun, which has
+// no battery. A gun comes and goes as a pad does, in the same slots
+// (MMagTech, 2026-11-28): G1 then G2, left to right, numbered as the
+// pads are (lightgun.h), so a lone gun is G1 but in a game whose gun 1
+// has gone, a gun back within a drop's three seconds never away
+// (lightgun::seated), so a drop never blinks its mark. While someone
+// streams the Remotes and the guns leave the row with the console's
+// own pads.
 float App::settleBatteryRow(float sc, float dt) {
     std::vector<BatteryEntry> row;
+    if (!players::streaming()) {
+        const unsigned guns = lightgun::seated();
+        for (int n = 0; n < lightgun::kMaxGuns; ++n) {
+            if (!((guns >> n) & 1u)) continue;
+            // Kept by the gun, its USB port, as a pad's slot is by the pad,
+            // so a swap slides the two to their places; by its number only
+            // for a capture's made-up guns, which have no port.
+            const std::string port = lightgun::seatPort(n);
+            row.push_back({"gun:" + (port.empty() ? std::to_string(n + 1) : port),
+                           "G" + std::to_string(n + 1), {}});
+        }
+    }
     for (const players::Held& h : players::held()) {
         battery::Reading r;
-        if (!h.stream) {
-            r = battery::kernel(h.dir);
-            if (r.segments == 0) r = battery::sdl(h.gp);
-        }
+        if (!h.stream) r = battery::pad(h.dir, h.gp, h.address);
         row.push_back({"pad:" + (h.key.empty() ? std::to_string(h.player) : h.key),
                        h.dir == battery::systemDir() ? std::string("Deck")   // FORK (handheld)
                                                      : "P" + std::to_string(h.player + 1),
@@ -42,6 +61,9 @@ float App::settleBatteryRow(float sc, float dt) {
                 r.segments = battery::segmentsOfWii(static_cast<uint8_t>(b.byte));
             row.push_back({"wii:" + b.address, "W" + std::to_string(b.light), r});
         }
+    if (!players::streaming() && !wiiremote::gameRunning())
+        for (const wiiremote::Paired& b : wiiboard::known())
+            if (b.connected) row.push_back({"board:" + b.address, "WB", battery::board(b.address)});
     // FORK (handheld): the label centred above its battery; the bolt beside the battery.
     auto widthOf = [&](const BatteryEntry& e) {
         if (e.r.segments <= 0) return text.measure(e.label, ls, sc);
@@ -102,9 +124,10 @@ float App::settleBatteryRow(float sc, float dt) {
                 return sl.leaving && sl.alpha.elapsed >= sl.alpha.duration;
             });
             // ALWAYS IN THE ROW'S ORDER, P1 to P4. A slot is kept by
-            // its pad, so a swap (Make player N) relabelled two slots
-            // and left them where they were: P2 then P1 (MMagTech on
-            // the TV, 2026-10-10). Sorted by the row, they slide to
+            // its pad, so two pads trading numbers (then Settings'
+            // Make player N, now a game's start, players::startedBy)
+            // relabelled two slots and left them where they were: P2
+            // then P1 (MMagTech on the TV, 2026-10-10). Sorted by the row, they slide to
             // their places; one leaving stays after the one it
             // followed until it has faded.
             {

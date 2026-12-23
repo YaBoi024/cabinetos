@@ -1,6 +1,7 @@
 #include "players.h"
 
 #include "battery.h"
+#include "dancemat.h"
 #include "fightstick.h"
 #include "guitar.h"
 
@@ -51,12 +52,12 @@ int Seats::add(uint32_t id, const std::string& key) {
                 seats_[i].id = id;
                 return static_cast<int>(i);
             }
-    if (seats_.size() < static_cast<size_t>(kMax)) {
+    if (seats_.size() < static_cast<size_t>(max_)) {
         seats_.push_back({id, key});
         return static_cast<int>(seats_.size()) - 1;
     }
-    // Four seats and one held for a pad that has not come back: a fifth pad
-    // takes it rather than being left out of the game.
+    // Every seat taken and one held for a pad that has not come back: a
+    // fifth pad takes it rather than being left out of the game.
     for (size_t i = 0; i < seats_.size(); ++i)
         if (seats_[i].id == 0) {
             seats_[i] = {id, key};
@@ -85,8 +86,55 @@ void Seats::closeUp() {
 }
 
 void Seats::setInGame(bool on) {
+    if (on && !inGame_)
+        for (Seat& s : seats_) s.used = false;
     inGame_ = on;
-    if (!on) closeUp();
+    if (on) return;
+    closeUp();
+    // THE NUMBERS AS THEY WERE before the game's start, by each pad's place
+    // then; a pad that came during the game after them, in its order.
+    if (before_.empty()) return;
+    auto rank = [&](const Seat& s) {
+        for (size_t i = 0; i < before_.size(); ++i)
+            if (s.id == before_[i].id || (!s.key.empty() && s.key == before_[i].key)) return i;
+        return before_.size();
+    };
+    std::stable_sort(seats_.begin(), seats_.end(),
+                     [&](const Seat& a, const Seat& b) { return rank(a) < rank(b); });
+    before_.clear();
+}
+
+bool Seats::startedBy(uint32_t starter, const std::function<bool(uint32_t)>& isGuitar) {
+    const int first = seatOf(starter);
+    if (first < 0) return false;
+    std::vector<Seat> order;
+    if (isGuitar(starter)) {
+        order.push_back(seats_[static_cast<size_t>(first)]);
+        for (int pass = 0; pass < 2; ++pass)
+            for (size_t i = 0; i < seats_.size(); ++i) {
+                const Seat& s = seats_[i];
+                const bool guitar = s.id != 0 && isGuitar(s.id);
+                if (static_cast<int>(i) != first && guitar == (pass == 0)) order.push_back(s);
+            }
+    } else {
+        order = seats_;
+        std::swap(order[0], order[static_cast<size_t>(first)]);
+    }
+    const bool moved = !std::equal(order.begin(), order.end(), seats_.begin(),
+                                   [](const Seat& a, const Seat& b) { return a.id == b.id; });
+    if (!moved) return false;
+    if (before_.empty()) before_ = seats_;
+    seats_ = std::move(order);
+    return true;
+}
+
+void Seats::use(uint32_t id) {
+    if (const int s = seatOf(id); s >= 0) seats_[s].used = true;
+}
+
+bool Seats::used(uint32_t id) const {
+    const int s = seatOf(id);
+    return s >= 0 && seats_[s].used;
 }
 
 bool Seats::swap(int a, int b) {
@@ -114,6 +162,7 @@ std::map<SDL_JoystickID, SDL_Gamepad*> gOpen;
 std::map<SDL_JoystickID, std::string> gDir;   // its HID device, for its battery
 std::map<SDL_JoystickID, const fightstick::Stick*> gStick;   // the open fight sticks
 std::map<SDL_JoystickID, const ::guitar::Layout*> gGuitar;   // the open guitars
+std::map<SDL_JoystickID, ::dancemat::Mat> gMat;               // the open dance mats
 std::atomic<SDL_JoystickID> gFriend{0};   // LinkUp's, read by setAside on that thread too
 // FORK (iOS): the phone's on-screen buttons, made by the platform as a virtual gamepad called
 // "On-screen buttons". They take no seat: they are player one's extra hand (onScreen()).
@@ -198,6 +247,20 @@ std::string deviceNameAt(const std::string& path) {
     return {};
 }
 
+// Where the HID device under the pad says it is plugged in, its
+// HID_PHYS ("usb-0000:c8:00.0-1.1/input0"); empty for a pad that is no HID
+// device, such as one made through uinput.
+std::string hidPhysOf(SDL_Gamepad* gp) {
+    const char* p = SDL_GetGamepadPath(gp);
+    if (!p) return {};
+    const std::string path = p;
+    if (path.rfind("/dev/input/", 0) == 0)
+        return firstLine("/sys/class/input/" + path.substr(11) + "/device/device/uevent", "HID_PHYS=");
+    if (path.rfind("/dev/hidraw", 0) == 0)
+        return firstLine("/sys/class/hidraw/" + path.substr(5) + "/device/uevent", "HID_PHYS=");
+    return {};
+}
+
 std::string deviceName(SDL_Gamepad* gp) {
     const char* p = SDL_GetGamepadPath(gp);
     return p ? deviceNameAt(p) : std::string();
@@ -212,15 +275,30 @@ bool isConsoleStandIn(const std::string& deviceName) {
     return deviceName.rfind("CabinetOS player", 0) == 0;
 }
 
-// A PAD THAT CAME THROUGH A STREAM: Sunshine's virtual controller, whose
-// device is named "Sunshine (libvirtualhid) X-Box Series Controller" (read on
-// the A9, 2026-10-07). SDL names it "Xbox Series X Controller", like a real
-// one, so the device's own name is read.
-bool isRemote(SDL_Gamepad* gp) {
-    const std::string name = deviceName(gp);
-    return name.find("Sunshine") != std::string::npos ||
-           name.find("libvirtualhid") != std::string::npos;
+// A SINDEN LIGHT GUN IS NEVER A PLAYER'S PAD (#575 rule 3): the console reads
+// the guns itself (lightgun.h). Its own joystick mode makes it a joystick to
+// SDL, which 72-cabinetos-light-gun.rules keeps from SDL by udev; told here by
+// the name its devices carry ("Unknown SindenLightgun ..."), whatever its id.
+bool isLightGun(const std::string& deviceName) {
+    return deviceName.find("SindenLightgun") != std::string::npos;
 }
+
+// A PAD THAT CAME THROUGH A STREAM: Sunshine's virtual controller. Its Xbox
+// pad's device is named "Sunshine (libvirtualhid) X-Box Series Controller"
+// (read on the A9, 2026-10-07); SDL names it "Xbox Series X Controller", like
+// a real one, so the device's own name is read. Its PlayStation pad, which
+// Sunshine makes for a device whose controller says it is a PlayStation one,
+// or has motion sensors or a touchpad, is named "Wireless Controller", as
+// Sony's own pad is (libvirtualhid's uhid_backend.cpp, uhid_gamepad_name, at
+// Sunshine's pin), so it is known by its HID_PHYS, which that file makes
+// "libvirtualhid/uhid/054c:0ce6/0".
+bool streamPad(const std::string& deviceName, const std::string& hidPhys) {
+    return deviceName.find("Sunshine") != std::string::npos ||
+           deviceName.find("libvirtualhid") != std::string::npos ||
+           hidPhys.rfind("libvirtualhid/", 0) == 0;
+}
+
+bool isRemote(SDL_Gamepad* gp) { return streamPad(deviceName(gp), hidPhysOf(gp)); }
 
 // The name the pad gives. A pad in its Switch mode says it is a Switch Pro
 // Controller, and that is what is shown: an attempt to name such a pad after
@@ -333,12 +411,18 @@ void loadMappings() {
                      SDL_GetError());
     else
         std::fprintf(stderr, "[players] %d controller mappings from %s\n", n, path.c_str());
+    ::dancemat::addMapping();
 }
 
 void added(SDL_JoystickID id) {
     if (gOpen.count(id) || id == gFriend.load()) return;
     if (const char* path = SDL_GetGamepadPathForID(id); path && isConsoleStandIn(deviceNameAt(path))) {
         std::fprintf(stderr, "[players] pad %u is the console's own stand-in, \"%s\" at %s: not seated\n",
+                     static_cast<unsigned>(id), deviceNameAt(path).c_str(), path);
+        return;
+    }
+    if (const char* path = SDL_GetGamepadPathForID(id); path && isLightGun(deviceNameAt(path))) {
+        std::fprintf(stderr, "[players] pad %u is a light gun, \"%s\" at %s: not seated\n",
                      static_cast<unsigned>(id), deviceNameAt(path).c_str(), path);
         return;
     }
@@ -382,6 +466,13 @@ void added(SDL_JoystickID id) {
                      static_cast<unsigned>(id), who.device.c_str(), who.usbProduct.c_str(), who.subtype,
                      g->name);
     }
+    if (::dancemat::isMat(who)) {
+        const ::dancemat::Mat m{::dancemat::rawNode("/sys", SDL_GetGamepadPath(gp))};
+        gMat[id] = m;
+        std::fprintf(stderr, "[players] pad %u is a dance mat (\"%s\", USB \"%s\"), arrows %s%s\n",
+                     static_cast<unsigned>(id), who.device.c_str(), who.usbProduct.c_str(),
+                     m.raw.empty() ? "as SDL reads them" : "from ", m.raw.c_str());
+    }
     changed("connected", id);
 }
 
@@ -400,14 +491,19 @@ void removed(SDL_JoystickID id) {
     gDir.erase(id);
     gStick.erase(id);
     gGuitar.erase(id);
+    gMat.erase(id);
     changed("disconnected", id);
 }
 
 void setInGame(bool on) {
     if (!on) gHoldTwo = false;
-    if (gSeats.inGame() == on) return;
+    // A start's order is put back even for a game that never got going.
+    const bool putBack = !on && (gSeats.reordered() || gRemote.reordered());
+    if (gSeats.inGame() == on && !putBack) return;
     if (on) {   // FORK (handheld): before the game keeps the numbers
-        putLastPressedFirst();
+        // The pad that pressed Play already leads (startedBy); last pressed
+        // decides only where no start has set the order.
+        if (!gSeats.reordered()) putLastPressedFirst();
         putGuestsBeforeBuiltIn();
     }
     gSeats.setInGame(on);
@@ -415,11 +511,34 @@ void setInGame(bool on) {
     changed(on ? "game started" : "game ended", 0);
 }
 
-bool swap(int a, int b) {
-    if (!active().swap(a, b)) return false;
-    changed("swapped", 0);
-    return true;
+void startedBy(SDL_JoystickID starter) {
+    if (!starter) return;
+    if (sharing()) {
+        // FORK (handheld): a friend's pad through a stream never takes player 1
+        // from the console's own, also when the friend pressed Play.
+        std::lock_guard<std::mutex> lk(gIsRemoteLock);
+        if (auto it = gIsRemote.find(starter); it != gIsRemote.end() && it->second) return;
+    }
+    const bool isGuitar = guitar(starter) != nullptr;
+    if (active().startedBy(starter, [](uint32_t id) { return guitar(id) != nullptr; })) {
+        changed(isGuitar ? "a guitar started the game, guitars first:" : "started the game, player 1 for it:",
+                starter);
+        return;
+    }
+    const int p = active().playerOf(starter);
+    if (p < 0)
+        std::fprintf(stderr, "[players] pad %u started the game, not a player's: nothing moved\n",
+                     static_cast<unsigned>(starter));
+    else
+        std::fprintf(stderr, "[players] pad %u started the game as player %d: nothing moved\n",
+                     static_cast<unsigned>(starter), p + 1);
 }
+
+bool countsAsUse(int button) { return button != SDL_GAMEPAD_BUTTON_GUIDE; }
+
+void used(SDL_JoystickID id) { active().use(id); }
+
+bool usedInGame(SDL_JoystickID id) { return active().used(id); }
 
 void setStreaming(bool on) {
     if (gStreaming == on) return;
@@ -499,6 +618,11 @@ const ::guitar::Layout* guitar(SDL_JoystickID id) {
     return it == gGuitar.end() ? nullptr : it->second;
 }
 
+const ::dancemat::Mat* danceMat(SDL_JoystickID id) {
+    auto it = gMat.find(id);
+    return it == gMat.end() ? nullptr : &it->second;
+}
+
 int playerOf(SDL_JoystickID id) { return active().playerOf(id); }
 
 int count() {
@@ -515,9 +639,10 @@ std::vector<Pad> connected() {
         Pad p;
         p.player = static_cast<int>(i);
         p.id = id;
-        // A GUITAR IS NAMED "Guitar": what it gives is a pad's name
-        // ("Xbox 360 Controller", "Ipega PG 9069") or a model's, by link.
-        p.name = gGuitar.count(id) ? "Guitar" : nameOf(it->second);
+        // A GUITAR IS NAMED "Guitar", AND A DANCE MAT "Dance mat": what
+        // they give is a pad's name ("Xbox 360 Controller", "Ipega PG 9069")
+        // or a model's, by link.
+        p.name = gGuitar.count(id) ? "Guitar" : gMat.count(id) ? "Dance mat" : nameOf(it->second);
         p.address = addressOf(it->second);
         out.push_back(std::move(p));
     }
@@ -533,6 +658,7 @@ std::vector<Held> held() {
         Held h;
         h.player = static_cast<int>(i);
         h.key = s.key;
+        if (s.key.rfind("bt:", 0) == 0) h.address = s.key.substr(3);
         h.dir = gDir[s.id];
         h.gp = it->second;
         {
@@ -629,17 +755,230 @@ int test() {
         check(s.add(5, "k5") == 1, "but takes a held seat when all four are taken");
     }
     {
-        Seats s;
+        // The light guns' Make player N (lightgun.cpp).
+        Seats s(2);
         s.add(10, "a");
         s.add(11, "b");
         check(s.swap(0, 1) && s.playerOf(11) == 0 && s.playerOf(10) == 1,
-              "giving player 2's pad the number 1 swaps the two");
-        s.add(12, "c");
-        s.remove(12);
-        check(s.playerOf(11) == 0, "and the swap holds while the numbers close up");
-        check(!s.swap(0, 5), "a number with no pad is refused");
+              "a gun's Make player 1 swaps the two seats");
+        check(!s.swap(0, 5), "a number with no gun is refused");
         s.setInGame(true);
         check(!s.swap(0, 1), "a swap during a game is refused");
+    }
+    // A PAD GOING OFF PAUSES A GAME ONLY IF IT WAS USED IN IT (2026-11-28),
+    // and holding its Home button to switch it off is not using it.
+    check(!countsAsUse(SDL_GAMEPAD_BUTTON_GUIDE),
+          "the Home button held to switch a controller off is not using it");
+    check(countsAsUse(SDL_GAMEPAD_BUTTON_SOUTH) && countsAsUse(SDL_GAMEPAD_BUTTON_START) &&
+              countsAsUse(SDL_GAMEPAD_BUTTON_BACK),
+          "every other button is");
+    {
+        Seats s;
+        s.add(10, "a");
+        s.add(11, "b");
+        s.use(10);   // pressed in the menus, before the game
+        s.setInGame(true);
+        check(!s.used(10) && !s.used(11), "a game starts with no pad used in it");
+        s.use(11);
+        check(s.used(11) && !s.used(10), "a pad that pressed or moved in the game is used");
+        s.remove(11);
+        check(s.add(21, "b") == 1 && s.used(21),
+              "and it keeps that when it comes back to its seat under a new id");
+        s.add(12, "c");
+        check(!s.used(12), "a pad that came during the game and did nothing is not");
+        s.use(99);
+        check(!s.used(99), "a pad with no seat is never used");
+        s.setInGame(false);
+        s.setInGame(true);
+        check(!s.used(21), "and the next game starts with none used again");
+    }
+    {
+        Seats s;
+        for (uint32_t i = 1; i <= 4; ++i) s.add(i, "k" + std::to_string(i));
+        s.setInGame(true);
+        s.use(2);
+        s.remove(2);
+        check(s.add(5, "k5") == 1 && !s.used(5),
+              "a fifth pad taking a used pad's held seat is not used");
+    }
+    // WHOEVER PRESSES PLAY LEADS THE GAME (2026-12-05): the starter trades
+    // with player 1, nobody else moves, and the numbers go back after. A
+    // guitar's start (#782) puts every guitar first instead.
+    auto isGuitar = [](uint32_t id) { return id >= 50 && id < 60; };
+    {
+        Seats s;
+        s.add(10, "a");
+        check(!s.startedBy(10, isGuitar) && s.playerOf(10) == 0 && !s.reordered(),
+              "one controller on: its start changes nothing");
+        s.add(11, "b");
+        check(!s.startedBy(10, isGuitar) && s.playerOf(10) == 0 && s.playerOf(11) == 1 && !s.reordered(),
+              "two controllers, player 1 presses Play: nothing changes");
+        check(s.startedBy(11, isGuitar) && s.playerOf(11) == 0 && s.playerOf(10) == 1,
+              "two controllers, player 2 presses Play: it is player 1, the old player 1 player 2");
+        s.setInGame(true);
+        s.setInGame(false);
+        check(s.playerOf(10) == 0 && s.playerOf(11) == 1 && !s.reordered(),
+              "and when the game ends the numbers are back as they were");
+    }
+    {
+        Seats s;
+        for (uint32_t i = 1; i <= 4; ++i) s.add(i, "k" + std::to_string(i));
+        check(s.startedBy(3, isGuitar) && s.idOf(0) == 3 && s.idOf(1) == 2 && s.idOf(2) == 1 && s.idOf(3) == 4,
+              "four players, player 3 presses Play: 3 and 1 trade, 2 and 4 stay");
+        s.setInGame(true);
+        s.setInGame(false);
+        check(s.idOf(0) == 1 && s.idOf(1) == 2 && s.idOf(2) == 3 && s.idOf(3) == 4,
+              "and all four numbers back after");
+    }
+    {
+        Seats s;
+        s.add(10, "a");
+        s.add(11, "b");
+        s.add(12, "c");
+        s.startedBy(12, isGuitar);
+        s.setInGame(true);
+        s.remove(12);
+        check(s.idOf(0) == 0 && s.playerOf(11) == 1 && s.playerOf(10) == 2,
+              "in that game the starter going off keeps player 1 held, nobody moves up");
+        check(s.add(22, "c") == 0, "and it comes back, under a new id, as player 1");
+        s.remove(10);
+        s.setInGame(false);
+        check(s.playerOf(22) == 1 && s.playerOf(11) == 0 && s.seats().size() == 2,
+              "the game ends with the old player 1 off: the others are back in their order, closed up");
+    }
+    {
+        Seats s;
+        s.add(10, "a");
+        s.add(11, "b");
+        s.startedBy(11, isGuitar);
+        s.setInGame(true);
+        s.remove(10);
+        s.remove(11);
+        check(s.seats().empty(), "in that game, every pad off frees every seat");
+        s.add(20, "a");
+        s.add(21, "b");
+        s.setInGame(false);
+        check(s.playerOf(20) == 0 && s.playerOf(21) == 1, "and after the game the numbers are back as they were");
+    }
+    {
+        Seats s;
+        s.add(10, "a");
+        s.add(11, "b");
+        s.startedBy(11, isGuitar);
+        s.setInGame(false);
+        check(s.playerOf(10) == 0 && !s.reordered(), "a game that never got going puts the numbers back too");
+    }
+    {
+        Seats s;
+        s.add(10, "a");
+        s.add(11, "b");
+        check(!s.startedBy(900, isGuitar) && s.playerOf(10) == 0 && !s.reordered(),
+              "a start by a light gun or a Wii Remote, which have no seat, changes nothing");
+        check(!s.startedBy(0, isGuitar) && s.playerOf(10) == 0, "nor does a key or a click's");
+        s.add(12, "c");
+        s.add(13, "d");
+        check(s.add(14, "e") == -1 && !s.startedBy(14, isGuitar) && s.idOf(0) == 10,
+              "nor a fifth controller's, which has no number");
+    }
+    {
+        // 3DO's Start over on disc N ends the game and starts it again, by
+        // the player 1 it had.
+        Seats s;
+        s.add(10, "a");
+        s.add(11, "b");
+        s.startedBy(11, isGuitar);
+        s.setInGame(true);
+        const uint32_t lead = s.idOf(0);
+        s.setInGame(false);
+        s.startedBy(lead, isGuitar);
+        s.setInGame(true);
+        check(s.playerOf(11) == 0 && s.playerOf(10) == 1, "started over on another disc, the same player 1 carries on");
+        s.setInGame(false);
+        check(s.playerOf(10) == 0 && s.playerOf(11) == 1, "and the numbers are back as they were after");
+    }
+    {
+        // LinkUp, the person who invites: the controller that picked the game
+        // leads, and the friend is player 2 whatever happens underneath.
+        Seats s;
+        s.add(10, "a");
+        s.add(11, "b");
+        s.setFriend(99);
+        check(s.startedBy(11, isGuitar) && s.playerOf(11) == 0 && s.idOf(1) == 99 && s.playerOf(10) == -1,
+              "LinkUp: the TV's player 2 picks the game, it is player 1, the friend player 2");
+        s.setInGame(true);
+        s.setInGame(false);
+        s.setFriend(0);
+        check(s.playerOf(10) == 0 && s.playerOf(11) == 1, "and the TV's numbers come back as they were");
+    }
+    {
+        // A guitar's start: every guitar first.
+        Seats s;
+        s.add(10, "pad");
+        s.add(50, "guitar");
+        check(s.startedBy(50, isGuitar) && s.playerOf(50) == 0 && s.playerOf(10) == 1,
+              "a controller then a guitar, started with the guitar: the guitar is player 1");
+        s.setInGame(true);
+        s.remove(10);
+        check(s.add(20, "pad") == 1, "in that game the controller going off comes back as player 2");
+        s.setInGame(false);
+        check(s.playerOf(20) == 0 && s.playerOf(50) == 1 && !s.reordered(),
+              "and when the game ends the numbers are back as they were");
+    }
+    {
+        Seats s;
+        s.add(50, "guitar");
+        check(!s.startedBy(50, isGuitar) && s.playerOf(50) == 0, "a guitar alone is player 1, nothing moved");
+        s.add(10, "pad");
+        check(s.startedBy(10, isGuitar) && s.playerOf(10) == 0 && s.playerOf(50) == 1,
+              "a guitar then a controller, started with the controller: they trade, the guitar is player 2");
+        s.setInGame(false);
+        check(s.playerOf(50) == 0, "and the guitar is player 1 again after");
+    }
+    {
+        Seats s;
+        s.add(10, "pad");
+        s.add(51, "g1");
+        s.add(11, "pad2");
+        s.add(52, "g2");
+        check(s.startedBy(52, isGuitar) && s.idOf(0) == 52 && s.idOf(1) == 51 && s.idOf(2) == 10 &&
+                  s.idOf(3) == 11,
+              "two guitars and two controllers, started with the second guitar: it, the other guitar, then the "
+              "controllers in their order");
+        s.setInGame(true);
+        s.setInGame(false);
+        check(s.idOf(0) == 10 && s.idOf(1) == 51 && s.idOf(2) == 11 && s.idOf(3) == 52,
+              "and all four numbers back after");
+        check(s.startedBy(11, isGuitar) && s.idOf(0) == 11 && s.idOf(1) == 51 && s.idOf(2) == 10 &&
+                  s.idOf(3) == 52,
+              "started there with the second controller: it trades with player 1, the guitars stay");
+    }
+    {
+        // Remote Play's controllers are a Seats of their own (setStreaming),
+        // with the same rule.
+        Seats stream;
+        stream.add(70, "s1");
+        stream.add(71, "s2");
+        check(stream.startedBy(71, isGuitar) && stream.playerOf(71) == 0 && stream.playerOf(70) == 1,
+              "Remote Play: the stream's player 2 presses Play and is player 1");
+    }
+    {
+        // Which pads came through a stream (isRemote), by the kernel's name
+        // for the device and its HID_PHYS.
+        check(streamPad("Sunshine (libvirtualhid) X-Box Series Controller", ""),
+              "a stream's pad: Sunshine's Xbox pad, by its name");
+        check(streamPad("Wireless Controller", "libvirtualhid/uhid/054c:0ce6/0"),
+              "a stream's pad: Sunshine's PlayStation pad, named as Sony's, by its HID_PHYS");
+        check(!streamPad("Wireless Controller", "usb-0000:c8:00.0-1.4/input3"),
+              "a room's pad: a DualSense plugged in by USB");
+        check(!streamPad("Wireless Controller", "a0:b1:c2:d3:e4:f5"),
+              "a room's pad: a DualSense over Bluetooth");
+        check(!streamPad("Konami Digital Entertainment DDR Mat for PlayStation(R)3",
+                         "usb-0000:c8:00.0-1.1/input0"),
+              "a room's pad: a dance mat");
+        check(!streamPad("Microsoft Xbox Series S|X Controller", ""),
+              "a room's pad: an Xbox pad, no HID device");
+        check(!streamPad("8BitDo Lite 2", "e4:17:d8:00:00:01"),
+              "a room's pad: an 8BitDo pad over Bluetooth");
     }
 
     std::printf("\n%s\n", failures ? "FAILED" : "all passed");

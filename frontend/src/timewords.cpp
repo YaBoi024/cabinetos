@@ -79,6 +79,8 @@ void rememberFacts(int romId, const romm::Client::Facts& f) {
     json_object_object_add(o, "year", json_object_new_int(f.year));
     json_object_object_add(o, "maker", json_object_new_string(f.maker.c_str()));
     json_object_object_add(o, "players", json_object_new_string(f.players.c_str()));
+    json_object_object_add(o, "unpacked", json_object_new_int64(f.unpacked));
+    json_object_object_add(o, "unpacked_of", json_object_new_int64(f.unpackedOf));
     storage::makeDirs(storage::gamesDir());
     const std::string path = storage::gamesDir() + "/" + std::to_string(romId) + ".facts.json";
     const std::string tmp = path + ".part";
@@ -94,6 +96,8 @@ bool knownFacts(int romId, romm::Client::Facts* f) {
     if (json_object_object_get_ex(o, "year", &v)) f->year = json_object_get_int(v);
     if (json_object_object_get_ex(o, "maker", &v)) f->maker = json_object_get_string(v);
     if (json_object_object_get_ex(o, "players", &v)) f->players = json_object_get_string(v);
+    if (json_object_object_get_ex(o, "unpacked", &v)) f->unpacked = json_object_get_int64(v);
+    if (json_object_object_get_ex(o, "unpacked_of", &v)) f->unpackedOf = json_object_get_int64(v);
     json_object_put(o);
     return true;
 }

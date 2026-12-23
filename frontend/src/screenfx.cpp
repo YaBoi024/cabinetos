@@ -181,22 +181,47 @@ GLuint linkPass(const std::string& body, std::string& log, bool& es3Out, bool& u
     return 0;
 }
 
-// The #pragma parameter defaults, as RetroArch reads them.
-void readParameters(const std::string& body, std::map<std::string, float>& out) {
+// The #pragma parameter lines, as RetroArch reads them: name, "label",
+// default, least, most. The first file to declare a name wins.
+void readParameters(const std::string& body, std::vector<Parameter>& out) {
     std::istringstream in(body);
     std::string line;
     while (std::getline(in, line)) {
         std::string t = trim(line);
         if (t.rfind("#pragma parameter", 0) != 0) continue;
         std::istringstream ls(t.substr(17));
-        std::string name;
-        ls >> name;
+        Parameter p;
+        ls >> p.name;
         const size_t q1 = t.find('"'), q2 = q1 == std::string::npos ? q1 : t.find('"', q1 + 1);
         if (q2 == std::string::npos) continue;
+        p.label = t.substr(q1 + 1, q2 - q1 - 1);
         std::istringstream rest(t.substr(q2 + 1));
-        float def = 0;
-        if (rest >> def) out.emplace(name, def);  // first file to declare it wins
+        if (!(rest >> p.value)) continue;
+        rest >> p.min >> p.max;
+        if (std::none_of(out.begin(), out.end(),
+                         [&](const Parameter& o) { return o.name == p.name; }))
+            out.push_back(p);
     }
+}
+
+// A preset's lines, key = value; comments and blank lines skipped.
+std::map<std::string, std::string> readPreset(const std::string& text) {
+    std::map<std::string, std::string> kv;
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        const std::string t = trim(line);
+        if (t.empty() || t[0] == '#') continue;
+        const size_t eq = t.find('=');
+        if (eq == std::string::npos) continue;
+        kv[trim(t.substr(0, eq))] = trim(t.substr(eq + 1));
+    }
+    return kv;
+}
+
+std::string valueOf(const std::map<std::string, std::string>& kv, const std::string& k) {
+    auto it = kv.find(k);
+    return it == kv.end() ? std::string() : it->second;
 }
 
 const char* kCopyVS = R"(#version 300 es
@@ -229,9 +254,31 @@ void setFilter(GLuint tex, bool linear, bool mipmap, GLenum wrap) {
 
 }  // namespace
 
+std::optional<std::vector<Parameter>> parametersOf(const std::string& path) {
+    const auto kv = readPreset(readFile(path));
+    const int count = std::atoi(valueOf(kv, "shaders").c_str());
+    if (count <= 0) return std::nullopt;
+    std::vector<Parameter> out;
+    for (int i = 0; i < count; ++i) {
+        const std::string body =
+            readFile(dirOf(path) + "/" + valueOf(kv, "shader" + std::to_string(i)));
+        if (body.empty()) return std::nullopt;
+        readParameters(body, out);
+    }
+    // The preset's own parameter values win over the shader's defaults.
+    for (Parameter& p : out)
+        if (const std::string v = valueOf(kv, p.name); !v.empty())
+            p.value = std::strtof(v.c_str(), nullptr);
+    return out;
+}
+
 Chain& shared() {
     static Chain c;
     return c;
+}
+
+Size lookInput(int srcW, int srcH, int outW, int outH) {
+    return {std::min(srcW, outW), std::min(srcH, outH)};
 }
 
 void Chain::release() {
@@ -249,18 +296,40 @@ void Chain::release() {
         if (t.tex) glDeleteTextures(1, &t.tex);
     }
     history_.clear();
+    presetParams_.clear();
     params_.clear();
+    set_.clear();
     wantsHistory_ = false;
     historyHead_ = 0;
 }
 
-void Chain::use(const std::string& path) {
-    if (path == path_) return;
-    release();
-    path_ = path;
-    frameCount_ = 0;
-    if (path.empty()) return;
-    if (!load(path)) release();
+void Chain::use(const std::string& path, const std::vector<Setting>& set) {
+    if (path != path_) {
+        release();
+        path_ = path;
+        frameCount_ = 0;
+        if (!path.empty() && !load(path)) release();
+    }
+    if (set != set_) setOver(set);
+}
+
+// The preset's own values, with `set` over them. A name the preset's shaders
+// do not have is said and left out.
+void Chain::setOver(const std::vector<Setting>& set) {
+    set_ = set;
+    params_ = presetParams_;
+    if (passes_.empty()) return;
+    std::string said;
+    for (const Setting& s : set) {
+        auto it = params_.find(s.name);
+        char one[96];
+        std::snprintf(one, sizeof one, it == params_.end() ? " %s (none)" : " %s %g", s.name,
+                      static_cast<double>(s.value));
+        said += one;
+        if (it != params_.end()) it->second = s.value;
+    }
+    std::fprintf(stderr, "[look] %s: %s\n", path_.c_str(),
+                 set.empty() ? "as its preset sets it" : ("drawn with" + said).c_str());
 }
 
 bool Chain::load(const std::string& path) {
@@ -269,22 +338,8 @@ bool Chain::load(const std::string& path) {
         std::fprintf(stderr, "[look] %s: cannot read\n", path.c_str());
         return false;
     }
-    std::map<std::string, std::string> kv;
-    {
-        std::istringstream in(preset);
-        std::string line;
-        while (std::getline(in, line)) {
-            const std::string t = trim(line);
-            if (t.empty() || t[0] == '#') continue;
-            const size_t eq = t.find('=');
-            if (eq == std::string::npos) continue;
-            kv[trim(t.substr(0, eq))] = trim(t.substr(eq + 1));
-        }
-    }
-    auto get = [&](const std::string& k) {
-        auto it = kv.find(k);
-        return it == kv.end() ? std::string() : it->second;
-    };
+    const std::map<std::string, std::string> kv = readPreset(preset);
+    auto get = [&](const std::string& k) { return valueOf(kv, k); };
     const int count = std::atoi(get("shaders").c_str());
     if (count <= 0) {
         std::fprintf(stderr, "[look] %s: no passes\n", path.c_str());
@@ -336,7 +391,6 @@ bool Chain::load(const std::string& path) {
             std::fprintf(stderr, "[look] %s: cannot read %s\n", path.c_str(), file.c_str());
             return false;
         }
-        readParameters(body, params_);
         Pass p;
         std::string log;
         bool es3 = true, uniforms = true;
@@ -384,11 +438,11 @@ bool Chain::load(const std::string& path) {
         passes_.push_back(p);
     }
 
-    // The preset's own parameter values win over the shader's defaults.
-    for (auto& [name, value] : params_) {
-        const std::string v = get(name);
-        if (!v.empty()) value = std::strtof(v.c_str(), nullptr);
-    }
+    // The parameters, from the same files: each pass's defaults, the preset's
+    // own values over them.
+    if (const auto declared = parametersOf(path))
+        for (const Parameter& p : *declared) presetParams_[p.name] = p.value;
+    params_ = presetParams_;
 
     // Lookup textures: "textures = A;B", then each by name.
     std::string names = get("textures");
@@ -526,12 +580,15 @@ GLuint Chain::run(GLuint src, float u0, float v0, float u1, float v1, int srcW, 
     glDisable(GL_SCISSOR_TEST);
     glBindVertexArray(vao_);
 
-    // The picture, upright and exactly its own size: the "original".
+    // The picture, upright and its own size, or the output's on a side where
+    // it is larger (lookInput): the "original". The copy samples `src` with
+    // the texture's own filter, as the Plain look draws it.
+    const Size in = lookInput(srcW, srcH, outW, outH);
     historyHead_ = (historyHead_ + 1) % history_.size();
     Target& orig = history_[historyHead_];
-    allocate(orig, srcW, srcH, GL_RGBA8);
+    allocate(orig, in.w, in.h, GL_RGBA8);
     glBindFramebuffer(GL_FRAMEBUFFER, orig.fbo);
-    glViewport(0, 0, srcW, srcH);
+    glViewport(0, 0, in.w, in.h);
     glUseProgram(copyProgram_);
     glUniform4f(copyUV_, u0, v0, u1, v1);
     glActiveTexture(GL_TEXTURE0);
@@ -541,7 +598,7 @@ GLuint Chain::run(GLuint src, float u0, float v0, float u1, float v1, int srcW, 
         // Nothing older yet: start every slot as this frame, not as black.
         for (Target& t : history_) {
             if (&t == &orig) continue;
-            allocate(t, srcW, srcH, GL_RGBA8);
+            allocate(t, in.w, in.h, GL_RGBA8);
             glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, src);  // allocate bound the slot's own
@@ -551,7 +608,7 @@ GLuint Chain::run(GLuint src, float u0, float v0, float u1, float v1, int srcW, 
 
     static const bool floatOk = hasExtension("GL_EXT_color_buffer_float");
     GLuint input = orig.tex;
-    int inW = srcW, inH = srcH;
+    int inW = in.w, inH = in.h;
     const int last = static_cast<int>(passes_.size()) - 1;
     for (int i = 0; i <= last; ++i) {
         Pass& p = passes_[i];
@@ -614,6 +671,37 @@ GLuint Chain::run(GLuint src, float u0, float v0, float u1, float v1, int srcW, 
     if (blend) glEnable(GL_BLEND);
     if (scissor) glEnable(GL_SCISSOR_TEST);
     return input;
+}
+
+// ---- --look-input-test ---------------------------------------------------------
+
+int test() {
+    int failures = 0;
+    auto check = [&](int srcW, int srcH, int outW, int outH, int w, int h, const char* what) {
+        const Size s = lookInput(srcW, srcH, outW, outH);
+        const bool ok = s.w == w && s.h == h;
+        std::printf("  %s  %s: %dx%d into %dx%d is handed %dx%d\n", ok ? "ok  " : "FAIL", what,
+                    srcW, srcH, outW, outH, s.w, s.h);
+        if (!ok) ++failures;
+    };
+    check(256, 240, 2880, 2160, 256, 240, "a NES game on a 4K TV, enlarged, as it comes");
+    check(640, 480, 1440, 1080, 640, 480, "a 3DO game on a 1080p TV, enlarged, as it comes");
+    check(2880, 2160, 2880, 2160, 2880, 2160,
+          "a Dreamcast game at Quality on a 4K TV, at its own size, as it comes");
+    check(2880, 2160, 1440, 1080, 1440, 1080,
+          "the same on a 1080p TV, made the output's size first");
+    check(2880, 2160, 2764, 2074, 2764, 2074,
+          "the same on a 4K TV inside a light gun's border, made the output's size first");
+    check(2880, 2160, 2160, 1620, 2160, 1620,
+          "a turned Naomi board at Quality on a 4K TV, in its own unturned space");
+    check(1707, 1280, 1440, 1080, 1440, 1080,
+          "a MAME 2003-Plus vector game on a 1080p TV, made the output's size first");
+    check(1600, 240, 1440, 1080, 1440, 240,
+          "wider than the output only: the width made the output's, the lines kept");
+    check(320, 1280, 1440, 1080, 320, 1080,
+          "taller than the output only: the lines made the output's, the width kept");
+    std::printf("%s\n", failures ? "look input test: FAILED" : "look input test: passed");
+    return failures ? 1 : 0;
 }
 
 }  // namespace screenfx

@@ -43,7 +43,16 @@ enum class Cue {
     Back,      // a screen was left
     Edge,      // focus tried to move and there was nothing there
     Type,      // a key typed on the on-screen keyboard (#389)
+    JumpUp,    // a letter jump forward (R2)
+    JumpDown,  // a letter jump back (L2)
 };
+
+// A TUNE PER SCREEN, in a sound theme (Style): each Move plays the next note
+// of the screen's tune, so moving around plays it, as fast or as slow as the
+// person moves. Each tune keeps its place, so stopping pauses it and it picks
+// up again. The frame loop says which screen is up (frame.cpp).
+enum class Tune { Home, Library, Settings, Page };
+void setTune(Tune t);
 
 // Opens the device and builds the cues. Returns false when there is no audio
 // device, which is not an error: a console with no sound card is still a
@@ -70,6 +79,18 @@ void setVolume(float v);
 enum class Level { Off, Quiet, Medium, Loud };
 constexpr int kLevelCount = 4;
 
+// THE SOUNDS ROW, each person's like Color (accounts.h, Account::sounds):
+// Clicks, the console's sounds as they always were, or a theme that plays a
+// tune per screen with every cue in the theme's own voice, at whatever level
+// Interface sounds is. A theme's name is one word (MMagTech, 2026-12-04).
+enum class Style { Clicks, Cosmic, Marimba, Dreamy, Chiptune, Twinkle };
+constexpr int kStyleCount = 6;
+void setStyle(Style s);
+Style style();
+const char* styleName(Style s);
+const char* styleWord(Style s);
+Style styleFromWord(const std::string& word);
+
 // Sets the switch and the volume together. Medium is what the console
 // sounded like before there was a choice.
 void setLevel(Level l);
@@ -85,7 +106,7 @@ const char* levelWord(Level l);
 // else, so a hand-edited file cannot set something that is not on the row.
 bool levelFromWord(const std::string& word, Level* out);
 
-// THE ACHIEVEMENT CHIME (#74), with its own row in Display and Sound and its
+// THE ACHIEVEMENT CHIME (#74), with its own row in Sound and its
 // own level: MMagTech, 2026-10-06, did not want it tied to the menu clicks.
 // Off, Quiet, Medium or Loud, the same words and volumes as Interface sounds.
 // Played when a RetroAchievements pop-up arrives, whatever Interface sounds

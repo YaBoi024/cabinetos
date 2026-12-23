@@ -17,20 +17,29 @@
 #include "dolphinprep.h"
 #include "fightstick.h"
 #include "filesave.h"
+#include "guitar.h"
+#include "gunaim.h"
 #include "library.h"
+#include "lightgun.h"
+#include "lightgun_games.h"
+#include "lindberghprograms.h"
 #include "mamehome.h"
+#include "multitap.h"
 #include "platform.h"
 #include "ps2.h"
 #include "quality.h"
+#include "romfile.h"
 #include "romm.h"
 #include "saves.h"
 #include "standalone.h"
 #include "storage.h"
 #include "sysopts.h"
+#include "timewords.h"
 #include "unsettled.h"
 #include "update.h"
 #include "vectrexsheets.h"
 #include "wii.h"
+#include "wiiboard.h"
 #include "wiimii.h"
 #include "wiiremote.h"
 
@@ -61,15 +70,6 @@ static int gPs2Anisotropy = -1;
 void setPs2Upscale(float upscale) { gPs2Upscale = upscale; }
 void setPs2Anisotropy(int anisotropy) { gPs2Anisotropy = anisotropy; }
 
-// Starts one. Returns false if the game cannot be played here at all, which is
-// worth saying immediately rather than after a download.
-//
-// WHERE THE BYTES GO is decided here and nowhere else. A game somebody keeps is
-// written straight into `roms/` rather than downloaded into `cache/` and then
-// moved, because the move would be a second pass over gigabytes for no reason.
-// A game already on the disk is left exactly where it is — including when
-// somebody else keeps it, which is the case that makes "one kept game, two
-// people" true on disk rather than only in a comment.
 // THE CORE A LAUNCH PLAYS ON, LOADED: this person's save directory for the
 // game handed to it, and every option the console sets, both before load()
 // because retro_init is inside it and a core may read them there and never
@@ -103,6 +103,9 @@ static bool loadCore(const LaunchJob& job, const std::string& fsName) {
         std::map<std::string, std::string> opts = catalog::optionOverrides(job.coreName);
         for (const auto& kv : quality::coreOptions(job.coreName, job.platformSlug, level))
             opts[kv.first] = kv.second;
+        // A CD-i game's PAL or NTSC, by its regions on RomM (#821).
+        for (const auto& kv : catalog::regionOptions(job.coreName, job.regions))
+            opts[kv.first] = kv.second;
         // And the system's own pause menu rows (#73).
         for (const auto& kv : sysopts::overrides(job.platformSlug))
             opts[kv.first] = kv.second;
@@ -119,6 +122,12 @@ static bool loadCore(const LaunchJob& job, const std::string& fsName) {
         quality::logApplied(job.coreName, job.romId, level);
     }
 
+    if (!core.load(job.corePath)) {
+        std::fprintf(stderr, "[launch] core %s: %s\n", job.coreName.c_str(),
+                     core.error().c_str());
+        return false;
+    }
+
     // PLAYSTATION 2 NEEDS THREE THINGS NO LIBRETRO CORE DOES, and the second
     // is the one that matters most.
     //
@@ -131,6 +140,10 @@ static bool loadCore(const LaunchJob& job, const std::string& fsName) {
     // (restore before launch, capture after, refuse an unformatted card, file
     // it on the server under the name Cabinet's Mac used) works on it
     // unchanged.
+    //
+    // AFTER THE LOAD: a GunCon 2 game never gets the widescreen patch, and
+    // which games those are is PCSX2's table, in the library just loaded
+    // (ps2::widescreenFor).
     if (job.coreName == "pcsx2") {
         // The level's values, unless a --ps2-upscale or --ps2-aniso
         // given for a measurement says otherwise.
@@ -138,17 +151,45 @@ static bool loadCore(const LaunchJob& job, const std::string& fsName) {
         core.setPs2(storage::imageAssetsDir() + "/pcsx2/resources",
                     gPs2Upscale > 0.0f ? gPs2Upscale : q.upscale,
                     gPs2Anisotropy >= 0 ? gPs2Anisotropy : q.anisotropy,
-                    ps2::widescreenOn(job.romId), job.titleId);
-    }
-
-    if (!core.load(job.corePath)) {
-        std::fprintf(stderr, "[launch] core %s: %s\n", job.coreName.c_str(),
-                     core.error().c_str());
-        return false;
+                    ps2::widescreenFor(job.romId, job.titleId), job.titleId);
     }
     return true;
 }
 
+// What a downloaded game takes at its peak (launch.h).
+int64_t keptBytes(const romm::Game& game, const cab::standalone::Emulator* emu,
+                  const std::string& validExts, bool blockExtract) {
+    if (emu && (std::strcmp(emu->core, "linuxloader") == 0 ||
+                std::strcmp(emu->core, "windowsarcadeloader") == 0)) {
+        const lindberghprograms::Kind kind = std::strcmp(emu->core, "linuxloader") == 0
+                                                 ? lindberghprograms::Kind::Lindbergh
+                                                 : lindberghprograms::Kind::Windows;
+        return cache::roomToUnpack(game.sizeBytes, lindberghprograms::unpackedKept(
+                                                       kind, game.id, game.sizeBytes));
+    }
+    // A pinball table is fetched whole as they are (launch_routes.cpp), with no
+    // list of what it unpacks to: the download's own size again.
+    if (emu && std::strcmp(emu->core, "vpinball") == 0)
+        return cache::roomToUnpack(game.sizeBytes, 0);
+    if (game.multiFile || (emu && emu->installs) ||
+        !romfile::unpacksByName(game.fsName, validExts, blockExtract))
+        return game.sizeBytes;
+    romm::Client::Facts f;
+    const int64_t unpacked = knownFacts(game.id, &f) && f.unpackedOf == game.sizeBytes
+                                 ? f.unpacked
+                                 : 0;
+    return cache::roomToUnpack(game.sizeBytes, unpacked);
+}
+
+// Starts one. Returns false if the game cannot be played here at all, which is
+// worth saying immediately rather than after a download.
+//
+// WHERE THE BYTES GO is decided here and nowhere else. A game somebody keeps is
+// written straight into `roms/` rather than downloaded into `cache/` and then
+// moved, because the move would be a second pass over gigabytes for no reason.
+// A game already on the disk is left exactly where it is — including when
+// somebody else keeps it, which is the case that makes "one kept game, two
+// people" true on disk rather than only in a comment.
 bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
                  const std::string& coreDir, std::string* err,
                  bool playWhenReady, bool keepWhenReady) {
@@ -180,6 +221,7 @@ bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
     job.platformId = game.platformId;
     job.raHash = game.raHash;
     job.md5 = game.md5;
+    job.regions = game.regions;
     job.fsStem = game.fsName;
     if (const size_t dot = job.fsStem.find_last_of('.'); dot != std::string::npos)
         job.fsStem.erase(dot);
@@ -193,7 +235,13 @@ bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
     // pressed Play. See catalog::coreFileName.
     job.corePath = coreDir + "/" + catalog::coreFileName(cov.core);
     job.arcade = cov.arcade;
-    job.arcadePicked = false;
+    job.startedByGun = false;
+    job.startedByPad = 0;
+    // A Triforce game's emulator is its folder's, never asked of its file.
+    job.arcadePicked = arcadematch::playsByFolder(game.platformSlug);
+    job.lightGunGame = false;
+    job.homeGun = {};
+    job.fourPlayerAdapter.clear();
     job.coreChanged = false;
     job.romPath.clear();
     job.discs.clear();
@@ -245,6 +293,36 @@ bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
         blockExtract = core.blockExtract();
     }
 
+    // A DOWNLOAD IS REFUSED BEFORE A BYTE MOVES when keeping the game would
+    // leave the console short of the room it keeps for saves and the system
+    // (cache::mayKeep), against the drive the game will occupy and at what
+    // it will take there at its peak (keptBytes, #769): the download and what
+    // it unpacks to, not its zip alone. Here rather than at the press, since
+    // whether it unpacks is the core's to say. A kept game going on the games
+    // drive cannot threaten the internal disk's floors at all, which is the
+    // quiet second benefit of the split (open question 14).
+    const int64_t gameBytes = keepWhenReady ? keptBytes(game, emu, validExts, blockExtract)
+                                            : game.sizeBytes;
+    if (keepWhenReady) {
+        const cache::Placement where = cache::find(game.id);
+        const std::string keepOn =
+            where.present ? where.location : cache::keepLocation(gameBytes);
+        const cache::KeepVerdict v = cache::mayKeep(keepOn, game.id, gameBytes);
+        if (!v.allowed) {
+            // The one failure the person ever sees, and the number is what
+            // makes it actionable: without it "the disk is full" is a dead
+            // end. THE CONSTRAINT AND THE NUMBER, NOT WHAT TO DO (#110,
+            // MMagTech, 2026-10-06).
+            *err = "Needs " + App::gigabytes(v.shortfallBytes) + " more space";
+            std::fprintf(stderr, "[keep] refused %s: %lld reclaimable against a %lld floor, "
+                                 "%lld bytes at its peak\n",
+                         game.name.c_str(), static_cast<long long>(v.reclaimableBytes),
+                         static_cast<long long>(v.floorBytes), static_cast<long long>(gameBytes));
+            job.stage = LaunchJob::Stage::Idle;
+            return false;
+        }
+    }
+
     // THE KEEP IS RECORDED BEFORE THE FIRST BYTE MOVES, for two reasons that
     // both matter. It makes the in-flight download safe from the eviction its
     // own size may trigger — a game in `roms/` is not a candidate, because
@@ -290,7 +368,7 @@ bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
     const bool kept = placed.present ? placed.kept : keepWhenReady;
     const std::string location = placed.present
                                      ? placed.location
-                                     : (keepWhenReady ? cache::keepLocation(game.sizeBytes)
+                                     : (keepWhenReady ? cache::keepLocation(gameBytes)
                                                       : storage::primaryLocation());
     job.entryPath = placed.present
                         ? placed.entryPath
@@ -525,6 +603,13 @@ struct LaunchContext {
     // What the restores did with the save the start continues from, for the
     // notes the start leaves (saves.h, noteStart).
     StartNotes startNotes{};
+    // The device a light gun is given in this game, and whether its core puts
+    // its guns in itself (GameSession::gunDevice, gunsByCore).
+    unsigned gunDevice = 0;
+    bool gunsByCore = false;
+    // A light-gun game by the lists or PCSX2's own (multitap.h keeps the
+    // adapter out of one).
+    bool gunGame = false;
 };
 
 // Picks up a finished job. Loading the game happens HERE, on the frame
@@ -705,6 +790,11 @@ bool App::takeFinishedJob() {
         return false;
     }
 
+    // WHO PRESSED PLAY LEADS THE GAME (players::startedBy): player 1 for it,
+    // or a guitar's press puts the guitars first (#782), before either path
+    // below tells an emulator its ports, in this frame, as the game starts.
+    players::startedBy(launchJob.startedByPad);
+
     // No states and no discs in an emulator run as a program, so Home's
     // Resume on one asked for nothing it can give, even when it starts.
     if (const cab::standalone::Emulator* emu =
@@ -848,9 +938,30 @@ void App::prepareSaveDirAndDiscs(LaunchContext& c) {
     }
 }
 
+GunStart setUpGuns(cab::Core& core, const std::string& coreName, const std::string& platformSlug,
+                   const lightgun::GunGame& game, bool gunGame, bool startedByGun, bool homeGame,
+                   const std::string& saveDir, const std::string& romPath) {
+    const lightgun::Takes guns = lightgun::takes(coreName, platformSlug, startedByGun, game.kind);
+    core.setGuns(guns, gunGame, lightgun::plugged(), lightgun::startAndCoinOnPad(coreName),
+                 startedByGun, homeGame);
+    GunStart start;
+    start.device = gunGame ? guns.device[0] : 0;
+    start.byCore = guns.corePorts != 0;
+    if (start.device) core.addOptionOverrides(lightgun::coreOptions(coreName, game));
+    // And MAME 0.289's own crosshair off, in the settings file of the set the
+    // core is handed, which it reads as the machine is built (mamehome.h).
+    if (start.device && coreName == "mame_libretro") {
+        std::string set = romPath.substr(romPath.find_last_of('/') + 1);
+        set = set.substr(0, set.find_last_of('.'));
+        mamehome::crosshairsOff(saveDir, set);
+    }
+    return start;
+}
+
 // Stage 5: what the core reads while the machine is built, put in place
-// before the load: the file saves, Dolphin's files, the Miis, the Wii's
-// port devices.
+// before the load: the file saves, Dolphin's files, the Miis, MAME's and
+// FinalBurn Neo's high-score files, what each player's port holds, and a
+// light-gun game's guns and the options that turn them on.
 void App::restoreBeforeLoad(LaunchContext& c) {
     std::vector<catalog::SaveFile> saveSpecs;
     {
@@ -868,13 +979,30 @@ void App::restoreBeforeLoad(LaunchContext& c) {
         !wii::isMiiChannel(launchJob.titleId))
         copyMiisInto(launchJob.miiSaves, launchJob.platformFsSlug, launchJob.coreName,
                      c.saveDir);
+    if (launchJob.platformSlug == "wii" && launchJob.coreName == "dolphin")
+        prepareBalanceBoard(c.saveDir, wiiboard::anyPaired());
     if (launchJob.coreName == "dolphin") shareDolphinCache(c.saveDir);
+    // A Triforce board's BIOS and the Mario Karts' patch codes (#618).
+    if (launchJob.platformSlug == "triforce" && launchJob.coreName == "dolphin")
+        prepareTriforce(c.saveDir);
+    const std::string cores = launchJob.corePath.substr(0, launchJob.corePath.find_last_of('/'));
     // MAME 0.289's plugins, the ini that starts its high scores, and this
     // person's scores for the game (mamehome.h).
     if (launchJob.coreName == "mame_libretro")
-        mamehome::prepare(c.saveDir,
-                          launchJob.corePath.substr(0, launchJob.corePath.find_last_of('/')),
-                          storage::biosDir());
+        mamehome::prepare(c.saveDir, cores, storage::biosDir());
+    // FinalBurn Neo's list of where each game keeps its high scores (#608),
+    // which it looks for in `fbneo/` of the system folder as the game loads.
+    // The image's is beside the core (cores/build-core.sh), and the folder,
+    // everybody's, only says where. The scores need no link: FinalBurn Neo
+    // writes them in the save folder, this person's and this game's, as
+    // `fbneo/<set>.hi`.
+    if (launchJob.coreName == "fbneo_libretro") {
+        const std::string list = cores + "/fbneo/hiscore.dat";
+        if (!storage::exists(list))
+            std::fprintf(stderr, "[fbneo] no high-score list at %s\n", list.c_str());
+        storage::makeDirs(storage::biosDir() + "/fbneo");
+        storage::pointAt(storage::biosDir() + "/fbneo/hiscore.dat", list);
+    }
     // What each player's port holds. A joypad, but on two systems. Wii: a
     // Classic Controller, or a GameCube pad for a game that takes only
     // that, in the pads' ports; and, while a Wii Remote is paired, a real
@@ -892,6 +1020,40 @@ void App::restoreBeforeLoad(LaunchContext& c) {
     // DualShock to the player; DuckStation plugs in a DualShock.
     sessionNeedsRemote = false;
     if (launchJob.coreName == "pcsx_rearmed") c.core.setPadDevice(cab::Core::kPs1DualShock);
+    // LIGHT GUNS (#575), as the game's core takes them (lightgun::takes). A
+    // light-gun game the lists name, on a core the console puts the gun in
+    // for: each gun plugged in now goes into the port its core takes it in,
+    // or on the 3DO where whoever started the game puts it
+    // (lightgun::portsFor), as the device the game's list names (the home
+    // list's gun word, HomeGame::gunGame), in place of a pad; one plugged in
+    // later goes in then (App::followGunsInGame). Any game on a core that puts its
+    // own gun in: its ports are left to it, and the game is a gun game once
+    // the core reads a gun. WHOEVER STARTED A HOME GAME DECIDES: one a gun's
+    // press on Play did not start loads with no gun in, every controller in
+    // its port and PCSX2 in its own window as in any game, and each gun comes
+    // in on its trigger in the game (lightgun::gunsWaitForTrigger). And the
+    // options that turn the core's gun on and its crosshair off, which only a
+    // gun game gets, so a gun can come in later: known only now, once the
+    // arcade pick has looked inside the game, after loadCore.
+    // A PlayStation 2 game is one by PCSX2's own GunCon 2 table too, from its
+    // disc code (ps2::gunGame).
+    const bool gunGame = launchJob.lightGunGame ||
+                         (launchJob.coreName == "pcsx2" && ps2::gunGame(launchJob.titleId));
+    if (gunGame && !launchJob.lightGunGame)
+        std::fprintf(stderr, "[ps2] %s is a GunCon 2 game in PCSX2's own list\n",
+                     launchJob.titleId.c_str());
+    lightgun::GunGame game{gunGame ? lightgun::Kind::Gun : lightgun::Kind::None, false};
+    if (launchJob.homeGun.listed()) game = launchJob.homeGun.gunGame();
+    const GunStart guns = setUpGuns(c.core, launchJob.coreName, launchJob.platformSlug, game,
+                                    gunGame, launchJob.startedByGun, !launchJob.arcade,
+                                    c.saveDir, launchJob.romPath);
+    c.gunGame = gunGame;
+    c.gunDevice = guns.device;
+    c.gunsByCore = guns.byCore;
+    // And Sinden's software starts for each gun now, so the seconds its camera
+    // takes pass partly while the game loads (gunaim.h); the frame after, the
+    // game playing, keeps it wanted. Not while the guns wait for a trigger.
+    if (c.gunDevice && c.core.gunsIn()) gunaim::setWanted(true);
     if (launchJob.platformSlug == "wii") {
         const unsigned device = wii::padDevice(wii::codeFromTitleId(launchJob.titleId));
         sessionNeedsRemote = device == 0;
@@ -911,9 +1073,29 @@ void App::restoreBeforeLoad(LaunchContext& c) {
 // on the game's screen.
 bool App::loadLaunchedGame(LaunchContext& c) {
     c.core.setPlayers(players::count());
-    if (c.core.isPs2()) openPs2Window();
+    // FOUR PLAYERS THROUGH THE CONSOLE'S ADAPTER (multitap.h): on the six
+    // systems that took four only through one, and only with a third player
+    // and no guitar or gun, and on Genesis a game on the list.
+    // Anything else changes nothing here.
+    multitap::Start tapStart;
+    tapStart.core = launchJob.coreName;
+    tapStart.platform = launchJob.platformSlug;
+    tapStart.listed = launchJob.fourPlayerAdapter;
+    tapStart.players = players::count();
+    for (int p = 0; p < tapStart.players; ++p) tapStart.guitar |= guitar::seated(p) != nullptr;
+    tapStart.gunGame = c.gunGame;
+    const multitap::Plan& tap = multitap::begin(tapStart);
+    if (!tap.options.empty()) c.core.addOptionOverrides(tap.options);
+    // A PS2 LIGHT-GUN GAME STARTED WITH A GUN PLUGGED IN AND IN (a gun
+    // started it, Core::gunsIn) is drawn by this window, its frames copied
+    // back as before #226, so the gun's border goes round the picture as in
+    // every gun game (#575 rule 9); PCSX2's own window can never be smaller
+    // than the screen (App::followPs2Picture).
+    if (c.core.isPs2() && !(c.gunDevice && lightgun::plugged() && c.core.gunsIn()))
+        openPs2Window();
     if (!c.core.loadGame(c.romForCore, storage::biosDir(), c.saveDir)) {
         closePs2Window();
+        multitap::done();
         // AND SAY IT ON THE SCREEN, NOT ONLY TO STDERR — 2026-09-21.
         //
         // MMagTech: *"dreamcast game downloaded and didnt auto launch and
@@ -964,6 +1146,8 @@ void App::setUpLoadedGame(LaunchContext& c) {
     session.core = launchJob.coreName;
     session.platformSlug = launchJob.platformSlug;
     session.arcade = launchJob.arcade;
+    session.gunDevice = c.gunDevice;
+    session.gunsByCore = c.gunsByCore;
     // MAME 0.289 NAMES NONE OF A GAME'S BUTTONS, so the console declares
     // them, from its catalogue's count: what a fight stick's layout and
     // Controls are made from (fightstick::mameButtons).
@@ -1190,8 +1374,8 @@ void App::startPlaying(cab::Core& core) {
     controls::beginGame(session.arcadeCore(), session.romId, session.title);
     // RetroAchievements, when this person signed in (achievements.h):
     // after the battery save and before the first frame it checks. Not for
-    // an arcade game in any emulator but FinalBurn Neo, whose memory
-    // RetroAchievements' arcade sets are written for.
+    // an arcade game in any emulator but FinalBurn Neo and Flycast, the two
+    // RetroAchievements lists for arcade.
     if (ra::coreReadable(session.core, session.arcade))
         ra::beginGame(session.raHash, session.platformSlug, core.isPs2());
     if (session.romId > 0) {

@@ -24,8 +24,9 @@ Each person needs their own RomM user. Create them in RomM first.
 Press Up to the top bar, move to the name on the right and press **A**. Pick
 someone from the list. Switching to the owner asks for the PIN.
 
-The console starts as whoever played last. Switching works offline too. It
-waits while a save is still uploading.
+The console starts as whoever played last. Switching works offline too.
+Saves made while the server was away go to each person's own RomM account
+when it is back, whoever is signed in then.
 
 ## Remove a person
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Put the console into the image: the frontend, the twenty-three libretro cores,
+# Put the console into the image: the frontend, the twenty-five libretro cores,
 # and the system files that ship with one of them.
 #
 # ===========================================================================
@@ -26,7 +26,8 @@
 #                                      frontend falls back to this path when
 #                                      there is no cores/build beside it — see
 #                                      resolveCoresAndServer in cli.cpp — and
-#                                      --core-dir still overrides both.
+#                                      --core-dir still overrides both. The
+#                                      arcade emulators' lists are beside them.
 #
 #   /usr/share/cabinetos/system/       PPSSPP's fonts, VFPU tables and per-game
 #                                      compatibility list. DECIDED in
@@ -108,8 +109,8 @@ log "installed ${cores} cores into /usr/lib/cabinetos/cores ($(du -sh /usr/lib/c
 # proves is that the contents of it reached the image. A copy that silently
 # does nothing leaves a green build, which is the exact failure the
 # system_files overlay in build.sh was written to catch after it happened.
-if [[ "${cores}" -ne 23 ]]; then
-    log "ERROR: expected 23 cores in the image, found ${cores}"
+if [[ "${cores}" -ne 25 ]]; then
+    log "ERROR: expected 25 cores in the image, found ${cores}"
     exit 1
 fi
 
@@ -214,6 +215,31 @@ log "installed the Wii controller list ($(grep -vc '^#' /usr/share/cabinetos/wii
 # takes a Pro or a Classic Controller (wiiu.h; docs/PROJECT.md open question 36).
 install -D -m 0644 /ctx/frontend-data/wiiu-controls.txt /usr/share/cabinetos/wiiu-controls.txt
 log "installed the Wii U controller list ($(grep -vc '^#' /usr/share/cabinetos/wiiu-controls.txt) games)"
+# Which home games take a light gun, by what their files hold (#575,
+# tools/light-gun-games.py; frontend/src/lightgun_games.h reads it).
+install -D -m 0644 /ctx/frontend-data/light-gun-games.txt /usr/share/cabinetos/light-gun-games.txt
+log "installed the home light-gun list ($(grep -vc '^#' /usr/share/cabinetos/light-gun-games.txt) fingerprints)"
+# Which Genesis games take four players through which adapter, by what their
+# cartridges hold (frontend/src/multitap.h reads it; kept by hand, each line
+# tried on the console).
+install -D -m 0644 /ctx/frontend-data/four-player-games.txt /usr/share/cabinetos/four-player-games.txt
+log "installed the four-player list ($(grep -vc '^#' /usr/share/cabinetos/four-player-games.txt) games)"
+# The patch codes two Triforce games need, one Dolphin game settings file per
+# game id, which a start lays over the player's own (#618;
+# frontend/src/dolphinprep.cpp, prepareTriforce).
+install -d -m 0755 /usr/share/cabinetos/triforce-game-settings
+install -m 0644 /ctx/frontend-data/triforce-game-settings/*.ini /usr/share/cabinetos/triforce-game-settings/
+log "installed the Triforce game settings ($(find /usr/share/cabinetos/triforce-game-settings -name '*.ini' | wc -l) games)"
+# FinalBurn Neo's list of where each game keeps its high scores (#608), beside
+# its core, where a launch links it from (frontend/src/launch.cpp). In this
+# small layer and not the cores': adding it there would have every console
+# download all 115 MB of them again for 0.3 MB.
+if [[ ! -s "${PAYLOAD}/cores/fbneo/hiscore.dat" ]]; then
+    log "ERROR: FinalBurn Neo's hiscore.dat is not in the payload; its games would keep no high scores"
+    exit 1
+fi
+install -D -m 0644 "${PAYLOAD}/cores/fbneo/hiscore.dat" /usr/lib/cabinetos/cores/fbneo/hiscore.dat
+log "installed FinalBurn Neo's high-score list ($(grep -cE '^[a-z0-9_]+:' /usr/lib/cabinetos/cores/fbneo/hiscore.dat) games)"
 # The screen looks (#122): RetroArch's own GLSL shaders, unchanged, where
 # screenfx::shaderDir looks for them. Read at run time, never compiled in.
 # Checked by the preset each default names, so a list that lost one fails here
@@ -271,10 +297,10 @@ group_end
 #
 # The one check that is worth more than all the others here, because it is the
 # only one that asks the question the console actually depends on: can the
-# binary, and each of the twenty-three cores, find everything it links against in
+# binary, and each of the twenty-five cores, find everything it links against in
 # the image it is about to ship in?
 #
-# The frontend is compiled in a Fedora 44 container to match Bazzite 44, so the
+# The frontend is compiled in a Fedora 45 container to match Bazzite 45, so the
 # two SHOULD agree. They agree by construction and not by declaration, though:
 # build_files/require-frontend-libs.sh names the libraries that are in the
 # base incidentally, with nothing depending on them, and a Bazzite bump is free
@@ -331,6 +357,7 @@ for expected in \
     /usr/libexec/cabinetos-wii-bridge \
     /usr/libexec/cabinetos-linkup \
     /usr/lib/cabinetos/cores/cabinetos-ps2.so \
+    /usr/lib/cabinetos/cores/fbneo/hiscore.dat \
     /usr/share/cabinetos/system/PPSSPP/compat.ini \
     /usr/share/cabinetos/system/pcsx2/resources/GameIndex.yaml
 do

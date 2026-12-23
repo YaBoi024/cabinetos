@@ -6,7 +6,7 @@
 # (ci/core-cache-key.sh), so adding SDL 2 and SDL2_net there would rebuild
 # all of them for one program that needs them.
 #
-# Fedora 44 for the same reason as the others: it is what Bazzite 44 is built
+# Fedora 45 for the same reason as the others: it is what Bazzite 45 is built
 # from, so every library the finished program still asks the system for is the
 # one the image has. Move it when the base moves.
 #
@@ -15,7 +15,7 @@
 # GLU, and zlib. Everything else Supermodel builds from its own Src/Pkgs at
 # the pinned commit (cores/build-supermodel.sh): GLEW, minizip, TinyXML-2,
 # Dear ImGui and Musashi.
-FROM registry.fedoraproject.org/fedora:44
+FROM registry.fedoraproject.org/fedora:45
 
 RUN dnf install -y --setopt=install_weak_deps=False \
         gcc gcc-c++ make git \

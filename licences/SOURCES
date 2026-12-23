@@ -5,6 +5,8 @@
 # name                 repository                          revision                                  path[#Lfirst-last]
 #
 # --- the non-commercial cores ---
+# FinalBurn Neo's covers its high-score list too (metadata/hiscore.dat), which
+# carries its own credits and states no other licence.
 fbneo                  libretro/FBNeo                      2444fbe3ddab193b6c0e6f2d39b6dde041fbee4c  src/license.txt
 mame2003-plus          libretro/mame2003-plus-libretro     21256d24120b04916c5197d95b757635ca880fd9  LICENSE.md
 snes9x                 libretro/snes9x                     890b5d445538fe790aa3add3d5702c80f551e0ae  LICENSE
@@ -13,6 +15,13 @@ picodrive              libretro/picodrive                  733c711a477a642fd2006
 picodrive-authors      libretro/picodrive                  733c711a477a642fd2006d5a7a581b2790ec36b4  AUTHORS
 # Opera has no licence file; its terms are this header, in every FreeDO file.
 opera                  libretro/opera-libretro             a501a278d057b952d1ad6165549c59ab178ca497  libopera/opera_arm.c#L1-29
+# AnyBOR (#819): its own BSD 3-clause, its LICENSES.md (which part is under
+# which terms, and the rule that the core is not sold), and OpenBOR 3400's
+# no-sale terms, which build 3741's repeat word for word. The rest of its
+# notices are compiled into the core (docs/LICENCES.md).
+anybor                 retrodiv/AnyBOR-libretro            4e93b1e9f41af3c433e5f3db72b5d679bf6e8cac  LICENSE
+anybor-licensing       retrodiv/AnyBOR-libretro            4e93b1e9f41af3c433e5f3db72b5d679bf6e8cac  LICENSES.md
+anybor-openbor-3400    retrodiv/AnyBOR-libretro            4e93b1e9f41af3c433e5f3db72b5d679bf6e8cac  LICENSES/OpenBOR-3400.txt
 # --- the other cores ---
 flycast                flyinghead/flycast                  a172e0001351dfbc49b86860a13d5390b1c493fe  LICENSE
 # MAME 0.289, libretro's own build of this commit (cores/fetch-mame.sh), and
@@ -49,36 +58,111 @@ mgba                   libretro/mgba                       e31759b24e7a4e3899285
 # same GNU text).
 azahar                 azahar-emu/azahar                   219d743a1e698101fe1ab8bef43e6563126c3c27  license.txt
 azahar-gpl3            PCSX2/pcsx2                         fd9d310ccbb6b8b62c976da8886a3c8fd3a10ff3  COPYING.GPLv3
+# OpenCDi (#821), MIT, and every Rust crate built into its core, at the
+# commit each crate's published package names (its .cargo_vcs_info.json;
+# claxon's, which has none, at its v0.4.3 tag), read from OpenCDi's
+# Cargo.lock. Under MIT where a crate offers it; claxon is Apache 2.0, chd
+# BSD 3-clause and zlib-rs zlib. The m68k crate is in OpenCDi's own tree.
+# serde's text covers serde_core, from the same commit.
+opencdi                sigsantilio/opencdi                 12b4a2b456ce002cf0960a92b6f9ea42bdcf21c8  LICENSE
+opencdi-m68k           sigsantilio/opencdi                 12b4a2b456ce002cf0960a92b6f9ea42bdcf21c8  crates/m68k/LICENSE
+opencdi-arrayvec       bluss/arrayvec                      0cb664cf505844348538230479b0040b44f3faf1  LICENSE-MIT
+opencdi-bincode        servo/bincode                       c44b5e364e7084cdbabf9f94b63a3c7f32b8fb68  LICENSE.md
+opencdi-bitreader      irauta/bitreader                    22b586b1114b589ba3fdc7b854a3ccf836a80d29  LICENSE-MIT
+opencdi-bytemuck       Lokathor/bytemuck                   f363643e951a7ac9e4b9921de982f2b0918902e3  LICENSE-MIT
+opencdi-byteorder      BurntSushi/byteorder                ec068eefa042d494475db125c4b034bd8e9e34dd  LICENSE-MIT
+opencdi-cfg-if         rust-lang/cfg-if                    3510ca6abea34cbbc702509a4e50ea9709925eda  LICENSE-MIT
+opencdi-chd            SnowflakePowered/chd-rs             a379d8eecc6d535e1bcb73bbb9365aaf1b97ac08  LICENSE.md
+opencdi-claxon         ruuda/claxon                        2f053855d581cfe3b9e7cef67fed5b0b0ccc45aa  license
+opencdi-crc            mrhooray/crc-rs                     2c8fd9615d620b5a5f8c9556b79a4ca173d6d401  LICENSE-MIT
+opencdi-crc-catalog    akhilles/crc-catalog                ed4ad631f22b05055c21a3a4127eb7cf6d75bb62  LICENSES/MIT.txt
+opencdi-flate2         rust-lang/flate2-rs                 ed93d4fc60eaf876c6aded741bf992d524551930  LICENSE-MIT
+opencdi-itoa           dtolnay/itoa                        af77385d0daf4d0e949e81f2588be2e44f69f086  LICENSE-MIT
+opencdi-log            rust-lang/log                       8034743dd9d7f7583bd9a670271483d176130911  LICENSE-MIT
+opencdi-lzma-rs-perf-exp SnowflakePowered/lzma-rs            28eef27e1a61537be579e14c3bf340fceb5fd794  LICENSE
+opencdi-memchr         BurntSushi/memchr                   5fdb40c054e1fff359a2f7bdf7f87a13b34b465d  LICENSE-MIT
+opencdi-num-traits     rust-num/num-traits                 7ec3d41d39b28190ec1d42db38021107b3951f3a  LICENSE-MIT
+opencdi-oxideav-core   OxideAV/oxideav-core                aa357dca86311fda224c19e4989996f46be1de44  LICENSE
+opencdi-oxideav-mp2    OxideAV/oxideav-mp2                 701c9e6b7b3bce9c72e56453633b53429c387180  LICENSE
+opencdi-ruzstd         KillingSpark/zstd-rs                1c7aafb8e668f9ea2f44e6155bb7429e2442a3c1  LICENSE
+opencdi-serde          serde-rs/serde                      7fc3b4c30c94f73a96ebd1553f2b090d928fc3a8  LICENSE-MIT
+opencdi-serde-json     serde-rs/json                       de8500740cdcabffb9734f503e4889def823cf10  LICENSE-MIT
+opencdi-text-io        oli-obk/rust-si                     fa11446ac52fc837158c5e24efa979bed7381c34  LICENSE.MIT
+opencdi-thiserror      dtolnay/thiserror                   b1d5db5e039275d95bf7536a2b2192aeb4dc28bf  LICENSE-MIT
+opencdi-twox-hash      shepmaster/twox-hash                6f866bffe73900c63df2650be4eed41e3ed9b500  LICENSE.txt
+opencdi-zlib-rs        trifectatechfoundation/zlib-rs      734b2c1f42e2efaafe04cbab9c61cfaa5dead9ad  LICENSE
+opencdi-zmij           dtolnay/zmij                        7b7cc48b58028e8af7be87e94c0c1c8936f1a57c  LICENSE-MIT
 # --- the whole programs and what they carry ---
 pcsx2                  PCSX2/pcsx2                         fd9d310ccbb6b8b62c976da8886a3c8fd3a10ff3  COPYING.GPLv3
 pcsx2-roboto           PCSX2/pcsx2                         fd9d310ccbb6b8b62c976da8886a3c8fd3a10ff3  bin/resources/fonts/Roboto-Regular-copyright
 pcsx2-twemoji          PCSX2/pcsx2                         fd9d310ccbb6b8b62c976da8886a3c8fd3a10ff3  bin/resources/fonts/Twemoji.Mozilla-license
 pcsx2-promptfont       PCSX2/pcsx2                         fd9d310ccbb6b8b62c976da8886a3c8fd3a10ff3  bin/resources/fonts/promptfont-license
 pcsx2-flags            PCSX2/pcsx2                         fd9d310ccbb6b8b62c976da8886a3c8fd3a10ff3  bin/resources/icons/flags/LICENSE
+# rapidyaml and c4core, Fedora's builds copied beside PCSX2 (libryml.so.0.10.0,
+# libc4core.so.0.2.8), at the release tags of those versions. c4core's
+# second text is the Boost licence some of its files are under.
+rapidyaml              biojppm/rapidyaml                   653eac9741c7728f2a87435b981737894149e002  LICENSE.txt
+c4core                 biojppm/c4core                      828c552761e43de8a7c2807acc4fd6276bd6e9b1  LICENSE.txt
+c4core-boost           biojppm/c4core                      828c552761e43de8a7c2807acc4fd6276bd6e9b1  LICENSE-BOOST.txt
 rpcs3                  RPCS3/rpcs3                         1707d7fc883ef48ff21bdcbb0141a3211ae09cb2  LICENSE
 xenia-edge             has207/xenia-edge                   4ad875acb557910b42d39749787bc55a4b75d6e7  LICENSE
 vita3k                 Vita3K/Vita3K                       649d7d69b2da2eb55f17233376f861a3a32cf12a  COPYING.txt
+# Linux Loader has no licence file; its terms are its README's licence section,
+# Creative Commons Attribution-NonCommercial-ShareAlike 4.0, in aderumier's
+# fork as in the official project it comes from (build_files/install-linuxloader.sh).
+linuxloader            aderumier/linuxloader               4548e84ee746315024571b85cebc07463fa91377  README.md#L74-76
+# Windows Arcade (#762): windowsarcadeloader at its pin, GE-Proton11-17's own
+# notices as its release ships them (its Makefile.in: dist.LICENSE as LICENSE,
+# liberation-fonts' LICENSE as LICENSE.OFL, dav1d's doc/PATENTS as
+# PATENTS.AV1), and the full texts of the parts those notices name under a
+# licence that asks for its text, at the commits the GE-Proton11-17 tag
+# (commit 7c13facd) pins as submodules
+# (build_files/install-windowsarcadeloader.sh).
+windowsarcadeloader    aderumier/windowsarcadeloader       0dbc4ba5f04f809c1af8b816d6fe4f219df63704  LICENSE
+ge-proton              GloriousEggroll/proton-ge-custom    7c13facdcacbd29e3fc34e0af848f03165c244af  dist.LICENSE
+ge-proton-ofl          liberationfonts/liberation-fonts    4b0192046158094654e865245832c66d2104219e  LICENSE
+ge-proton-patents-av1  videolan/dav1d                      b546257f770768b2c88258c533da38b91a06f737  doc/PATENTS
+ge-proton-wine         ValveSoftware/wine                  66fd96e326cbc1ca2eb2a09b09b12deaf01f963e  LICENSE
+ge-proton-wine-lgpl    ValveSoftware/wine                  66fd96e326cbc1ca2eb2a09b09b12deaf01f963e  COPYING.LIB
+ge-proton-dxvk         doitsujin/dxvk                      ac01fcec0d7d0ecd526694bcf6bbe1dd51f4e7b6  LICENSE
+ge-proton-vkd3d-proton HansKristian-Work/vkd3d-proton      16ff748bd71a8662ac993fdf66f79370357608c4  LICENSE
+ge-proton-d7vk         WinterSnowfall/d7vk                 c714cbb7813f4123ec18b4460d9d342a6f8d158d  LICENSE
+ge-proton-ffmpeg       FFmpeg/FFmpeg                       9047fa1b084f76b1b4d065af2d743df1b40dfb56  LICENSE.md
+ge-proton-ffmpeg-lgpl  FFmpeg/FFmpeg                       9047fa1b084f76b1b4d065af2d743df1b40dfb56  COPYING.LGPLv2.1
+ge-proton-dav1d        videolan/dav1d                      b546257f770768b2c88258c533da38b91a06f737  COPYING
 cemu                   cemu-project/Cemu                   4e3c824faa00f6b85782db019f20f29f063f3a2a  LICENSE.txt
 # sm2-emu's licence, the additional terms its NOTICE sets under GPL v3 section
 # 7, and the BSD 3-Clause licence of the code it takes from MAME's Model 2 driver.
 sm2emu                 dmanlfc/sm2-emu                     4c290c558afaaa85956fa2364971c92cfde707cf  LICENSE
 sm2emu-notice          dmanlfc/sm2-emu                     4c290c558afaaa85956fa2364971c92cfde707cf  NOTICE
 sm2emu-bsd3            dmanlfc/sm2-emu                     4c290c558afaaa85956fa2364971c92cfde707cf  LICENSES/BSD-3-Clause.txt
-# Supermodel's licence, and that of SDL2_net, Fedora 44's 2.4.0, which ships
+# Supermodel's licence, and that of SDL2_net, Fedora 45's 2.4.0, which ships
 # beside it (cores/build-supermodel.sh).
 supermodel             trzy/Supermodel                     14815455dc28fca2c8662fb1ed99d447ecf8f364  Docs/LICENSE.txt
 sdl2-net               libsdl-org/SDL_net                  904600c6133e0435d627ec1878bfdfeac414a899  LICENSE.txt
+# xemu-chihiro's: qemu's statement of how the program is licensed, and the GPL
+# v2 it names (cores/build-xemu-chihiro.sh).
+xemu-chihiro           Tovarichtch/xemu                    98fbd75dd0f3088a4988abc1698feb37b844a41a  LICENSE
+xemu-chihiro-gpl2      Tovarichtch/xemu                    98fbd75dd0f3088a4988abc1698feb37b844a41a  COPYING
 # Cemu's shared fonts are Noto Sans CJK, under the OFL.
 noto-cjk-ofl           notofonts/noto-cjk                  f8d157532fbfaeda587e826d4cd5b21a49186f7c  Sans/LICENSE
 xemu-dashboard         xemu-project/xemu-dashboard         8cb5e525a8d2c980a4daa6b2c2106b53661b5b20  LICENSE
+# The Xbox EEPROM's maker, tools/xbox-eeprom.py, is xemu's hw/xbox/eeprom_generation.c
+# at v0.8.136 translated into Python, so it keeps that file's LGPL (v2 or later).
+xemu-eeprom-lgpl       xemu-project/xemu                   fc24584ce88f0915ad7f04775bb7712c2e3f49ee  COPYING.LIB
 sunshine               LizardByte/Sunshine                 63d35f702ee9e362e43263742981836ec0710384  LICENSE
 sunshine-notice        LizardByte/Sunshine                 63d35f702ee9e362e43263742981836ec0710384  NOTICE
 # --- compiled into the console app, or carried as data ---
 rcheevos               RetroAchievements/rcheevos          1433173220a7eaede6a9ed7a18e94117be1821e0  LICENSE
+# libretro's API headers, frontend/src/libretro.h and libretro_vulkan.h, from
+# RetroArch's libretro-common at the commits each matches; their MIT licence
+# is the head of each file.
+libretro-api           libretro/RetroArch                  b89692c5329158e8b62b4c34e11d9893d67f08ed  libretro-common/include/libretro.h#L1-21
+libretro-api-vulkan    libretro/RetroArch                  f2c420915417974e6894ee38d870c95402496a40  libretro-common/include/libretro_vulkan.h#L1-21
 # Sigil (frontend/third_party/sigil/VERSION), and the parts of its two
 # submodules its build compiles, at the commits Sigil's pin names.
-sigil                  rommapp/argosy-sigil                85f88a85b7e8cfe5c685ec3cde100570c6ee6ed8  LICENSE
-sigil-buram            rommapp/argosy-sigil                85f88a85b7e8cfe5c685ec3cde100570c6ee6ed8  licenses/buram-MIT.txt
+sigil                  rommapp/argosy-sigil                a82df252bc48053edcf015da2362e626f34d56e3  LICENSE
+sigil-buram            rommapp/argosy-sigil                a82df252bc48053edcf015da2362e626f34d56e3  licenses/buram-MIT.txt
 libchdr                rtissera/libchdr                    7891cbee2e8d7967bf8b6c24f091d2c5a53d8cfc  LICENSE.txt
 libchdr-zlib           rtissera/libchdr                    7891cbee2e8d7967bf8b6c24f091d2c5a53d8cfc  deps/zlib-1.3.1/LICENSE
 libchdr-zstd           rtissera/libchdr                    7891cbee2e8d7967bf8b6c24f091d2c5a53d8cfc  deps/zstd-1.5.6/LICENSE
@@ -86,3 +170,17 @@ libchdr-lzma           rtissera/libchdr                    7891cbee2e8d7967bf8b6
 libchdr-dr-flac        rtissera/libchdr                    7891cbee2e8d7967bf8b6c24f091d2c5a53d8cfc  include/dr_libs/dr_flac.h#L12489-12536
 tiny-aes-c             kokke/tiny-AES-c                    23856752fbd139da0b8ca6e471a13d5bcc99a08d  unlicense.txt
 sdl-gamecontrollerdb   mdqinc/SDL_GameControllerDB         c6d6e7ecca57ff106ef63350da3cc03728d88a5f  LICENSE
+# The Vectrex screen sheets, fetched at this commit by tools/fetch-vectrex-overlays.py:
+# MIT for the drawings (the designs are GCE's, docs/LICENCES.md).
+overlay-borders        libretro/overlay-borders            385490fa89f3d54e0d249cd1aca39e4e4fd37caf  LICENSE
+# The home light-gun list (tools/light-gun-games.py): Batocera's list of which
+# games take a gun, and libretro-database's copies of No-Intro's and Redump's
+# databases, which its fingerprints are taken from. MAME's NES software list,
+# its third source, is CC0 and asks for no text.
+batocera-gamesdb       batocera-linux/batocera-emulationstation bdec3bf306def41bfe9b7b4f2f253b6832411c38  LICENSE.md
+libretro-database      libretro/libretro-database          ede7f0e392cc58af98e9755363bafa3e0bc6bc01  LICENSE
+# --- the repository's own build files ---
+# Containerfile, Justfile, disk_config/ and the build workflows derive from
+# Universal Blue's image-template, Apache-2.0, at the commit current when
+# CabinetOS began (2026-09-13).
+ublue-image-template   ublue-os/image-template             1dd3b656c4eb99dea9fbf9bd8210a754bd94adab  LICENSE

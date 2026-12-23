@@ -1,5 +1,9 @@
 # Disk layout for the qcow2 VM image used to test Phase 1.
 #
+# Derived from the Universal Blue image-template (Apache-2.0):
+#   https://github.com/ublue-os/image-template
+# and changed for CabinetOS. The licence text: licences/ublue-image-template.txt.
+#
 # 64 GiB (#118). 20 GiB held the OS, but the test VM also builds cores and
 # frontends and keeps two deployments: on 2026-10-04 its 22 GB /var was 17 GB
 # used. Real hardware gets far more, and the game cache is sized at install

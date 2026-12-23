@@ -1,20 +1,23 @@
-// The test hooks: --screen and --focus-bar, --nav, and the flags the frame
-// loop answers at fixed points (--evict-test, --download, --switch-account,
-// --unkeep, --then, --launch, --overlay, --overlay-test, --overlay-exit,
-// --state-check, --load-state, --sync-test, --notice-gallery), and the
-// --screenshot and SIGUSR1 captures. Each runs where it ran in main() (#398,
+// The test hooks: --screen (gun-calibration among its screens) and
+// --focus-bar, --nav, and the flags the frame loop answers at fixed points
+// (--evict-test, --cover-meter and --hold-test, --download,
+// --switch-account, --unkeep, --then, --launch, --overlay, --overlay-test,
+// --overlay-exit, --state-check, --load-state, --sync-test, --save-write-at,
+// --notice-gallery), and the --screenshot and SIGUSR1 captures. Each runs where it ran in main() (#398,
 // restructure batch g).
 
 #include "app.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "capture.h"
 #include "core.h"
 #include "filesave.h"
 #include "noticegallery.h"
 #include "saves.h"
+#include "screenparts.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
 
@@ -80,6 +83,55 @@ void App::openScreenForCapture() {
         pollUpdate();
         buildSettings();
         settingsScreen.focusCategory(initialTile, initialRow > 0);
+    } else if (initialScreen && SDL_strcmp(initialScreen, "gun-calibration") == 0) {
+        // `--screen gun-calibration --tile N`: the light guns' calibration
+        // screen as it shows (guncalibration.cpp). Step 1: 0 opening, 1 gun
+        // 1's camera being set (its ring part filled, its crosshair dimmed and
+        // kept where last seen), 2 the camera set, 3 couldn't see the screen,
+        // 10 couldn't set the camera, 11 both guns' cameras being set. Step 2:
+        // 4 check your aim, 5 gun 1's D-pad held left, counting, 6 Sinden
+        // calibrating gun 1 (its crosshair held at the middle), 7 aim set, 8
+        // the finish, 9 check your aim to a pad. Its route needs guns that
+        // aim, so a capture opens it at the state and holds it there, with
+        // two made-up guns' crosshairs.
+        using View = GunCalibration::View;
+        using Words = View::Words;
+        openGunCalibration(-1);
+        gunCal.capture = true;
+        View v;
+        const int at = std::clamp(initialTile, 0, 11);
+        const float aims[12][2][2] = {
+            {{0.555f, 0.440f}, {0.380f, 0.600f}}, {{0.540f, 0.455f}, {0.420f, 0.580f}},
+            {{0.502f, 0.497f}, {0.493f, 0.506f}}, {{0, 0}, {0, 0}},
+            {{0.530f, 0.470f}, {0.640f, 0.360f}}, {{0.530f, 0.470f}, {0.640f, 0.360f}},
+            {{0.500f, 0.500f}, {0.640f, 0.360f}}, {{0.502f, 0.497f}, {0.640f, 0.360f}},
+            {{0.502f, 0.497f}, {0.640f, 0.360f}}, {{0.530f, 0.470f}, {0.640f, 0.360f}},
+            {{0.555f, 0.440f}, {0.380f, 0.600f}}, {{0.540f, 0.455f}, {0.470f, 0.540f}},
+        };
+        const Words words[12] = {Words::Camera, Words::Camera,       Words::CameraSet,
+                                 Words::CameraUnseen, Words::Aim,    Words::Aim,
+                                 Words::LineUp, Words::AimSet,       Words::Aim,
+                                 Words::Aim,    Words::CameraNotSet, Words::Camera};
+        for (int n = 0; n < 2; ++n) {
+            v.aimShown[n] = at != 3 && at != 10;
+            v.aimDim[n] = (at == 1 && n == 0) || at == 11;
+            v.aim[n][0] = aims[at][n][0];
+            v.aim[n][1] = aims[at][n][1];
+        }
+        v.words = words[at];
+        v.fill[0] = at == 1 ? 0.45f : at == 11 ? 0.62f : at == 5 ? 0.60f : -1.0f;
+        v.fill[1] = at == 11 ? 0.30f : -1.0f;
+        v.check = at == 2 || at == 7 || at == 8;
+        v.prompt = at == 4 || at == 5 || at == 9 ? View::Prompt::Finish
+                   : at == 3 || at == 10         ? View::Prompt::TryAgain
+                                                 : View::Prompt::None;
+        gunCal.view = v;
+        gunCal.step = v.words == Words::Aim || v.words == Words::LineUp ||
+                              v.words == Words::AimSet
+                          ? 2
+                          : 1;
+        gunCal.gunInUse = at != 9;
+        gunCal.shown.settle(1.0f);
     } else if (initialScreen && SDL_strcmp(initialScreen, "search") == 0) {
         goToDestination(2);
         if (searchQuery) {
@@ -227,6 +279,16 @@ void App::walkNavScript() {
                 if (!*p) break;
                 continue;
             }
+            // A WAIT, "wait:5": the presses after it go on that many seconds
+            // later, from the frame loop, so a walk can press something that
+            // runs a while (Remove, Sign out) and then answer what it asks.
+            if (!ok && word.rfind("wait:", 0) == 0) {
+                navResumeAt = SDL_GetTicks() +
+                              static_cast<Uint64>(SDL_atof(word.c_str() + 5) * 1000.0);
+                std::fprintf(stderr, "[nav] waiting %s s\n", word.c_str() + 5);
+                navScript = *p ? p + 1 : nullptr;
+                return;
+            }
             // A digit is a PIN pad key typed on a keyboard, so a whole PIN
             // can be walked headless: "down,a,4,8,2,1,4,8,2,1".
             if (!ok && word.size() == 1 && word[0] >= '0' && word[0] <= '9') {
@@ -250,6 +312,14 @@ void App::walkNavScript() {
     }
 }
 
+// The presses after a wait, once it is over.
+void App::resumeNavScript() {
+    if (navScript && navResumeAt && SDL_GetTicks() >= navResumeAt) {
+        navResumeAt = 0;
+        walkNavScript();
+    }
+}
+
 void App::evictTestHook() {
     if (evictTest && frame == 5) {
         // Five covers requested once and never asked for again: the shelf
@@ -257,6 +327,96 @@ void App::evictTestHook() {
         for (int i = 0; i < 5; ++i) {
             images.get("covers/b-3x4.png#scrolled-past-" + std::to_string(i));
         }
+    }
+}
+
+// THE COVER METER (--cover-meter), once a second: the covers' memory, the
+// queue, what was dropped, the frames (their worst, and how many took over
+// 20 ms, a missed refresh at 60 Hz) and what the tiles on the screen showed
+// (screens::CoverMeter). With --hold-test, a direction held as a pad holds
+// it once the start has settled, then the totals for the hold and the four
+// seconds after, then quit. For judging sharp covers against small ones on
+// the A9, the same way each time.
+void App::coverMeterHook(float dt) {
+    struct Sum {
+        int frames = 0, over20 = 0, over34 = 0;
+        float worst = 0.0f, seconds = 0.0f;
+        screens::CoverMeter tiles;
+        float peakMB = 0.0f;
+        int dropped0 = 0;
+    };
+    static Sum second, hold;
+    static float since = 0.0f, started = 0.0f;
+    static int phase = 0;   // 0 settling, 1 holding, 2 after, 3 done
+    static float phaseAt = 0.0f;
+    // After the direction is let go: how long until no tile on the screen is
+    // blank. -1 while not yet.
+    static float fullAfter = -1.0f;
+    const float ms = dt * 1000.0f;
+    started += dt;
+    for (Sum* s : {&second, &hold}) {
+        ++s->frames;
+        s->seconds += dt;
+        s->worst = std::max(s->worst, ms);
+        if (ms > 20.0f) ++s->over20;
+        if (ms > 34.0f) ++s->over34;
+        s->peakMB = std::max(s->peakMB, static_cast<float>(images.bytesResident() / 1048576.0));
+    }
+    const screens::CoverMeter t = screens::takeCoverMeter();
+    for (Sum* s : {&second, &hold}) {
+        s->tiles.arrived += t.arrived;
+        s->tiles.longestBlank = std::max(s->tiles.longestBlank, t.longestBlank);
+        s->tiles.tileFrames += t.tileFrames;
+        s->tiles.blankFrames += t.blankFrames;
+    }
+    auto line = [&](const char* what, const Sum& s) {
+        const float tf = static_cast<float>(std::max(1, s.tiles.tileFrames));
+        std::fprintf(stderr,
+                     "[covers] %s %.1f MB (peak %.1f), %d waiting, %d dropped; frames %d, worst "
+                     "%.1f ms, %d over 20 ms, %d over 34 ms; tiles blank %.1f%%; "
+                     "%d came in on screen, longest blank %.2f s\n",
+                     what, images.bytesResident() / 1048576.0, s.peakMB, images.pendingCount(),
+                     images.droppedCount() - s.dropped0, s.frames, s.worst, s.over20, s.over34,
+                     100.0f * static_cast<float>(s.tiles.blankFrames) / tf,
+                     s.tiles.arrived, s.tiles.longestBlank);
+    };
+    since += dt;
+    if (since >= 1.0f) {
+        since = 0.0f;
+        line("meter", second);
+        second = Sum{};
+        second.dropped0 = images.droppedCount();
+    }
+    if (!holdTest || phase == 3) return;
+    const char* comma = std::strchr(holdTest, ',');
+    const std::string dir(holdTest, comma ? static_cast<size_t>(comma - holdTest) : std::strlen(holdTest));
+    const float holdFor = comma ? static_cast<float>(SDL_atof(comma + 1)) : 8.0f;
+    const screens::Nav n = dir == "left" ? screens::Nav::Left
+                           : dir == "up" ? screens::Nav::Up
+                           : dir == "down" ? screens::Nav::Down
+                                           : screens::Nav::Right;
+    // Settled: four seconds in and nothing waiting, or twenty seconds in.
+    if (phase == 0 && started > 4.0f &&
+        ((images.pendingCount() == 0 && images.settlingCount() == 0) || started > 20.0f)) {
+        hold = Sum{};
+        hold.dropped0 = images.droppedCount();
+        std::fprintf(stderr, "[covers] hold test: holding %s for %.0f s\n", dir.c_str(), holdFor);
+        holdNav(n);
+        phase = 1;
+        phaseAt = started;
+    } else if (phase == 1 && started - phaseAt >= holdFor) {
+        releaseNav(n);
+        phase = 2;
+        phaseAt = started;
+    } else if (phase == 2) {
+        if (fullAfter < 0.0f && t.blankFrames == 0) fullAfter = started - phaseAt;
+    }
+    if (phase == 2 && started - phaseAt >= 4.0f) {
+        line("hold test total", hold);
+        std::fprintf(stderr, "[covers] hold test: after letting go, every tile had its cover in %s\n",
+                     fullAfter < 0.0f ? "over 4 s" : (std::to_string(fullAfter).substr(0, 4) + " s").c_str());
+        phase = 3;
+        running = false;
     }
 }
 
@@ -446,7 +606,7 @@ void App::stateHooks() {
         if (++sinceStart == 150) {
             std::fprintf(stderr, "[sync-test] --- saving ---\n");
             const uint64_t t0 = SDL_GetTicksNS();
-            saveStateNow(session, menuNotice);
+            saveStateNow(session, pressWriter, menuNotice);
             // Forced: at a title screen with no input the battery has not
             // changed, and "nothing to send" is the correct behaviour but
             // proves nothing about whether sending works. Gathered now, it
@@ -469,11 +629,11 @@ void App::stateHooks() {
                          "[sync-test] %zu file save(s) will be sent at the quit\n",
                          session.fileSaves.size());
             // What the game actually paid. Everything after this point is
-            // on the worker, so this is the whole cost to the picture.
+            // on the workers, so this is the whole cost to the picture.
             std::fprintf(stderr, "[sync-test] frame thread blocked %.2f ms\n",
                          (SDL_GetTicksNS() - t0) / 1e6);
             std::fprintf(stderr, "[sync-test] --- loading back ---\n");
-            beginLoadLatestState(stateLoad, session, liveClient, menuNotice);
+            loadLatestState();
             std::fprintf(stderr, "[sync-test] --- done ---\n");
         }
     }

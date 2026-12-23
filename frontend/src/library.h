@@ -54,6 +54,12 @@ struct Library {
     // The second shelf. Drawn only when there are any: an empty Favorites row
     // is worse than no Favorites row.
     std::vector<int> favorites;
+    // HOME'S ROWS BEFORE WHAT PLAYS NOW IS TAKEN FROM THEM (showPlayable):
+    // every game RomM listed for each, or the drive offline, that plays here
+    // or shows greyed (catalog::shownGreyed), in the row's order. A light-gun
+    // game is one while no gun is in, so it takes its place as one comes.
+    std::vector<int> recentAll;
+    std::vector<int> favoritesAll;
 
     // What the Library screen shows. EVERY platform the server holds, including
     // the ones this console cannot play — those carry their reason instead of a
@@ -89,11 +95,19 @@ struct Library {
     // The games left here that RomM's history may not have (App::playedJustNow).
     std::map<int, PlayedHere> playedHere;
     // Which games this person keeps (App::refreshKeeps), for a card added
-    // since: a game a grid or Search listed later had no dot until this.
+    // since: a game a grid or Search listed later had no mark until this.
     std::set<int> kept;
 };
 
 int appendGame(Library& lib, const romm::Game& g);
+// HOME'S ROWS FROM WHAT PLAYS NOW (#575 rule 8): Recent, the hero with it, and
+// Favorites taken from recentAll and favoritesAll, each of their cards asked
+// again whether it is greyed. Building calls it, and so does a change in what
+// plays, the light guns or a Wii Remote coming or going
+// (App::followControllersOnScreen). A card with
+// no game behind it, the stand-in library's, always plays. True when a row
+// changed.
+bool showPlayable(Library& lib);
 // The platforms behind each Library tile: one each, and every arcade folder
 // together, the Arcade tile (#611). And a tile's query for its platforms.
 std::vector<std::vector<romm::Platform>> tileGroups(const std::vector<romm::Platform>& platforms);
@@ -111,6 +125,9 @@ bool readFirstPage(romm::Client& client, const std::string& query, std::vector<r
                    int* total, std::string* err);
 void takeFirstPage(Library& lib, screens::Tile& tile, std::vector<romm::Game> games, int total);
 std::vector<int> gridOrder(Library& lib, const screens::Tile& tile);
+// Search's results from its answer: each game added to the store, those its
+// system's grid would show, greyed ones dimmed and last (#758).
+std::vector<int> searchOrder(Library& lib, const std::vector<romm::Game>& found);
 
 // ---- What Home and the Library are made from, read and built -------------
 //
@@ -176,9 +193,11 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask,
 // Builds from what came. `who` is the person it was read for, whose favourites
 // list is written (favorites.h).
 LibraryChanges putLibrary(Library& lib, LibraryRead read, const storage::User& who);
-// Both, whole, into a new one. `platformsErr`, when given, is why the platform
-// list did not come: empty when it came, even with nothing in it.
-Library loadLibrary(romm::Client& client, std::string* platformsErr = nullptr);
+// Both, whole, into a new one, for `who`, the person `client` is signed in as.
+// `platformsErr`, when given, is why the platform list did not come: empty
+// when it came, even with nothing in it.
+Library loadLibrary(romm::Client& client, const storage::User& who,
+                    std::string* platformsErr = nullptr);
 Library offlineLibrary();
 std::string gameRecordJson(const romm::Game& g);
 

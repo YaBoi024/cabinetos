@@ -41,12 +41,10 @@ void App::playedJustNow(int romId, const playtime::Session& played) {
     if (it == lib.byRomId.end() || !catalog::playable(lib.games[it->second])) return;
     const int idx = it->second;
     lib.playedHere[romId] = {played.endMs / 1000, played.playedMs >= playtime::kShortestMs};
-    shelf.erase(std::remove(shelf.begin(), shelf.end(), idx), shelf.end());
-    shelf.insert(shelf.begin(), idx);
-    if (shelf.size() > kRecentGames) shelf.resize(kRecentGames);
+    std::erase(lib.recentAll, idx);
+    lib.recentAll.insert(lib.recentAll.begin(), idx);
+    showPlayable(lib);
     shelfGlide[RowRecent].stop();
-    heroIndex = idx;
-    heroPlatform = lib.games[idx].platformName;
 }
 
 // A HOME WITH NOTHING ON IT: a new account that has played nothing and
@@ -140,6 +138,7 @@ void App::activateHome() {
         if (launchById(cards[heroIndex].id)) {
             forgetLaunchAsks();
             pendingResume = true;
+            launchJob.startedByPad = lastPressPad;   // it leads the game (players::startedBy)
         }
         return;
     }
@@ -405,6 +404,14 @@ void App::drawHome(float dt, float sc) {
         }
         const float scroll =
             (rowId == RowRecent || rowId == RowFavorites) ? shelfScroll[rowId].value() : 0.0f;
+        // WHERE THE ROW IS HEADING, and the covers that far ahead of the
+        // margin asked for before they are drawn (screens::wantCover): a held
+        // direction runs at up to a dozen covers a second, faster than a
+        // cover two places away can be fetched.
+        const float travel = (rowId == RowRecent || rowId == RowFavorites)
+                                 ? shelfScroll[rowId].to - shelfScroll[rowId].value()
+                                 : 0.0f;
+        const float kAheadReach = pitch * 6.0f;
         auto cardBaseX = [&](size_t slot) {
             return kContentInset + static_cast<float>(slot) * pitch - scroll;
         };
@@ -413,7 +420,8 @@ void App::drawHome(float dt, float sc) {
                           float f, float alpha) {
             const float whole = renderer.contentAlpha();
             renderer.setContentAlpha(whole * alpha);
-            screens::drawCover(coverCtx, card, x, y, w, h, kCoverRadius * scale, f, /*rim=*/true);
+            screens::drawCover(coverCtx, card, x, y, w, h, kCoverRadius * scale, f, scale,
+                               /*rim=*/true);
             renderer.setContentAlpha(whole);
         };
         // What left the row as RomM changed fades out where it was, under what
@@ -421,10 +429,10 @@ void App::drawHome(float dt, float sc) {
         for (const int k : shelfGlide[rowId].leaving()) {
             const ShelfWas& gone = shelfWas[rowId][static_cast<size_t>(k)];
             const float scale = 1.0f + gone.lift * (kFocusScale - 1.0f);
-            const float w = kShelfCoverWidth * scale, h = kShelfCoverHeight * scale;
+            const float w = shelfCoverWidth() * scale, h = shelfCoverHeight() * scale;
             drawAt(cards[static_cast<size_t>(gone.card)],
-                   gone.x - scroll - (w - kShelfCoverWidth) * 0.5f,
-                   shelfTop - (h - kShelfCoverHeight) * 0.5f, w, h, scale, gone.lift,
+                   gone.x - scroll - (w - shelfCoverWidth()) * 0.5f,
+                   shelfTop - (h - shelfCoverHeight()) * 0.5f, w, h, scale, gone.lift,
                    shelfGlide[rowId].leavingAlpha());
         }
 
@@ -439,8 +447,15 @@ void App::drawHome(float dt, float sc) {
             if (pass != (isFocused ? 2 : moving.coming ? 0 : 1)) continue;
 
             const float cullX = cardBaseX(slot) + moving.dx;
-            if (cullX + shelfCoverWidth() < -kCullMargin) continue;
-            if (cullX > ui::kCanvasWidth + kCullMargin) continue;
+            if (cullX + shelfCoverWidth() < -kCullMargin || cullX > ui::kCanvasWidth + kCullMargin) {
+                if (pass == 1 &&
+                    ((travel > 0.5f && cullX > 0.0f &&
+                      cullX <= ui::kCanvasWidth + kCullMargin + kAheadReach) ||
+                     (travel < -0.5f && cullX < 0.0f &&
+                      cullX + shelfCoverWidth() >= -kCullMargin - kAheadReach)))
+                    screens::wantCover(coverCtx, cards[i]);
+                continue;
+            }
 
             const Card& card = cards[i];
             // THE LIFT FOLLOWS FOCUS EVERY FRAME, as the grid's does, so
@@ -469,7 +484,7 @@ void App::drawHome(float dt, float sc) {
 
             // THE GRID'S COVER, NOT A COPY OF IT. Home had its own, which
             // drifted: no grey for a game that cannot be played here, and a
-            // kept dot that grew with focus (#398, HOME-07).
+            // kept mark sized apart from the grid's (#398, HOME-07).
             drawAt(card, x, y, w, h, scale, f, moving.alpha);
 
             // No caption under the card: the focused card's title is in
@@ -510,8 +525,10 @@ void App::drawHome(float dt, float sc) {
         // The A is drawn as a button badge, the way consoles prompt. It
         // dims while focus is up in the bar, where A means something else.
         const bool on = !barFocused && !accountsOpen;
+        homePromptLit.retarget(on ? 1.0f : 0.0f, kFocusDuration);
+        homePromptLit.tick(dt);
         drawPressPrompt(renderer, text, sc, "Press", "to open the Library",
                         ty + text.lineHeight(ui::TextStyle::Title2, sc) * 0.9f + 96.0f,
-                        on ? 1.0f : 0.45f);
+                        0.45f + 0.55f * homePromptLit.value());
     }
 }

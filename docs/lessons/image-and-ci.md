@@ -12,6 +12,18 @@ Read before touching `build_files/`, `system_files/`, `ci/`, the workflows, the 
   `system_files/usr/lib/tmpfiles.d/cabinetos.conf` rather than by a `mkdir`.
   **Everything the image installs goes in `/usr`.**
 
+- **A FILE IN `/usr` IS CHECKED BY SELINUX TWICE, THE SECOND TIME AS
+  `kernel_t`.** `/usr` is composefs: an overlay whose files are ostree
+  objects, and SELinux checks the object with the credentials of the mount.
+  A program that runs fine from the home folder can be refused from `/usr`,
+  in a denial whose `scontext` is `kernel_t` and whose `path` is an object
+  (`/f1/3e0a...file`). Wine was (#772): it loads Windows files with
+  execmod, which `kernel_t` has on `textrel_shlib_t` and not on `lib_t`. A
+  setup built before the image carried Wine hid it for days. Label the
+  files the program needs in the build (`semanage fcontext`; the update
+  labels a console's files from the image's own policy) and check the label
+  with `matchpathcon` there; never give `kernel_t` a permission on `lib_t`.
+
 - **INSTALLING A FLATPAK MOVES THE RUNTIMES UNDER IT.** `flatpak install`
   takes Flathub's newest app and brings its runtime to Flathub's newest, and
   `flatpak install` or `update` of anything also brings its related refs (the
@@ -246,7 +258,8 @@ Read before touching `build_files/`, `system_files/`, `ci/`, the workflows, the 
   handover committed after the testing push made the merge BUILD a new image
   instead of promoting the judged one. Now `.md` files and `docs/` are
   ignored, the same files `build.yml`'s trigger ignores, except
-  `docs/LICENCES.md`, which the image carries. Any other file committed
+  `docs/LICENCES.md`, which the image carries, and `fork-kit/` (#860)
+  with them. Any other file committed
   after the testing push still makes main build.
 
 - **THE CHANNEL TAG MOVES LAST, TO A SIGNED AND CHECKED DIGEST** (#398,
@@ -285,9 +298,61 @@ Read before touching `build_files/`, `system_files/`, `ci/`, the workflows, the 
   sending MMagTech to test the Update available panel against the very
   build that carried it: the old frontend answered, with no panel.
 
+- **A DOWNLOAD STOPPED WHILE STAGING LOOKED UP TO DATE FOR GOOD** (learned
+  2026-12-09, from a player's VM). Two things together. Staging writes the
+  new deployment and then waits on the disk to flush it, using no CPU and
+  reading and writing nothing of its own, so on a slow disk
+  `cabinetos-update`'s 60-second "nothing moved" watchdog stopped it with
+  the image downloaded and nothing staged. Then `bootc upgrade --check`
+  said "No changes", because it asks whether the newest image is stored,
+  not whether it runs (`PrepareResult::AlreadyPresent` in bootc's
+  `upgrade`), so the check said up to date and a retry said the same. Only
+  `sudo bootc upgrade` staged it. Now staging gets 10 minutes, and an
+  update bootc lists as the booted deployment's `cachedUpdate`, another
+  image than the booted one with nothing staged, is offered again. A fix
+  to this script reaches a console only once it runs it: the update onto
+  the fix is still made by the old script. Proved with a fake `bootc` on
+  the VM (silent for 70 s after its staging event): the old script stopped
+  it at 62 s, the new one staged it.
+
 - **Anything in `/tmp` on the A9 is gone after a reboot**, including a log
   you started to watch an update. Read the previous boot with
   `journalctl -b -1`.
+
+## Base updates (learned 2026-12-04, the Fedora 45 base)
+
+- **A BASE UPDATE WAS MERGED WITH ITS CHECKLIST UNTOUCHED, AND IT SHIPPED A
+  BROKEN WII REMOTE.** #784's pull request listed 78 checks, the log checks
+  and the TV ones, and all 78 were still unticked when it was merged and
+  promoted to `latest`. One of them, "A Wii Remote: it connects, and a Wii
+  game takes it", would have failed in a minute. Players who updated got
+  Remotes that connected and were ignored. A base update's checks are
+  finished before it merges, not after: `tools/base-checks.sh` for the log
+  half, MMagTech at the TV for the rest.
+- **ANYTHING THE CONSOLE NEEDS FROM THE BASE, IT GRANTS ITSELF.** The Wii
+  bridge's stand-in Remote got its access from Bazzite's 92-viia.rules,
+  which opened every hidraw node to everyone. Nothing of ours said so but a
+  comment. The Fedora 45 base dropped that file, and the stand-in became root
+  0600. `72-cabinetos-wii-remote.rules` now grants the stand-in its access by
+  its own `HID_PHYS` (#791). A comment that says "after the base's rule X"
+  marks a dependency to replace with a rule or a check of our own.
+- **A CHECK OF THE ARRANGEMENT IS NOT A CHECK OF THE RESULT.** The base
+  checks already watched the Wii Remote's rules: that ours came after every
+  rule touching hidraw nodes, and that `/dev/uhid` opened. Both still passed
+  with no Remote usable. The check that would have caught it asks the
+  question a player asks, "can the console open the stand-in?", and is now
+  in `ci/base-watch.txt`. Write a base check as the outcome, not the
+  mechanism.
+- **A FAILURE THE CONSOLE DOES NOT LOG COSTS THE MOST TIME.** The frontend
+  does not log a stand-in it cannot open (on purpose: it retries). On the TV
+  that read as a dead battery, and finding it took Bluetooth, the bridge's log
+  and the node's mode side by side.
+- **ONE TESTING IMAGE CAN CARRY SEVERAL PULL REQUESTS.** On 2026-12-04 five
+  (#789 to #793) went up on one image, carried by #789, with one TV pass and
+  one merge, instead of five images at about 20 minutes each. Each kept its
+  own pull request; any one could have been left out and the image built
+  again. Each was tried on the A9 with `tools/ui-loop.sh` first, so the
+  shared image only confirmed them together.
 
 ## The installer
 

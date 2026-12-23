@@ -158,31 +158,33 @@ struct HeldRepeat {
 // in the capsule long enough to be read before the next one arrives.
 constexpr float kLetterRepeat = 0.280f;
 constexpr float kPressDuration = 0.120f;
-// A row or a grid gliding to what RomM's changes made of it (glide.h, #730):
-// slow enough to be seen to move, ease-in-out.
-constexpr float kGlideDuration = 0.450f;
+// A row or a grid gliding to what RomM's changes made of it (glide.h, #730),
+// or to a controller coming or going (#781): slow enough to be seen to move,
+// ease-in-out. 0.45 read as a little quick on the TV; MMagTech chose 0.52
+// over 0.6 by eye, 2026-12-04.
+constexpr float kGlideDuration = 0.520f;
 
-// SELECTION IS NOT FOCUS, and both are visible at once. A selected switcher
-// pill is tinted white 35%; a focused one is tinted white 25% and scaled. A
-// controller UI where focus can move away from the current selection has to
-// show both or the person loses their place.
-// THE CURSOR IS THE STRONGEST THING ON THE BAR, AND IT WAS THE PALEST.
+// SELECTION IS NOT FOCUS, and both are visible at once, on the top bar: the
+// destination you are in (selected) and the one the cursor is on (focused).
+// A controller UI where focus can move away from the current selection has to
+// show both or the person loses their place, and only focus says "A goes
+// here", so after L1 or R1 the bar shows selection alone.
 //
-// These were 0.35 selected against 0.25 focused — so the destination you are
-// STANDING IN was drawn more solidly than the one the cursor is ON, which is
-// backwards, and both were a white wash on a purple gradient. MMagTech,
-// 2026-09-22: *"the pill that highlights them is a bit too light."*
-//
-// It is also the answer to a complaint recorded a day earlier and left open:
-// *"0.35 against 0.25 is a difference you can measure and can barely see from
-// a sofa."* Two tints ten points apart cannot say two different things.
-//
-// Focus is now unmistakable and selection is a quiet ground under it. The gap
-// is 22 points rather than 10, and the hierarchy is the right way round. Both
-// still get full-white text, so selection is never invisible — it is the pill
-// that stops competing with the cursor.
-constexpr float kSelectedTint = 0.30f;
+// Focus is the stronger: 0.35 selected against 0.25 focused had it backwards
+// (MMagTech, 2026-09-22: *"the pill that highlights them is a bit too
+// light."*). Selection went to 0.30, then up to 0.40 on 2026-12-04: at 0.30,
+// and less in Dark, where you were after L1 or R1 could not be seen from the
+// sofa (MMagTech on the TV). 15 points below focus still reads as second.
+constexpr float kSelectedTint = 0.40f;
 constexpr float kFocusedTint = 0.55f;
+// Settings' selected category while focus is in its rows: white at 0.38, up
+// from 0.18, which on the lighter top of the background read as a smudge
+// (MMagTech on the TV, 2026-12-04, over 0.30 and 0.55).
+constexpr float kSettingsGroundTint = 0.38f;
+// Focus in Settings, on a category and on a row alike, so focus does not seem
+// to dim as it walks from the list into the rows (it was 0.55 on a category
+// and 0.22 on a row). MMagTech agreed one strength on the TV, 2026-12-04.
+constexpr float kSettingsFocusTint = 0.35f;
 
 // UNFOCUSED ARTWORK SITS BACK — new 2026-09-21.
 //
@@ -210,31 +212,36 @@ constexpr float kRestArtDim = 0.22f;
 // to be judged on the television.
 constexpr float kUnavailableDim = 0.60f;
 
-// THE KEPT MARK — new 2026-09-21.
+// THE KEPT MARK: a game already on this console. New 2026-09-21 as a cyan
+// dot; a corner tab since 2026-12-04 (docs/decisions/, "Kept mark is a
+// corner tab").
 //
 // MMagTech asked for the grid to say which games are already on the machine.
-// It is the one thing on that screen that was a product gap rather than
-// polish: "Download and keep" is a deliberate storage act with a whole design
-// behind it, the grid is where a person chooses, and the grid could not say.
+// "Download and keep" is a deliberate storage act, the grid is where a person
+// chooses, and the grid could not say.
 //
-// A DOT AND NOT A WORD. A label on every kept cover is a second caption on a
+// A MARK AND NOT A WORD. A label on every kept cover is a second caption on a
 // screen that already has one per game, and it says the same thing twelve
 // times. A mark is read once and learned; the launch screen still says
 // "Remove download" in words, which is where the meaning is taught.
 //
-// NOT A GLYPH EITHER, and that is a fact about the machine rather than a
-// preference: the UI font is Noto Sans, whose SemiBold face carries no check,
-// no arrow and no play triangle — those come from the CJK fallback, which is
-// a font that may not be installed on every image this ever runs on. A mark
-// drawn from the renderer's own rounded rectangle cannot go missing.
+// NOT A GLYPH EITHER: the UI font has no check, arrow or play triangle of its
+// own, so the tab is drawn by the renderer (ui::Rect::Shape::Corner) and
+// cannot go missing.
 //
-// The accent, because this is the one place in the product that has wanted an
-// accent colour: docs/PROJECT.md lists `accent` as "to be chosen" and cyan as
-// the candidate. A dark ring under it so it reads on pale artwork as well as
-// dark.
-constexpr float kKeptMarkSize = 22.0f;
-constexpr float kKeptMarkInset = 12.0f;
-constexpr float kKeptMarkRing = 3.0f;
+// A CORNER TAB AND NOT A DOT. On the television a dot in a cover's top right
+// read as a notification ("something new here"), not as "this one is yours".
+// A tab folded into the corner reads as part of the cover.
+//
+// Its side is a share of the cover's width, so it grows with a focused cover,
+// plus the focus rim's width times focus, because the rim is drawn over it.
+// Cyan, the accent, a little see-through, with a soft shadow rather than a
+// hard dark edge so it still shows on busy, colourful artwork. Judged on the
+// A9, 2026-12-04.
+constexpr float kKeptMarkShare = 34.0f / 240.0f;
+constexpr float kKeptMarkAlpha = 0.8f;
+constexpr float kKeptMarkShadowBlur = 10.0f;
+constexpr float kKeptMarkShadowAlpha = 0.6f;
 
 // THE FAVOURITE MARK beside a game's title (#267): the capitals' height times
 // this, and how much it grows when focused (a small target grows more than a
@@ -593,9 +600,10 @@ constexpr float kStateBlockMinTop = 90.0f;
 constexpr float kRowColumnMaxWidth = 1100.0f;
 
 // SETTINGS IS A SIDE LIST — 2026-09-24, docs/PROJECT.md open question 31.
-// Categories down the left, the chosen one's rows to the right. The list is
-// wide enough for "Display and Sound" at Title 3 with its padding and no
-// wider; the rows keep the settings column's 1100.
+// Categories down the left, the chosen one's rows to the right. The list was
+// made wide enough for "Display and Sound" at Title 3 with its padding, the
+// longest name it has had, and keeps that width; the rows keep the settings
+// column's 1100.
 //
 // Starting values, chosen to be looked at on the television rather than argued
 // from a capture.

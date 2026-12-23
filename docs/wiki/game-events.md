@@ -124,7 +124,8 @@ path, which is hard to type with a controller. After any change in n8n,
 you publish again, and a just-published workflow can answer 404 for a few
 seconds. A workflow's **Executions** list shows each message the console sent
 and what came of it. Each example was tried on the reference console with
-n8n 2.47.7: Discord, Telegram and Philips Hue.
+n8n 2.47.7: Discord, Telegram and Philips Hue. Philips Hue was tried again on
+n8n 3, which takes only the newer version of the box that shrinks the cover.
 
 ### Start here: game starts to Discord
 

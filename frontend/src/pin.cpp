@@ -280,10 +280,13 @@ void PinScreen::draw(Ctx& c) {
             const float x = padX + col * (kKeyW + kKeyGap);
             const float ky = y + r * (kKeyH + kKeyGap);
             const bool focused = (r == row_ && col == col_);
-            const float s = focused ? 1.0f + (kKeyFocusScale - 1.0f) * f : 1.0f;
+            // A KEY SNAPS rather than fading out, as the keyboard's do: you
+            // hop around a pad quickly, and a key still half lit reads as
+            // where you are (MMagTech, 2026-12-04).
+            const float kf = focused ? f : 0.0f;
+            const float s = 1.0f + (kKeyFocusScale - 1.0f) * kf;
             const float dw = kKeyW * s, dh = kKeyH * s;
             const float dx = x - (dw - kKeyW) * 0.5f, dy = ky - (dh - kKeyH) * 0.5f;
-            const float kf = focused ? f : 0.0f;
             c.r.draw(design::menuButton(dx, dy, dw, dh, kKeyRadius * s, kf, 1.0f));
             if (a > 0.5f) taps_.add(r * 3 + col, x, ky, kKeyW, kKeyH);
             const bool action = isCancel(r, col) || isDelete(r, col);

@@ -64,8 +64,9 @@ says how to get past that.
 
 3. Your friend sees a pill, *Invite from Alex*, and their list says *Invited: Contra III*. They press it, then
    **Join** or **Decline**.
-4. The game starts on both when they join, so you both begin at its title screen. You are player one, they are
-   player two, and any other controller on your console does nothing in the game until the session ends.
+4. The game starts on both when they join, so you both begin at its title screen. You are player one, with the
+   controller you picked the game with; they are player two, with the controller they pressed Join with, and
+   any other controller on your console does nothing in the game until the session ends.
 
 **Status** at the top of the list is whether your friends see you as Online. It stays where you leave it, on every
 console you sign in on: choose Offline on one, and the others turn Offline too. A console nobody is using stops
@@ -84,7 +85,8 @@ you Online while any of your consoles does.
 - **If the connection drops,** the game pauses on both with *Reconnecting to Alex*. After a minute, *Alex left*, and
   your game carries on as a normal game.
 - **If you leave the game,** the session stays open: you land on the game list with *Playing with Alex*, and the
-  next game you pick starts on both with no new invite. **B** there ends the session.
+  next game you pick starts on both with no new invite, with the controller you picked it with as player one. **B**
+  there ends the session.
 - **After 10 minutes with no press from either of you,** the game pauses on both. After 15 more, the session ends,
   and your game stays paused on your TV.
 

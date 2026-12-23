@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "accountremove.h"
+#include "sound.h"
 #include "storage.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
@@ -38,10 +39,12 @@ using namespace design;   // NOLINT: the design system's names (design.h, motion
 // wrong, which matters because the next person to optimise this would have
 // read that comment and skipped the refetch.
 //
-// TWO THINGS REFUSE THE SWITCH, and both are about a save reaching the
-// wrong person rather than about tidiness. **THEY ARE NOT EQUALLY LIVE AND
-// THE DIFFERENCE IS WORTH KNOWING** — MMagTech asked how you would even
-// switch mid-game, and the answer is that you cannot.
+// ONE THING REFUSES THE SWITCH: a game running, because of a save reaching
+// the wrong person rather than tidiness. MMagTech asked how you would even
+// switch mid-game, and the answer is that you cannot. A save still going up
+// and the library reloading after an offline start refused it too, until
+// 2026-12-18: each upload goes with its owner's own login now (uploader.h,
+// signInAs), and the reload with the person it started for (followServer).
 auto App::switchAccount(int id, std::string* why) -> bool {
     // **UNREACHABLE THROUGH THE UI TODAY, AND KEPT ANYWAY.** While a game
     // runs the core owns the pad outright (`InputOwner::Game`), the bar is
@@ -63,34 +66,11 @@ auto App::switchAccount(int id, std::string* why) -> bool {
         if (why) *why = "Quit the game before switching accounts.";
         return false;
     }
-    // **THIS ONE IS REACHABLE AND IT IS THE ONE THAT MATTERS.** Exit a
-    // game, the save starts going up in the background, you land on Home,
-    // and the chip is right there — a window of a few seconds that anybody
-    // switching users would walk straight into.
-    //
-    // AN UPLOAD IN FLIGHT WOULD GO UP AS THE NEW PERSON. The uploader holds
-    // a pointer to this very client, so swapping the token underneath it
-    // sends the previous account's save to the new account's library. An
-    // unsent save is described elsewhere in this file as the one
-    // irreplaceable thing on the machine; misfiling one is worse than
-    // making somebody wait.
-    if (const int owed = uploader.pending(); owed > 0) {
-        if (why)
-            *why = owed == 1 ? "A save is still uploading" : "Saves are still uploading";
-        return false;
-    }
     // A read of the last person's library is for nobody now (#730). It is
-    // never waited for.
+    // never waited for. A reload after an offline start, out now, is for
+    // the person it started for, and is not taken once they are not signed
+    // in (followServer, `forAccount`).
     dropLibraryRead();
-    // NOR WHILE THE LIBRARY IS RELOADING after an offline start (#483,
-    // FILES-10): its worker asks who the person is when it writes their
-    // favourites, so a switch in between wrote the last person's into the
-    // new person's favorites.json. It takes seconds; the chip is pressed
-    // again after.
-    if (onlineLoad.running.load()) {
-        if (why) *why = "The library is still loading";
-        return false;
-    }
 
     // A REFUSED SWITCH PUTS THE LAST PERSON BACK (#398, SETTINGS-01).
     // `activate` writes the new id into accounts.json before anything below
@@ -143,7 +123,7 @@ auto App::switchAccount(int id, std::string* why) -> bool {
 
     // BUILT BESIDE THE LIVE ONE AND ONLY THEN SWAPPED IN. The store is a
     // single object now, so a failed switch must not have half-replaced it.
-    Library fresh = loadLibrary(liveClient);
+    Library fresh = loadLibrary(liveClient, storage::currentUser());
     // NOT `cards.empty()`, which this asked until open question 28. Cards
     // are recents and favourites now, so somebody who has played nothing
     // and starred nothing has none — and a real account with a working
@@ -164,6 +144,10 @@ auto App::switchAccount(int id, std::string* why) -> bool {
     // was shorter.
     homeFromTheStart();
     refreshKeeps();
+    // AFTER AN OFFLINE START, with the server back: this is the library from
+    // the server, so the reload waiting for it is not run on top of it, which
+    // put Home back to its first card a few seconds after the switch.
+    if (libFromDrive) libraryFromServerAgain();
 
     const storage::User& now = storage::currentUser();
     std::fprintf(stderr, "[accounts] switched to %d - %s, %zu games\n", now.id,
@@ -269,6 +253,8 @@ void App::finishRemove(const accounts::Account& who) {
         std::fprintf(stderr, "[accounts] could not remove %d: %s\n", who.id, err.c_str());
         menuNotice.say("Couldn't remove " + who.name, Tone::Problem);
     }
+    // Gone, or listed still and owed again by the next resend.
+    uploader.release();
     refreshAccountRows();
     buildSettings();
 }
@@ -280,6 +266,17 @@ void App::startRemove(const accounts::Account& who) {
         std::fprintf(stderr, "[accounts] could not remove %d: %s\n", who.id, err.c_str());
         return;
     }
+    // NOT WHILE AN UPLOAD IS GOING, as Sign out is not: the queue sends
+    // everyone's owed saves, theirs too, so the same file could go to RomM
+    // twice at once. Then theirs are held until they are gone or stay
+    // (Uploader::hold), so none is in flight when their folder goes.
+    if (const int owed = uploader.pending(); owed > 0) {
+        std::fprintf(stderr, "[accounts] remove waits: %d upload(s) going\n", owed);
+        menuNotice.say(owed == 1 ? "A save is still uploading" : "Saves are still uploading",
+                       Tone::Info);
+        return;
+    }
+    uploader.hold({who.id});
     removeJob->running = true;
     { std::lock_guard<std::mutex> lk(removeJob->m);
       removeJob->finished = false; removeJob->left = 0; removeJob->who = who;
@@ -299,17 +296,24 @@ void App::startRemove(const accounts::Account& who) {
 
 // SIGN OUT SENDS FIRST TOO, the same way (MMagTech, 2026-10-05: "the two
 // screens and behavior should be similar"). Everyone's owed saves go with
-// their own logins; the uploader only ever sends the signed-in person's,
-// so anybody else's would otherwise be lost to a sign out.
+// their own logins now, not at the queue's next try, because the sign out
+// deletes them.
 void App::startSignOut() {
     if (removeJob->running.load()) return;
-    // NOT WHILE AN UPLOAD IS GOING (#483, FILES-11), as a switch is not:
-    // the send below covers the signed-in person too, so the same file
-    // could go to RomM twice at once.
+    // NOT WHILE AN UPLOAD IS GOING (#483, FILES-11): the send below covers
+    // everyone the queue does, so the same file could go to RomM twice at
+    // once. Then everyone is held (Uploader::hold) until the console
+    // starts again, or the sign out is called off.
     if (const int owed = uploader.pending(); owed > 0) {
+        std::fprintf(stderr, "[accounts] sign out waits: %d upload(s) going\n", owed);
         menuNotice.say(owed == 1 ? "A save is still uploading" : "Saves are still uploading",
                        Tone::Info);
         return;
+    }
+    {
+        std::vector<int> ids;
+        for (const accounts::Account& a : accounts::all()) ids.push_back(a.id);
+        uploader.hold(ids);
     }
     removeJob->running = true;
     { std::lock_guard<std::mutex> lk(removeJob->m);
@@ -354,6 +358,7 @@ void App::pumpSwitch() {
         // than the colour jumping behind it. A switch that fails puts it
         // back below.
         look::setColour(accountColour(switchPendingId));
+        applyAccountSounds(switchPendingId);
     }
     if (!switchDone) {
         // Two frames at full curtain, so the name is on the television
@@ -373,6 +378,7 @@ void App::pumpSwitch() {
         if (switchOk) {
             stack.clear();
             stack.push_back(Screen::Home);
+            keptGridQuery.clear();
         }
     }
     // THE NAME STAYS UP LONG ENOUGH TO READ. A switch usually takes a
@@ -392,6 +398,7 @@ void App::pumpSwitch() {
     switchShownAt = 0;
     if (!ok) {
         applyAccountColour(false);
+        applyAccountSounds(accounts::activeId());
         // Back to the panel, saying why, with the old person still in.
         accountsOpen = true;
         barFocused = true;
@@ -422,25 +429,35 @@ void App::takeAccountResults() {
             everyone = removeJob->everyone;
             removeJob->finished = false;
         }
+        // WHOEVER STAYS IS LET GO (Uploader::hold): Cancel, Back, or a
+        // removal that is done. Signing out, they stay held until the
+        // console starts again.
         if (fin && everyone && left == 0) startLeaving(Leave::SignOut, "Signing out");
-        if (fin && everyone && left > 0)
+        if (fin && everyone && left > 0) {
             askChoice("Sign out?", "Saves waiting to upload will be lost.",
                       {"Sign out", "Cancel"}, 1, [&](int k) {
                           if (k == 0) startLeaving(Leave::SignOut, "Signing out");
+                          else uploader.release();
                       });
+            choiceBack = [&]() { uploader.release(); };
+        }
         if (fin && !everyone && left == 0) finishRemove(who);
-        if (fin && !everyone && left > 0)
+        if (fin && !everyone && left > 0) {
             askChoice("Remove " + who.name + "?", "Saves waiting to upload will be lost.",
                       {"Remove", "Cancel"}, 1, [&, who](int k) {
                           if (k == 0) finishRemove(who);
+                          else uploader.release();
                       });
+            choiceBack = [&]() { uploader.release(); };
+        }
     }
     // THE PERSON THE CONSOLE IS ACTING AS PAIRED AGAIN: their new token is
-    // taken up here, wherever the screen is by then, as the account switch
-    // does: only with nothing going up, since the uploader holds this client.
-    // The one it replaces is revoked once nothing uses it (tokenrevoke.h).
-    // Anybody else's is read at the next switch to them.
-    if (const int id = addJob->repaired.load(); id > 0 && uploader.pending() == 0) {
+    // taken up here, wherever the screen is by then. The uploader reads each
+    // person's from their file for every job (Uploader::signInAs), so an
+    // upload going meanwhile is no reason to wait. The one it replaces is
+    // revoked once nothing uses it (tokenrevoke.h). Anybody else's is read
+    // at the next switch to them.
+    if (const int id = addJob->repaired.load(); id > 0) {
         addJob->repaired = 0;
         if (id == accounts::activeId() && accounts::loadActiveToken(liveClient))
             uploader.resendOwed();
@@ -612,4 +629,11 @@ void App::pressAddAccount() {
         startAddAccount();
     });
     sound::play(sound::Cue::Activate);
+}
+
+void App::applyAccountSounds(int id) {
+    std::string word;
+    for (const accounts::Account& a : accounts::all())
+        if (a.id == id) word = a.sounds;
+    sound::setStyle(sound::styleFromWord(word));
 }

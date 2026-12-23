@@ -70,9 +70,12 @@ void later(std::function<bool()> work, std::function<void(bool)> then);
 // The answers of later()'s work: call once a frame.
 void answered();
 
-// WHETHER A DEVICE IS STREAMING NOW: Sunshine's own "CLIENT CONNECTED" and
-// "CLIENT DISCONNECTED" lines, and "Process terminated" (a session closed
-// under a device still connected), read from its log as they are written.
+// WHETHER A DEVICE IS STREAMING NOW: any of the devices Sunshine streams to
+// at once, counted from its own "CLIENT CONNECTED", "CLIENT DISCONNECTED" and
+// "Ping Timeout" lines, capped by each new session's "active sessions", and
+// set to none by "Process terminated" or "Executing Undo Cmd" (a session
+// closed for everyone), read from its log as they are written
+// (sunshinelog.cpp).
 // Sunshine has no hook or API call for a connection that drops (a phone locked, out of
 // range), and keeps that device's controllers afterwards, so this is the one
 // place the console can learn it. The lines are those of the pinned version

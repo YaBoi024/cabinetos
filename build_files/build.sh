@@ -121,6 +121,12 @@ for expected in \
     /usr/lib/udev/rules.d/71-cabinetos-motion-devices.rules \
     /usr/lib/udev/rules.d/72-cabinetos-wii-remote.rules \
     /usr/lib/udev/rules.d/99-cabinetos-wii-remote.rules \
+    /usr/lib/udev/rules.d/72-cabinetos-light-gun.rules \
+    /usr/lib/systemd/system/cabinetos-sinden@.service \
+    /usr/share/polkit-1/rules.d/70-cabinetos-sinden.rules \
+    /usr/lib/sysusers.d/cabinetos-sinden.conf \
+    /usr/libexec/cabinetos-sinden \
+    /usr/lib/cabinetos/sinden/LightgunMono.exe \
     /etc/ssh/sshd_config.d/30-cabinetos.conf \
     /usr/lib/NetworkManager/dispatcher.d/50-cabinetos-wifi-scans \
     /usr/lib/NetworkManager/conf.d/50-cabinetos-wifi.conf
@@ -140,7 +146,7 @@ systemctl enable cabinetos-grow-root.service
 # The licences, INSIDE the image.
 # ---------------------------------------------------------------------------
 #
-# This image contains twenty-three emulator cores. Most are GPL and six are free
+# This image contains twenty-five emulator cores. Most are GPL and seven are free
 # for non-commercial use only, and the person most likely to redistribute it is
 # the one who does `docker pull` and never sees this repository at all. Terms
 # that live only beside the binaries are terms that do not travel with them.
@@ -234,12 +240,12 @@ log "base image has $(wc -l < /usr/share/cabinetos/packages-before-strip.txt) pa
 #
 # Order matters slightly: Steam first, because the desktop pass removes desktop
 # entries and we want Steam's gone before then.
-bash /ctx/strip-steam.sh
+/ctx/strip-steam.sh
 /ctx/strip-desktop.sh
 
 # Steam's Big Picture session, for the one Steam entry (#223). After the strip,
 # which removes cardwire: the session would launch Steam through it.
-bash /ctx/install-steam-session.sh
+/ctx/install-steam-session.sh
 
 # Sunshine, for Remote Play (#286): Sunshine's own Fedora package, pinned and
 # checksummed. After the strip, so nothing it pulls in is taken out again.
@@ -247,6 +253,19 @@ bash /ctx/install-steam-session.sh
 
 # What LinkUp needs (#654), for the same reason.
 /ctx/install-linkup.sh
+
+# What Sinden's light-gun software needs (#575), Mono, for the same reason;
+# and a check that Sinden's files, its launcher, unit and rule all landed.
+/ctx/install-sinden.sh
+
+# The 32-bit packages Linux Loader uses for Lindbergh (#620), named so they
+# stay whatever brought them, and the 32-bit half of pipewire-alsa. The loader
+# itself is a layer of its own (Containerfile).
+/ctx/install-linuxloader.sh packages
+
+# The package xemu-chihiro uses for Chihiro that the base lacks, libslirp.
+# The emulator itself is a layer of its own (Containerfile).
+/ctx/install-xemu-chihiro.sh packages
 
 # ---------------------------------------------------------------------------
 # Enable SSH.

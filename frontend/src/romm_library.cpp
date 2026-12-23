@@ -17,6 +17,20 @@
 
 namespace romm {
 
+std::string coverOfSize(const std::string& path, CoverSize from, CoverSize to) {
+    auto name = [](CoverSize c) {
+        return c == CoverSize::Small ? "/cover/small." : c == CoverSize::Big ? "/cover/big."
+                                                                            : "/cover/tile.";
+    };
+    if (path.rfind("/assets/", 0) != 0) return {};
+    const std::string f = name(from);
+    const size_t at = path.find(f);
+    if (at == std::string::npos) return {};
+    std::string out = path;
+    out.replace(at, f.size(), name(to));
+    return out;
+}
+
 // json-c returns borrowed pointers; these keep the call sites readable and
 // make a missing field a default rather than a crash. RomM omits fields
 // rather than nulling them in several places, so this is the common path and
@@ -293,8 +307,11 @@ bool Client::fetchSmartCollections(std::vector<Collection>* out, std::string* er
 // Worth having for three query parameters, and not worth calling a
 // breakthrough. The control was run: a misspelled flag changes nothing, which
 // is the same trap `search_term` had.
-static const char* const kLeanRoms =
-    "&with_filter_values=false&with_rom_id_index=false&with_char_index=false";
+//
+// RomM 5.5.0-beta.2 moved `filter_values` out of /api/roms into a call of its
+// own and dropped `with_filter_values` (rommapp/romm#5786, #779), so two
+// flags are left to send.
+static const char* const kLeanRoms = "&with_rom_id_index=false&with_char_index=false";
 
 std::string Client::encodeQueryValue(const std::string& in) {
     static const char* kHex = "0123456789ABCDEF";
@@ -525,7 +542,7 @@ static bool parseRomFiles(json_object* root, std::vector<RomFile>* out) {
     return true;
 }
 
-bool Client::fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err) {
+bool Client::fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err) const {
     out->clear();
     std::string body;
     if (!get("/api/roms/" + std::to_string(romId), &body, err)) return false;

@@ -26,6 +26,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <clocale>
 #include <csignal>
 #include <cstdio>
 #include <optional>
@@ -43,6 +44,15 @@ volatile std::sig_atomic_t gCaptureRequested = 0;
 void requestCapture(int) { gCaptureRequested = 1; }
 
 int main(int argc, char** argv) {
+    // FILE NAMES ARE READ AS UTF-8, AND NOTHING ELSE OF THE LOCALE CHANGES:
+    // LC_CTYPE alone, to glibc's own C.UTF-8, before any thread starts, so
+    // numbers, sorting and the rest stay the C locale's
+    // (docs/decisions/2026-12-14-file-names-read-as-utf-8.md). In the C
+    // locale libarchive cannot give a name a zip marks as UTF-8 outside
+    // ASCII: it warns, and Initial D Arcade Stage 8 Infinity unpacked 1,643
+    // of its 5,913 files (2026-12-14).
+    if (!std::setlocale(LC_CTYPE, "C.UTF-8"))
+        std::fprintf(stderr, "[start] no C.UTF-8: names outside ASCII will not unpack\n");
     // The version-bump check's frontend half (optcheck.h): before anything is
     // opened, so CI runs it with no display, no GPU and no core.
     if (argc == 3 && std::string(argv[1]) == "--check-option-tables")
@@ -71,6 +81,7 @@ int App::run(int argc, char** argv) {
                                                   .playtimeTestMode = playtimeTestMode,
                                                   .discTestMode = discTestMode,
                                                   .filesTestMode = filesTestMode,
+                                                  .ps3InstallTestMode = ps3InstallTestMode,
                                                   .vectrexSheetsTestMode = vectrexSheetsTestMode,
                                                   .gpuChoiceTestMode = gpuChoiceTestMode,
                                                   .tailscaleSwitchTestMode =

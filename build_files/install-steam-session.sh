@@ -60,7 +60,7 @@ for attempt in 1 2 3 4; do
         # terra's own key first: a copy that does not verify is not used.
         log "  terra failed four times; installing the stored copy (#270)"
         keys=$(mktemp -d)
-        rpmkeys --dbpath "${keys}" --import /etc/pki/rpm-gpg/RPM-GPG-KEY-terra44
+        rpmkeys --dbpath "${keys}" --import "/etc/pki/rpm-gpg/RPM-GPG-KEY-terra$(rpm -E %fedora)"
         rpmkeys --dbpath "${keys}" -K /ctx/terra-fallback/*.rpm || {
             log "ERROR: the stored copy does not verify against terra's key"; exit 1; }
         rm -rf "${keys}"

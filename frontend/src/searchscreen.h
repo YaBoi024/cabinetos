@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "glide.h"
 #include "screens.h"
 #include "tapspots.h"
 
@@ -54,6 +55,11 @@ public:
     // says matched, which is not the same as how many came back — a search
     // that matched four hundred shows the first page and says so.
     void setResults(const std::string& forQuery, std::vector<int> results, int total);
+    // THE SAME QUERY'S RESULTS AGAIN, as a game starts or stops playing here
+    // (the controllers coming or going, App::followControllersOnScreen): focus stays on
+    // the game it was on, wherever that has gone; a game no longer there
+    // leaves it on the place it had.
+    void replaceResults(std::vector<int> results, int total);
 
     // Three states that must never read as one, which is the rule this file
     // keeps running into: nothing typed yet, waiting for the server, and the
@@ -107,6 +113,12 @@ private:
     float resultsBottom_ = ui::kCanvasHeight;
     bool keysUp_ = true;
     design::Animated scroll_;
+    // The row glides from what it showed to what it shows (glideFrom): a new
+    // answer as the person types, or the same games regrouped as a controller
+    // comes or goes. Places are in covers; the draw scales them by its pitch.
+    glide::Glide glide_;
+    std::vector<int> wasResults_;
+    void glideFrom(std::vector<int> wasResults);
     int cols_ = 0;   // FORK (phones): the results' columns when upright, 0 for one row
     TapSpots taps_;   // FORK (handheld)
 };

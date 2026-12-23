@@ -8,6 +8,7 @@
 
 #include "standalone_internal.h"
 
+#include "fileio.h"
 #include "gpu.h"
 #include "proc.h"
 #include "storage.h"
@@ -18,6 +19,8 @@
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+#include <cerrno>
 
 #include <cstdio>
 #include <cstdlib>
@@ -115,16 +118,6 @@ std::string findXboxFile(bool bootRom) {
         if (xboxResetCode(d, d.size() - 512)) return p;
     }
     return {};
-}
-
-// A TOML basic string: a game's folder can hold an apostrophe.
-std::string tomlQuote(const std::string& v) {
-    std::string out = "\"";
-    for (const char c : v) {
-        if (c == '"' || c == '\\') out += '\\';
-        out += c;
-    }
-    return out + "\"";
 }
 
 }  // namespace
@@ -232,17 +225,25 @@ bool trimRedump(const std::string& entryPath, const std::string& name,
     std::FILE* out = std::fopen(cut.c_str(), "wb");
     bool ok = in && out && fseeko(in, static_cast<off_t>(kRedumpGameOffset), SEEK_SET) == 0;
     std::vector<char> buf(4 << 20);
+    int wroteErr = 0;   // the write's own error, when the drive refused it
     while (ok) {
         if (cancel.load()) { ok = false; break; }
         const size_t n = std::fread(buf.data(), 1, buf.size(), in);
         if (n == 0) break;
         ok = std::fwrite(buf.data(), 1, n, out) == n;
+        if (!ok) wroteErr = errno;
     }
     if (in) std::fclose(in);
-    if (out && std::fclose(out) != 0) ok = false;
+    if (out && std::fclose(out) != 0) {
+        if (ok) wroteErr = errno;
+        ok = false;
+    }
     if (!ok || std::rename(cut.c_str(), path.c_str()) != 0) {
+        // A COPY THE DRIVE REFUSED FOR WANT OF ROOM says so, by the write's
+        // own error, as every route's does since #764.
+        const bool noRoom = cab::noRoom(wroteErr);
         ::unlink(cut.c_str());
-        *message = "Couldn't open this game's file";
+        *message = noRoom ? "Not enough space" : "Couldn't open this game's file";
         return false;
     }
     std::string note = readFile(entryPath + "/" + kInstalledNote);
@@ -255,15 +256,37 @@ bool trimRedump(const std::string& entryPath, const std::string& name,
 
 }  // namespace
 
-bool installXbox(const std::string& entryPath, const std::atomic<bool>& cancel,
-                 std::string* romPath, std::string* message) {
+namespace {
+
+// EVERY FULL DISC DUMP IN THE GAME'S FOLDER, by name: a file whose game
+// partition is not at the start but 387 MiB in.
+std::vector<std::string> fullDumps(const std::string& entryPath) {
+    std::vector<std::string> out;
     for (const std::string& name : listDir(entryPath)) {
         if (name[0] == '.' || name == kXboxDrive) continue;
         const std::string p = entryPath + "/" + name;
-        if (!isFile(p) || xboxMediaAt(p, 0)) continue;
-        if (xboxMediaAt(p, kRedumpGameOffset) && !trimRedump(entryPath, name, cancel, message))
-            return false;
+        if (isFile(p) && !xboxMediaAt(p, 0) && xboxMediaAt(p, kRedumpGameOffset))
+            out.push_back(name);
     }
+    return out;
+}
+
+}  // namespace
+
+int64_t xboxInstallRoom(const std::string& entryPath) {
+    int64_t room = 0;
+    for (const std::string& name : fullDumps(entryPath)) {
+        struct stat st;
+        if (::stat((entryPath + "/" + name).c_str(), &st) == 0)
+            room += static_cast<int64_t>(st.st_size) - static_cast<int64_t>(kRedumpGameOffset);
+    }
+    return room;
+}
+
+bool installXbox(const std::string& entryPath, const std::atomic<bool>& cancel,
+                 std::string* romPath, std::string* message) {
+    for (const std::string& name : fullDumps(entryPath))
+        if (!trimRedump(entryPath, name, cancel, message)) return false;
     std::string pick;
     int64_t pickSize = -1;
     for (const std::string& name : listDir(entryPath)) {

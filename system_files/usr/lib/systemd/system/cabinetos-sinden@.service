@@ -1,0 +1,92 @@
+# Sinden's software for the one Sinden light gun whose serial port is %I (#575).
+#
+# STARTED BY THE CONSOLE, only while a gun's aim is wanted or what it loads
+# into the gun changes: for each gun as a light-gun game loads or the
+# calibration screen opens, and stopped as the game ends or the screen
+# closes; and for a gun that comes, and for every gun as the Recoil switch
+# changes, until it streams from its camera, since the gun keeps what Sinden's
+# software last loaded into it, and a gun that has lost power has none of it
+# (frontend/src/gunaim.cpp; why:
+# docs/decisions/2026-11-28-sinden-runs-only-while-aimed.md). The polkit rule
+# 70-cabinetos-sinden.rules lets the console's user start and stop it and do
+# nothing else. Stopped too when the gun's port goes: BindsTo= the port, so an
+# unplugged gun, or one that drops off USB by itself, stops its copy, and the
+# console starts a fresh one when the port comes back. The port is a device
+# unit by systemd's own rule for every tty (99-systemd.rules). NO [Install]:
+# nothing starts it but the console.
+#
+# The launcher puts Sinden's software in a world holding only this gun
+# (/usr/libexec/cabinetos-sinden; why: docs/decisions/2026-11-27-one-sinden-copy-per-gun.md).
+#
+# ITS OWN USER, cabinetos-sinden (sysusers.d/cabinetos-sinden.conf, which says
+# why it is a fixed user): Sinden's software is a closed program and reads
+# nothing of the player's. dialout and video are the groups of the gun's
+# serial port and camera nodes; the devices it may open at all are only those
+# two kinds. ProtectSystem= to RestrictSUIDSGID= are what DynamicUser= set
+# for it before, ProtectHome= now hiding /home altogether.
+#
+# NO START LIMIT: a gun has dropped off USB sixteen times in ten seconds on
+# the reference console as it settled (#575, the first day), each drop a new
+# start, and a limit hit then would leave the gun dead once it settled.
+#
+# RESTARTED A SECOND AFTER IT STOPS: the launcher stops a copy that is not
+# streaming from its camera, or whose camera has dropped off USB and come
+# back, and the gun should aim again as soon as its camera is back. How
+# often is the launcher's: it counts failed starts in the runtime folder,
+# kept across these restarts (RuntimeDirectoryPreserve=restart) and gone
+# when the console stops the unit, and waits before a start after two in a
+# row, up to a minute. Not systemd's
+# RestartSteps=: its count goes on through good runs until the unit is
+# stopped (measured 2026-11-28), so a gun that dropped off USB a few times
+# in an evening would wait a minute at every drop after.
+#
+# Sinden's software stops on SIGTERM (measured, 250 ms); the 5 s and the
+# SIGKILL after them are for a copy that hangs.
+#
+# NO CORE FILES (LimitCORE=0): a copy that crashes is started again, and
+# each crash wrote a 2.3 MB core of Sinden's software (measured 2026-11-28),
+# so a gun that kept failing would fill the console with them. systemd-
+# coredump still logs the crash, with no file.
+#
+# NOT ProtectKernelTunables= OR ProtectKernelLogs=: each covers a part of
+# /proc, and then bwrap cannot mount the /proc of the gun's world ("Can't
+# mount proc on /proc: Operation not permitted", tried 2026-11-27). The world
+# has no way to write to the kernel's tunables or read its log anyway.
+[Unit]
+Description=CabinetOS: Sinden's software for the light gun on %I
+Documentation=https://github.com/MMagTech/cabinetos/issues/575
+BindsTo=dev-%i.device
+After=dev-%i.device
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/cabinetos-sinden %I
+SyslogIdentifier=cabinetos-sinden
+Restart=always
+RestartSec=1
+# The launcher says why on exit 2: a port that is gone or is not a Sinden
+# gun's.
+RestartPreventExitStatus=2
+TimeoutStopSec=5
+LimitCORE=0
+User=cabinetos-sinden
+Group=cabinetos-sinden
+SupplementaryGroups=dialout video
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RemoveIPC=yes
+RestrictSUIDSGID=yes
+RuntimeDirectory=cabinetos-sinden/%i
+RuntimeDirectoryPreserve=restart
+DevicePolicy=closed
+DeviceAllow=char-ttyACM rw
+DeviceAllow=char-video4linux rw
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictRealtime=yes

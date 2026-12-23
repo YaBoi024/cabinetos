@@ -1,0 +1,10 @@
+# An untouched stream ends at the screen-off time, even mid-game
+
+- **Decided:** several Moonlight devices streaming to one console at once stay an unofficial side effect of Sunshine, not a supported feature. The one safety net is the screen-off timer: while a device streams, a running game is timed as a menu is, so with no press from anyone it dims at 5 minutes and, at "Turn off screen after" (10, 15 or 30 minutes), the stream ends for everyone and the game waits paused, not closed. Otherwise a device stays connected until its player quits, its connection drops, or the console restarts. With nobody streaming, a game in play still never turns the screen off. A stream into Steam is not covered: the console app is not running there.
+- **Date:** 2026-12-18
+- **Why:** MMagTech does not plan around a use that is not supported. The timer was already the rule for a stream left open in the menus (#294), so extending it into games adds no new menu and no new moving part. The risk, accepted: a game with no press for the whole screen-off time, such as a very long cut-scene, ends the stream.
+- **Rejected:**
+  - Holding Select at the TV to take the console back, an "End Remote Play" item in the pause menu, or Paired devices open during a stream: he wants no new menus, and removing a device makes it pair again.
+  - Ending only the idle player's stream: Sunshine at the pin can end one device's stream only by disabling that device (`confighttp.cpp`, `/api/clients/update`), which refuses it until it is enabled again, and nothing the console reads ties a player's controllers or a log line to a paired device. `/api/apps/close`, which the console uses, ends it for everyone.
+- **Numbers:** #858 "Remote Play: one device leaving no longer ends the stream for the others"; #294, the stream ended before the screen goes out.
+- **Replaces:** "A game in play never goes off, so it is never cut off" (docs/SETTINGS.md, Remote Play, "The screen during a stream", MMagTech, 2026-10-09), for a game while a device streams.

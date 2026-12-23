@@ -8,6 +8,8 @@
 #include "standalone_internal.h"
 
 #include "storage.h"
+#include "switchsave.h"
+#include "updates.h"
 #include "vpad.h"
 #include "motionserver.h"
 
@@ -132,7 +134,8 @@ bool installFirmware(const std::string& homeDir, const std::string& zip) {
     int placed = 0;
     bool ok = archive_read_open_filename(a, zip.c_str(), 1 << 16) == ARCHIVE_OK;
     archive_entry* entry = nullptr;
-    while (ok && archive_read_next_header(a, &entry) == ARCHIVE_OK) {
+    int next = ARCHIVE_EOF;
+    while (ok && (next = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
         if (archive_entry_filetype(entry) != AE_IFREG) continue;
         std::string name = archive_entry_pathname(entry);
         name = name.substr(name.find_last_of('/') + 1);
@@ -150,10 +153,13 @@ bool installFirmware(const std::string& homeDir, const std::string& zip) {
         if (r != ARCHIVE_EOF) { ok = false; break; }
         ++placed;
     }
+    // A zip that ends before its end, on a warning as on an error, has not
+    // placed every file: never noted done (romfile.cpp, ended).
+    if (ok && next != ARCHIVE_EOF) ok = false;
     archive_read_free(a);
     if (!ok || placed == 0) {
         std::fprintf(stderr, "[standalone] firmware from %s: %s\n", zip.c_str(),
-                     placed == 0 ? "no .nca files in it" : "could not unpack it");
+                     ok ? "no .nca files in it" : "could not unpack it");
         return false;
     }
     writeDoneNote(note, stamp);
@@ -322,7 +328,8 @@ std::vector<std::string> edenControls(int players) {
 
 }  // namespace
 
-bool prepareEden(const Emulator& e, const std::string& saveDir, const std::string& player,
+bool prepareEden(const Emulator& e, const std::string& romPath, const std::string& saveDir,
+                 const std::string& player,
                  int players, quality::Level level, bool* missingKeys, std::string* err) {
     const std::string user = home(e) + "/user";
     storage::makeDirs(user + "/keys");
@@ -416,7 +423,85 @@ bool prepareEden(const Emulator& e, const std::string& saveDir, const std::strin
     const std::vector<quality::Setting> picture = quality::eden(level);
     for (const quality::Setting& q : picture)
         sets.push_back({q.section.c_str(), q.key.c_str(), q.value.c_str()});
-    if (!writeFile(ini, applyIni(readFile(ini), sets))) {
+    // THE GAME'S UPDATES AND DLC (#181), in `update/` and `dlc/` of its folder
+    // (updates.h). Eden is pointed at a folder of links beside them,
+    // `.eden-content/`, holding only the newest update made for this game
+    // and every DLC of it, each read from inside the file (Sigil, through
+    // switchsave::readGame), never by its name. Handed several updates,
+    // Eden 0.2.1 took the oldest, not the newest (fake updates 1, 2, 3 on
+    // 2026-12-04, updates-dlc-181-kit/fake-files), so it is handed one.
+    // None: the list is emptied, as Eden keeps the file between starts.
+    // Set without the "\default" lines applyIni adds, the way Eden itself
+    // writes a list. The game's folder is open to Eden, read only, so it
+    // follows the links (Run::start).
+    const std::string gameDir = romPath.substr(0, romPath.find_last_of('/'));
+    const std::string linked = gameDir + "/.eden-content";
+    removeTree(linked);
+    switchsave::Game base;
+    std::string why;
+    const bool known = switchsave::readGame(romPath, prod, &base, &why);
+    if (!known) updates::say(gameDir, "", "the game's own title could not be read (" + why +
+                                              "), so every update and DLC is taken as its own");
+    // One line per file in the log (updates::say), once the newest is known.
+    std::vector<std::pair<std::string, std::string>> said;   // file, what
+    std::string newest;
+    uint32_t newestVersion = 0;
+    std::vector<std::string> dlcs;
+    for (const char* sub : {"update", "dlc"})
+        for (const std::string& f : listDir(gameDir + "/" + sub)) {
+            const std::string rel = std::string(sub) + "/" + f;
+            const std::string path = gameDir + "/" + rel;
+            // Eden reads only these from the folder (registered_cache.cpp,
+            // ScanDirectory); an .nsz, which the console does not take as a
+            // game either, is left out and said so.
+            if (f[0] == '.') continue;
+            if (!endsWithNoCase(f, ".nsp") && !endsWithNoCase(f, ".xci")) {
+                said.emplace_back(rel, "left out: not .nsp or .xci");
+                continue;
+            }
+            switchsave::Game g;
+            if (!switchsave::readGame(path, prod, &g, &why)) {
+                said.emplace_back(rel, "left out: unreadable (" + why + ")");
+                continue;
+            }
+            if (known && g.titleId != base.titleId) {
+                said.emplace_back(rel, "left out: for another game (" + g.titleId + ", this game is " +
+                                           base.titleId + ")");
+                continue;
+            }
+            if (g.kind == switchsave::Game::Update) {
+                said.emplace_back(rel, "update, version " + std::to_string(g.version));
+                if (newest.empty() || g.version > newestVersion) {
+                    newest = path;
+                    newestVersion = g.version;
+                }
+            } else if (g.kind == switchsave::Game::Dlc) {
+                said.emplace_back(rel, "used: DLC");
+                dlcs.push_back(path);
+            } else {
+                said.emplace_back(rel, "left out: not an update or DLC");
+            }
+        }
+    for (auto& [rel, what] : said) {
+        if (what.rfind("update, ", 0) == 0)
+            what = (gameDir + "/" + rel == newest ? "used: the newest " : "left out: not the newest, ") + what;
+        updates::say(gameDir, rel, what);
+    }
+    updates::noteSaveUpdate(saveDir, newest.empty()
+                                         ? "no update file"
+                                         : "update version " + std::to_string(newestVersion) + " (" +
+                                               newest.substr(newest.find_last_of('/') + 1) + ")");
+    if (!newest.empty()) dlcs.push_back(newest);
+    for (const std::string& p : dlcs) {
+        storage::makeDirs(linked);
+        storage::pointAt(linked + "/" + p.substr(p.find_last_of('/') + 1), p);
+    }
+    const bool extras = !dlcs.empty();
+    const std::vector<IniSet> content =
+        extras ? std::vector<IniSet>{{"UI", "Paths\\external_content_dirs\\1\\path", linked.c_str()},
+                                     {"UI", "Paths\\external_content_dirs\\size", "1"}}
+               : std::vector<IniSet>{{"UI", "Paths\\external_content_dirs\\size", "0"}};
+    if (!writeFile(ini, applyIni(applyIni(readFile(ini), sets), content, /*withDefaults=*/false))) {
         *err = "could not write " + ini;
         return false;
     }

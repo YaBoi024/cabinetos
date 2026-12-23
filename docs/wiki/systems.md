@@ -1,6 +1,6 @@
 # Systems, formats and BIOS
 
-CabinetOS Handheld plays **35 systems**, from the Atari 2600 to the Xbox 360, Switch,
+CabinetOS Handheld plays **38 systems**, from the Atari 2600 to the Xbox 360, Switch,
 PS3, Wii U and PS Vita. Everything comes from your RomM server: games, BIOS, firmware
 and keys. CabinetOS Handheld ships none of them.
 
@@ -47,7 +47,8 @@ downloads anything new into the console's shared BIOS folder.
   `Game (Disc 1).chd`, `Game (Disc 2).chd`. The console fetches them all, keeps
   one save for the game, and changes discs from the pause menu. Discs are
   ordered by the `(Disc N)` in their names. Loose discs are separate games.
-  This works on PlayStation, Saturn, Dreamcast, Sega CD, 3DO and GameCube: see
+  This works on PlayStation, Saturn, Dreamcast, Sega CD, 3DO, Philips CD-i and
+  GameCube: see
   [Games on several discs](discs.md).
 
 ## Every system
@@ -56,6 +57,11 @@ downloads anything new into the console's shared BIOS folder.
 |---|---|---|---|---|
 | 3DO | `3do` | Opera | iso, bin, chd, cue | **Required:** `panafz10.bin` (1 MB, any name) |
 | Arcade | `arcade`, `mame`, `mame-advmame`, `fbneo`, `fba`, `cps1`, `cps2`, `cps3`, `neogeomvs`, `neogeoaes`, `naomi`, `naomi2`, `naomigd`, `atomiswave`, `gaelco`, `stv`, `model2`, `model3` | FinalBurn Neo, MAME 2003-Plus, MAME 0.289, Flycast, sm2-emu, Supermodel | zip, 7z | Naomi and Atomiswave: their BIOS zips. See [Arcade](arcade.md) |
+| Arcade: Sega Chihiro | `chihiro`, or any arcade folder above | xemu-chihiro | bin, one converted file per game | **Required:** `chihiro.zip` and `seganetw.zip`. See [Arcade](arcade.md#chihiro) |
+| Arcade: Triforce | `triforce` | Dolphin | iso, one disc per game | **Required:** `segaboot.gcm`. See [Arcade](arcade.md#triforce) |
+| Arcade: Linux Arcade, Sega Lindbergh (experimental) | `lindbergh` | Linux Loader | each game's hard drive folder as a zip or 7z (or as the folder) | None. See [Linux Arcade](linux-arcade.md) |
+| Arcade: Linux Arcade, Raw Thrills and other boards (experimental) | `teknoparrot` | Linux Loader | each game's folder as a zip or 7z (or as the folder), with no `.windowsloader` file | For games that need PhysX or FMOD: `linux-arcade-files.tar`, which CabinetOS's script makes, as TeknoParrot's firmware. See [Linux Arcade](linux-arcade.md) |
+| Arcade: Windows Arcade (very experimental) | `teknoparrot` | windowsarcadeloader | each game's folder as a zip or 7z (or as the folder), with its `.windowsloader` file | **Required:** `windows-arcade-files.tar`, which CabinetOS's script makes, as TeknoParrot's firmware. See [Windows Arcade](windows-arcade.md) |
 | Atari 2600 | `atari2600` | Stella 2014 | a26, bin | None |
 | Atari 7800 | `atari7800` | ProSystem | a78, bin | None |
 | Dreamcast | `dc` | Flycast | chd, cdi, gdi, cue, m3u | Optional: `dc_boot.bin` (2 MB, any name). Without it Flycast uses its own. |
@@ -78,11 +84,14 @@ downloads anything new into the console's shared BIOS folder.
 | Wii U | `wiiu` | Cemu | wua | None (a `.wua` is already decrypted) |
 | Switch | `switch` | Eden | nsp, xci | **Required:** `prod.keys`. Optional: `title.keys`, and a firmware zip (any zip with *firmware* in its name) |
 | Neo Geo Pocket Color | `neo-geo-pocket-color` | Beetle NGP | ngp, ngc, ngpc | None |
+| OpenBOR | `openbor` | AnyBOR | a game's whole download as a zip, its `.exe` and all, or its one `.pak` | None. See [OpenBOR](#openbor) |
+| Philips CD-i | `philips-cd-i` | OpenCDi | chd, cue, bin, iso | **Required:** `cdimono1.zip`, MAME's CD-i set (it carries the video cartridge's `vmpega.rom` too), or `cdi220b.rom` and `vmpega.rom`. See [Philips CD-i](#philips-cd-i) |
+| Pinball | `pinball` | Visual Pinball X | each table's folder (or a zip or 7z of it), with its one `.vpx` | None. A table that runs a real machine's ROM carries it in its own folder. See [Pinball](pinball.md) |
 | PlayStation | `psx` | PCSX ReARMed | chd, cue, bin, pbp, m3u, img, iso | Optional: `scph5501.bin` (or `scph5500`, `scph5502`, `scph1001`, `scph7001`, `scph101`). Without one it uses its own. |
 | PlayStation 2 | `ps2` | PCSX2 | chd, iso | **Required:** a PS2 BIOS dump, for example `SCPH-70012.bin` (any name). With several, each game uses the one for its region, else a USA one |
 | PSP | `psp` | PPSSPP | iso, cso, chd, pbp | None |
 | PlayStation Vita | `psvita` | Vita3K | zip or vpk, with its licence inside (NoNpDrm) | **Required:** both of Sony's files: the system software (`PSVUPDAT.PUP`) and the font package (Sony names it `PSP2UPDAT.PUP`), any names. See [PlayStation Vita](#playstation-vita) |
-| PlayStation 3 | `ps3` | RPCS3 | decrypted iso, or pkg | **Required:** `PS3UPDAT.PUP` (installed once). A PKG game also needs its `.rap` licence in the same RomM game folder. |
+| PlayStation 3 | `ps3` | RPCS3 | decrypted iso, or pkg | **Required:** `PS3UPDAT.PUP` (installed once). A PKG game also needs its `.rap` licence in the same RomM game folder, and a game that comes as a trial needs its unlock key, a small `.pkg`, there too. Updates and DLC in the game's `update` and `dlc` folders install when you press Play, each DLC with its `.rap` licence beside it ([Game updates and DLC](game-updates-and-dlc.md)). |
 | TurboGrafx-16 | `tg16` | Beetle PCE Fast | pce | None |
 | TurboGrafx-CD | `turbografx-cd` | Beetle PCE Fast | chd, cue, ccd | **Required:** `syscard3.pce` (256 KB, any name) |
 | Vectrex | `vectrex` | vecx | vec, bin | None |
@@ -94,10 +103,11 @@ downloads anything new into the console's shared BIOS folder.
 
 - A Wii game that takes a **Classic Controller** gets one on every pad. One that
   takes a **GameCube pad** gets that. Anything else needs a real **Wii Remote**
-  (see [Controllers](controllers.md#wii-remotes)) and is greyed with *Needs a
-  Wii Remote* until one is paired. A game that requires MotionPlus is greyed
-  with *Needs MotionPlus* until a TechKen Remote is paired: Nintendo's own
-  Remotes cannot use MotionPlus here.
+  (see [Controllers](controllers.md#wii-remotes)) and is greyed while no Remote
+  is on: *Turn on a Wii Remote*, or *Needs a Wii Remote* when none is paired.
+  A game that requires MotionPlus is greyed with *Needs MotionPlus* until a
+  TechKen Remote is paired, and plays while one is on: Nintendo's own Remotes
+  cannot use MotionPlus here.
 - Your Miis from the Mii Channel are copied into every Wii game.
 - Wii U games that need a Wii Remote or the GamePad are greyed: *Needs a Wii
   Remote*, *Needs a Wii U GamePad*.
@@ -114,6 +124,24 @@ downloads anything new into the console's shared BIOS folder.
   pressing it (R3) touches.
 - **The lid:** hold **R2** to close it, for the few games that ask for it.
 - **Save states, rewind and fast forward** all work.
+
+## Philips CD-i
+
+- **The pointer:** the D-pad or left stick moves the CD-i's pointer. **A** is
+  button 1, **B** button 2 and **X** both. Hold **RB** for a faster pointer;
+  **LB** steps through the CD-i pad's three speeds.
+- **Games start by themselves:** the console clicks *Play CD-i* on the CD-i's
+  own menu for you.
+- **The video cartridge** that games with full-screen video need (Dragon's
+  Lair, Creature Shock, The 7th Guest) comes from `vmpega.rom`, which
+  `cdimono1.zip` carries.
+- **50 or 60 Hz by region:** a game RomM lists for the USA or Japan runs at
+  60 Hz, every other game at 50 Hz, as on a European CD-i.
+- **A light gun:** one gun, for the gun games such as Mad Dog McCree. See
+  [Light guns](light-guns.md#which-games-take-a-gun).
+- **Saves** sync with RomM, one for each game. Other apps can't use them yet.
+- **Save states and fast forward** work. There are no achievements: none
+  exist for the CD-i.
 
 ## Nintendo 3DS
 
@@ -132,6 +160,44 @@ downloads anything new into the console's shared BIOS folder.
   are not affected.
 - **Games get no internet.** The emulated 3DS has no connection, so online
   features and downloads inside games do not work.
+
+## OpenBOR
+
+- **Put each game on your server as a zip of its whole download**: the
+  folder you unpacked, its `.exe` and all. A game's one `.pak` file plays
+  too. A game that came as a 7z or RAR plays once you pack it again as a
+  zip. A game uploaded as a folder does not play.
+- **The right OpenBOR engine is picked for each game**, from its `.exe`.
+  A game put on your server as its one `.pak` takes the engine named in its
+  file name instead, for example *Streets of Rage Remake [Build 3400].pak*.
+  Rename it before its first Play: renaming a game later starts its saves
+  afresh.
+- **Buttons:** X attacks, A jumps and B does the special move. Y, L1 and R1
+  are a game's other attacks, where it has them. L2, R2, L3 and R3 do a
+  character's special moves for you. Start pauses.
+- **Saves and high scores sync with your server**, one set for each person.
+  Saves that came inside a game's download are not used.
+- **Save states and fast forward, no rewind.** A state can't be saved
+  while a game plays one of its videos, such as an intro: *Couldn't save
+  the state*. Try again once it ends.
+- **A zip needs room on the console's drive** while it plays, about the size
+  of the game unpacked.
+
+### If a game says *Couldn't start this game*
+
+- **It came as a 7z, a RAR or a folder:** pack the whole download as a zip.
+- **Its `Paks` folder holds a tiny or empty `.pak` next to a `data`
+  folder:** delete the `.pak` and zip it again. The `data` folder is the
+  game.
+- **Its game folder is called `Data`:** rename it `data`, in lower case.
+- **It has a big `data.dat` or another odd file, and neither a `.pak` nor a
+  `data` folder:** it is wrapped for Windows. Unpack it with
+  [evbunpack](https://github.com/mos9527/evbunpack) first.
+- **None of these:** put its `.pak` on your server on its own, with an
+  engine in its name, such as *My Game [Build 6391].pak*. Try 6391 first,
+  then 7142.
+
+A game that came only as a `.spk` can't be played.
 
 ## PlayStation Vita
 
@@ -173,7 +239,22 @@ downloads anything new into the console's shared BIOS folder.
 | PS2 | No | No | Yes |
 | GameCube, Wii | No | No | Yes |
 | 3DS | States and fast forward; no rewind | No | No |
-| Arcade, in the built-in emulators | Yes | Yes | Only where FinalBurn Neo plays the game |
-| Switch, PS3, Xbox, Xbox 360, Wii U, PS Vita, Model 2 and Model 3 | No | No | No |
+| OpenBOR | States and fast forward; no rewind | Yes | No |
+| Philips CD-i | Yes | Yes | No |
+| Arcade, in the built-in emulators | Yes | Yes | Where FinalBurn Neo or Flycast plays the game |
+| [Programs of their own](#programs-of-their-own) | No | No | No |
 
 Saves sync for every system. See [Saves, states and sync](saves.md).
+
+## Programs of their own
+
+**Switch, PS3, Xbox, Xbox 360, Wii U, PS Vita, Model 2, Model 3, Chihiro,
+Linux Arcade, Windows Arcade and pinball** run in emulators that are whole
+programs of their own, not built into the console. Every other system plays
+in the console's built-in emulators. In these games:
+
+- There are no save states, rewind or fast forward, no screen looks and no
+  achievements.
+- A USB keyboard does not reach the [pause menu](pause-menu.md): use a pad.
+- Of the [in-game shortcuts](navigation.md#in-game-shortcuts), only the tap
+  works: use the pause menu for a screenshot.

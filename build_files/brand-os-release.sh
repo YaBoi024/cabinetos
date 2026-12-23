@@ -23,7 +23,7 @@ set -euo pipefail
 
 VERSION="${1:-}"
 FILE=/usr/lib/os-release
-REPO="https://github.com/MMagTech/cabinetos"
+REPO="https://github.com/YaBoi024/cabinetos"
 
 # set_field KEY VALUE: replace the line, or add it when the base has none.
 # Asserted afterwards, so a base that changed its format fails the build

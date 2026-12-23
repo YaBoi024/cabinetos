@@ -1,4 +1,6 @@
 #include "settings.h"
+#include "choice.h"
+#include "look.h"
 #include "qr.h"
 #include "wikiqr.h"
 #include "wikiqrview.h"
@@ -7,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace screens {
 
@@ -45,10 +48,47 @@ float rowHeight(Ctx& c, const SettingsRow& row) {
 
 }  // namespace
 
+std::vector<int> rowsFrom(const std::vector<SettingsRow>& was, const std::vector<SettingsRow>& now) {
+    return glide::follow(was, now, [](const SettingsRow& a, const SettingsRow& b) {
+        return a.id != 0 || b.id != 0 ? a.id == b.id : a.title == b.title;
+    });
+}
+
 void SettingsScreen::setCategories(std::vector<SettingsCategory> cats) {
+    const int id = focusable(cat_, row_) ? cats_[cat_].rows[row_].id : 0;
+    // Glided only in the category open, while it is the one open, and only
+    // from rows on screen as they are now: a change made while another
+    // screen covered this one is there when it shows again.
+    if (cat_ >= 0 && cat_ < static_cast<int>(cats_.size()) &&
+        cat_ < static_cast<int>(cats.size()) && cats[cat_].name == cats_[cat_].name) {
+        std::vector<int> from = rowsFrom(cats_[cat_].rows, cats[cat_].rows);
+        if (glideNext_) {
+            // Changed again before the last change was drawn: from what was drawn.
+            for (int& k : from)
+                k = k >= 0 && k < static_cast<int>(from_.size()) ? from_[static_cast<size_t>(k)] : -1;
+            glideNext_ = glide::moved(from, wasRows_.size());
+            from_ = std::move(from);
+        } else if (sinceDrawn_ <= 1 && drawnY_.size() == cats_[cat_].rows.size() &&
+                   glide::moved(from, cats_[cat_].rows.size())) {
+            wasRows_ = cats_[cat_].rows;
+            wasY_ = drawnY_;
+            from_ = std::move(from);
+            glideNext_ = true;
+        }
+    } else {
+        stopGlide();
+    }
     cats_ = std::move(cats);
     if (cats_.empty()) { cat_ = 0; row_ = -1; return; }
     cat_ = std::clamp(cat_, 0, static_cast<int>(cats_.size()) - 1);
+    bool kept = false;
+    if (id != 0)
+        for (int r = 0; r < static_cast<int>(cats_[cat_].rows.size()); ++r)
+            if (cats_[cat_].rows[r].id == id) {
+                row_ = r;
+                kept = true;
+            }
+    if (id != 0 && !kept && row_ >= 0) row_ = nearestFocusable(cat_, row_);
     if (row_ >= 0 && !focusable(cat_, row_)) row_ = firstFocusable(cat_);
 }
 
@@ -65,6 +105,14 @@ void SettingsScreen::enter() {
     paneChange_.smooth = true;
     paneChange_.settle(1.0f);
     focus_.settle(1.0f);
+    stopGlide();
+}
+
+void SettingsScreen::stopGlide() {
+    glide_.stop();
+    glideNext_ = false;
+    drawnY_.clear();
+    wasRows_.clear();
 }
 
 void SettingsScreen::focusCategory(int index, bool intoRows) {
@@ -76,6 +124,7 @@ void SettingsScreen::focusCategory(int index, bool intoRows) {
     appear_.settle(1.0f);
     focus_.settle(1.0f);
     paneChange_.settle(1.0f);
+    stopGlide();
 }
 
 bool SettingsScreen::focusable(int cat, int row) const {
@@ -112,6 +161,16 @@ int SettingsScreen::firstFocusable(int cat) const {
     return -1;
 }
 
+int SettingsScreen::nearestFocusable(int cat, int row) const {
+    if (cat < 0 || cat >= static_cast<int>(cats_.size())) return -1;
+    const int n = static_cast<int>(cats_[cat].rows.size());
+    for (int i = std::clamp(row, 0, n); i < n; ++i)
+        if (focusable(cat, i)) return i;
+    for (int i = std::min(row, n) - 1; i >= 0; --i)
+        if (focusable(cat, i)) return i;
+    return -1;
+}
+
 void SettingsScreen::retargetFocus() {
     focus_.retarget(0.0f, 0.0f);
     focus_.elapsed = 0.0f;
@@ -127,8 +186,34 @@ void SettingsScreen::setHasFocus(bool on) {
 void SettingsScreen::tick(float dt) {
     appear_.tick(dt);
     focus_.tick(dt);
+    inList_.retarget(row_ < 0 && hasFocus_ ? 1.0f : 0.0f, design::kFocusDuration);
+    inList_.tick(dt);
+    if (cat_ != lastCat_) {
+        leftRow_ = -1;
+        if (lastCat_ >= 0 && row_ < 0) {
+            leftCat_ = lastCat_;
+            leftCatFade_.from = leftCatFade_.to = 1.0f;
+            leftCatFade_.elapsed = leftCatFade_.duration;
+            leftCatFade_.retarget(0.0f, design::kFocusDuration);
+        }
+    } else if (row_ != lastRow_ || hasFocus_ != lastFocus_) {
+        if (lastRow_ >= 0 && lastFocus_) {
+            leftRow_ = lastRow_;
+            leftFade_.from = leftFade_.to = 1.0f;
+            leftFade_.elapsed = leftFade_.duration;
+            leftFade_.retarget(0.0f, design::kFocusDuration);
+        }
+    }
+    lastCat_ = cat_;
+    lastRow_ = row_;
+    lastFocus_ = hasFocus_;
+    leftFade_.tick(dt);
+    leftCatFade_.tick(dt);
     scroll_.tick(dt);
     paneChange_.tick(dt);
+    glide_.tick(dt);
+    if (!glideNext_ && !glide_.going()) wasRows_.clear();
+    if (sinceDrawn_ < 2) ++sinceDrawn_;
 }
 
 Result SettingsScreen::key(Nav n) {
@@ -154,6 +239,7 @@ Result SettingsScreen::key(Nav n) {
                 paneChange_.elapsed = 0.0f;
                 paneChange_.retarget(1.0f, kPaneChange);
                 scroll_.settle(0.0f);
+                stopGlide();
                 retargetFocus();
                 sound::play(sound::Cue::Move);
                 return {};
@@ -297,26 +383,34 @@ void SettingsScreen::drawGlass(Ctx& c) {
     // are on the right is full white with a quiet ground under it; the one
     // the cursor is on gets the focused tint and grows a little. Walking into
     // the rows leaves the ground, so which category you are in survives focus
-    // leaving the list.
+    // leaving the list. The two cross-fade as focus walks in and out (inList_),
+    // where they used to swap in one frame.
     const float itemH = c.text.lineHeight(ui::TextStyle::Title3, c.sc) +
                         design::kSettingsListPadY * 2.0f;
     float y = top;
+    const float inList = inList_.value();
     for (int i = 0; i < static_cast<int>(cats_.size()); ++i) {
         const bool selected = (i == cat_);
-        const bool focused = selected && row_ < 0 && hasFocus_;
-        const float ff = focused ? f : 0.0f;
+        // In the list, the cursor's own grow (f); walking into the rows, the
+        // glass eases out with inList rather than with f, which starts again
+        // from nothing at every move.
+        const bool leaving = i == leftCat_ && !selected && hasFocus_;
+        const float ff = leaving                    ? leftCatFade_.value() * inList
+                         : !(selected && hasFocus_) ? 0.0f
+                         : row_ < 0                 ? f * inList
+                                                    : inList;
         const float s = 1.0f + ff * (design::kRowFocusScale - 1.0f);
         const float w0 = design::settingsListWidth();
         const float w = w0 * s, h = itemH * s;
         const float x = design::settingsListX() - (w - w0) * 0.5f;
         const float iy = y - (h - itemH) * 0.5f;
-        if (focused)
+        if (ff > 0.0f)
             c.r.drawGlass(ui::Rect{x, iy, w, h, design::kRowRadius, ui::Color::white(0)},
                           design::kRegularMaterialBlur,
-                          ui::Color::white(design::kFocusedTint * ff));
-        else if (selected && hasFocus_)
+                          ui::Color::white(look::sheen(design::kSettingsFocusTint * ff)));
+        if (selected && hasFocus_ && inList < 1.0f)
             c.r.draw(ui::Rect{x, iy, w, h, design::kRowRadius,
-                              ui::Color::white(design::kSelectedTint * 0.6f)});
+                              ui::Color::white(look::sheen(design::kSettingsGroundTint * (1.0f - inList)))});
         // FORK (handheld): a step smaller, and shortened if it must be, when the list is narrow.
         const float nameRoom = design::settingsListWidth() - (design::kContentInset - design::settingsListX()) * 2.0f;
         const ui::TextStyle catStyle =
@@ -325,7 +419,10 @@ void SettingsScreen::drawGlass(Ctx& c) {
                     iy + design::kSettingsListPadY * s +
                         c.text.ascent(ui::TextStyle::Title3, c.sc),
                     catStyle,
-                    ui::Color::white(selected ? 1.0f : 0.60f), c.sc);
+                    ui::Color::white(selected ? (row_ < 0 && hasFocus_ ? 0.60f + 0.40f * f : 1.0f)
+                                     : leaving  ? 0.60f + 0.40f * leftCatFade_.value()
+                                                : 0.60f),
+                    c.sc);
         taps_.add(kCategorySpot + i, design::settingsListX(), y, design::settingsListWidth(), itemH,
                   design::kScrollClipTop);
         y += itemH + design::kSettingsListGap;
@@ -354,32 +451,26 @@ void SettingsScreen::drawGlass(Ctx& c) {
     want = std::clamp(want, 0.0f, maxScroll);
     if (std::fabs(want - scroll_.to) > 0.5f) scroll_.retarget(want, design::kFocusDuration);
 
-    // A CATEGORY CHANGE CROSS-FADES: the rows that were showing fade out as
-    // the new ones fade in, with no movement, because a person runs down this
-    // list quickly and anything that slid would be busy. MMagTech asked,
-    // 2026-09-24; the old rows used to vanish in one frame.
-    auto drawRows = [&](const std::vector<SettingsRow>& list, float alpha, int focusRow,
-                        float scrollY) {
-    c.r.setContentAlpha(a * alpha);
-    float y = top - scrollY;
-    for (int i = 0; i < static_cast<int>(list.size()); ++i) {
-        const SettingsRow& row = list[i];
+    // One row, its top at `rowTop` on screen.
+    auto drawRow = [&](const SettingsRow& row, float rowTop, float alpha, bool focused,
+                       float leaving = 0.0f) {
+        c.r.setContentAlpha(a * alpha);
         const float rh = rowHeight(c, row);
-        if (&list == &rows) taps_.add(i, px, y, pw, rh, design::kScrollClipTop);
-        const bool on = (i == focusRow) && hasFocus_;
-        const float rf = on ? f : 0.0f;
+        const bool on = focused && hasFocus_;
+        const float rf = on ? f : leaving;
         const bool dimmed = row.kind == Kind::Disabled;
         const float s = 1.0f + rf * (design::kRowFocusScale - 1.0f);
         const float w = pw * s, h = rh * s;
         const float x = px - (w - pw) * 0.5f;
-        const float ry = y - (h - rh) * 0.5f;
+        const float ry = rowTop - (h - rh) * 0.5f;
 
         // Treatment 3, the row: a surface that is always there, brighter under
         // focus. A dimmed row keeps a fainter surface so the list still
         // reads as one list.
         c.r.drawGlass(ui::Rect{x, ry, w, h, design::kRowRadius, ui::Color::white(0)},
                       design::kRegularMaterialBlur,
-                      ui::Color::white(dimmed ? 0.04f : 0.08f + 0.14f * rf));
+                      ui::Color::white(look::sheen(
+                          dimmed ? 0.04f : 0.08f + (design::kSettingsFocusTint - 0.08f) * rf)));
 
         const float textA = dimmed ? design::kSettingsUnbuiltAlpha : 1.0f;
         const bool chevron = row.kind == Kind::Action;
@@ -407,14 +498,16 @@ void SettingsScreen::drawGlass(Ctx& c) {
         // A CHOICE ROW UNDER FOCUS shows which way it can still go, an arrow
         // either side of the value. Unfocused it reads like any other value,
         // because the arrows only mean something when left and right do.
+        // The room the right arrow takes grows and shrinks with the focus, so
+        // the value slides aside as the arrow fades in and back as it fades
+        // out; taking the whole room at once made the value jump.
         if (choice && rf > 0.0f) {
             const float aw = c.text.measure(kChevron, ui::TextStyle::Callout, c.sc);
             const bool canRight = pick + 1 < static_cast<int>(row.choices.size());
-            right -= aw;
-            c.text.draw(c.r, kChevron, right, titleBase, ui::TextStyle::Callout,
+            c.text.draw(c.r, kChevron, right - aw * rf, titleBase, ui::TextStyle::Callout,
                         ui::Color::white((canRight ? kChoiceArrowOn : kChoiceArrowOff) * rf),
                         c.sc);
-            right -= kChoiceArrowGap;
+            right -= (aw + kChoiceArrowGap) * rf;
         }
         if (!value.empty()) {
             right -= valueW;
@@ -424,19 +517,18 @@ void SettingsScreen::drawGlass(Ctx& c) {
         }
         if (choice && rf > 0.0f) {
             const float aw = c.text.measure(kChevronBack, ui::TextStyle::Callout, c.sc);
-            right += 24.0f - kChoiceArrowGap;
-            right -= aw;
-            c.text.draw(c.r, kChevronBack, right, titleBase, ui::TextStyle::Callout,
+            c.text.draw(c.r, kChevronBack, right + 24.0f - kChoiceArrowGap - aw, titleBase,
+                        ui::TextStyle::Callout,
                         ui::Color::white((pick > 0 ? kChoiceArrowOn : kChoiceArrowOff) * rf),
                         c.sc);
-            right -= 24.0f;
+            right -= (aw + kChoiceArrowGap) * rf;
         }
 
         const float textX = x + design::kRowPadX;
         const float titleMax = std::max(0.0f, right - textX);
         c.text.draw(c.r, c.text.truncate(row.title, ui::TextStyle::Title3, c.sc, titleMax),
                     textX, titleBase, ui::TextStyle::Title3,
-                    ui::Color::white((on ? 1.0f : 0.92f) * textA), c.sc);
+                    ui::Color::white((0.92f + 0.08f * rf) * textA), c.sc);
         if (!row.detail.empty()) {
             const float detailBase = ry + design::kRowPadY * s +
                                      c.text.lineHeight(ui::TextStyle::Title3, c.sc) +
@@ -448,8 +540,52 @@ void SettingsScreen::drawGlass(Ctx& c) {
                         textX, detailBase, ui::TextStyle::Callout,
                         ui::Color::white(0.60f * textA), c.sc);
         }
-        y += rh + gap;
-    }
+    };
+    // A CATEGORY CHANGE CROSS-FADES: the rows that were showing fade out as
+    // the new ones fade in, with no movement, because a person runs down this
+    // list quickly and anything that slid would be busy. MMagTech asked,
+    // 2026-09-24; the old rows used to vanish in one frame. A change to the
+    // rows of the category open glides instead (setCategories).
+    auto drawRows = [&](const std::vector<SettingsRow>& list, float alpha, int focusRow,
+                        float scrollY, bool open) {
+        // Where each row is, from the top of what scrolls.
+        std::vector<float> at;
+        float y = 0.0f;
+        for (const SettingsRow& row : list) {
+            at.push_back(y);
+            y += rowHeight(c, row) + gap;
+        }
+        if (!open) {
+            for (size_t i = 0; i < list.size(); ++i)
+                drawRow(list[i], top - scrollY + at[i], alpha, static_cast<int>(i) == focusRow);
+            return;
+        }
+        sinceDrawn_ = 0;
+        if (glideNext_) {
+            glideNext_ = false;
+            std::vector<glide::Point> was, now;
+            for (const float wy : wasY_) was.push_back({0.0f, wy});
+            for (const float ny : at) now.push_back({0.0f, ny});
+            glide_.start(from_, was, now);
+        }
+        // What went fades out where it was, under what slides over it; under
+        // those, the rows coming in, which the others slide off.
+        for (const int k : glide_.leaving())
+            if (k < static_cast<int>(wasRows_.size()))
+                drawRow(wasRows_[static_cast<size_t>(k)], top - scrollY + wasY_[static_cast<size_t>(k)],
+                        alpha * glide_.leavingAlpha(), false);
+        drawnY_.assign(list.size(), 0.0f);
+        for (int pass = 0; pass < 2; ++pass)
+            for (size_t i = 0; i < list.size(); ++i) {
+                const glide::Look moving = glide_.look(i);
+                if (pass != (moving.coming ? 0 : 1)) continue;
+                drawnY_[i] = at[i] + moving.dy;
+                taps_.add(static_cast<int>(i), px, top - scrollY + drawnY_[i], pw, rowHeight(c, list[i]),
+                          design::kScrollClipTop);   // FORK (handheld)
+                const bool left = static_cast<int>(i) == leftRow_ && static_cast<int>(i) != row_;
+                drawRow(list[i], top - scrollY + drawnY_[i], alpha * moving.alpha,
+                        static_cast<int>(i) == focusRow, left ? leftFade_.value() : 0.0f);
+            }
     };
     // A CATEGORY WITH A QR CODE (How to's Wiki): its rows as any other
     // category's (the address is a row's value), then the code centred under
@@ -485,7 +621,7 @@ void SettingsScreen::drawGlass(Ctx& c) {
             wikiqr::drawPatch(wikiqr::Which::Wiki, c.r, qx, qy, side, alpha);
     };
     auto drawPane = [&](int ci, float alpha, int focusRow, float scrollY) {
-        drawRows(cats_[ci].rows, alpha, focusRow, scrollY);
+        drawRows(cats_[ci].rows, alpha, focusRow, scrollY, ci == cat_);
         if (!cats_[ci].qr.empty()) drawQr(ci, alpha);
     };
     const float pa = paneChange_.value();
@@ -493,6 +629,106 @@ void SettingsScreen::drawGlass(Ctx& c) {
         prevCat_ != cat_)
         drawPane(prevCat_, 1.0f - pa, -1, 0.0f);
     drawPane(cat_, pa, row_, scroll_.value());
+}
+
+// ---- --rows-glide-test ------------------------------------------------------
+
+int rowsGlideTest() {
+    int failures = 0;
+    auto check = [&](bool ok, const char* what) {
+        std::printf("  %s  %s\n", ok ? "ok  " : "FAIL", what);
+        if (!ok) ++failures;
+    };
+    using From = std::vector<int>;
+
+    // ---- Settings: which row is which ----
+    auto row = [](int id, const char* title, const char* value = "") {
+        return SettingsRow{Kind::Action, id, title, "", value};
+    };
+    const SettingsRow pads = row(1, "Controllers", "1 connected"), wii = row(2, "Wii controllers", "None"),
+                      rumble = row(3, "Rumble"), shortcuts = row(4, "In-game shortcuts"),
+                      use = row(5, "Shortcuts use", "Home"), guns = row(6, "Light guns", "1 connected");
+    {
+        const std::vector<SettingsRow> was = {pads, wii, rumble, shortcuts};
+        const From from = rowsFrom(was, {pads, wii, rumble, shortcuts, use});
+        check(from == From{0, 1, 2, 3, -1} && glide::moved(from, was.size()),
+              "Settings: Shortcuts use coming under its switch is a row that came");
+        check(rowsFrom({pads, wii, rumble, shortcuts, use}, was) == From{0, 1, 2, 3},
+              "and going, one that went");
+        check(rowsFrom(was, {pads, wii, guns, rumble, shortcuts}) == From{0, 1, -1, 2, 3},
+              "a row coming between others is a row that came, the rest the same rows");
+        SettingsRow two = pads;
+        two.value = "2 connected";
+        check(!glide::moved(rowsFrom(was, {two, wii, rumble, shortcuts}), was.size()),
+              "a value changing moves nothing");
+        SettingsRow off = rumble;
+        off.kind = Kind::Disabled;
+        check(!glide::moved(rowsFrom(was, {pads, wii, off, shortcuts}), was.size()),
+              "nor a row greyed out in its place");
+    }
+    {
+        const SettingsRow mainDrive{Kind::Info, 0, "CabinetOS", "40 GB free", ""};
+        const SettingsRow blank{Kind::Disabled, 0, "Internal", "Blank", ""};
+        const SettingsRow downloads{Kind::Disabled, 0, "Downloads", "None", ""};
+        check(rowsFrom({mainDrive, blank, downloads}, {mainDrive, downloads}) == From{0, 2},
+              "rows with no id are told apart by their titles");
+    }
+
+    // ---- Settings: what moves ----
+    {
+        // Rows of one height, a hundred apart from the top of what scrolls.
+        auto places = [](size_t n) {
+            std::vector<glide::Point> p;
+            for (size_t i = 0; i < n; ++i) p.push_back({0.0f, static_cast<float>(i) * 100.0f});
+            return p;
+        };
+        glide::Glide g;
+        g.start(rowsFrom({pads, wii, rumble, shortcuts}, {pads, wii, guns, rumble, shortcuts}),
+                places(4), places(5));
+        check(g.look(0).dy == 0.0f && g.look(1).dy == 0.0f && g.look(0).alpha == 1.0f &&
+                  g.look(1).alpha == 1.0f,
+              "a row coming: the rows above it never move");
+        check(g.look(2).coming && g.look(2).alpha == 0.0f && g.look(2).dy == 0.0f,
+              "it fades in at its own place");
+        check(g.look(3).dy == -100.0f && g.look(4).dy == -100.0f && !g.look(3).coming,
+              "and the rows below slide down from where they were");
+        g.tick(design::kGlideDuration * 0.5f);
+        check(g.look(0).dy == 0.0f && g.look(3).dy < 0.0f && g.look(3).dy > -100.0f &&
+                  g.look(2).alpha > 0.0f && g.look(2).alpha < 1.0f,
+              "halfway, the rows above still where they were, the others on their way");
+        g.tick(design::kGlideDuration);
+        check(!g.going() && g.look(3).dy == 0.0f && g.look(2).alpha == 1.0f, "and then all there");
+        g.start(rowsFrom({pads, wii, guns, rumble, shortcuts}, {pads, wii, rumble, shortcuts}),
+                places(5), places(4));
+        check(g.look(0).dy == 0.0f && g.look(1).dy == 0.0f && g.look(2).dy == 100.0f &&
+                  g.look(3).dy == 100.0f && g.leaving() == From{2},
+              "a row going fades out where it was, the rows below close up and the ones above stay");
+    }
+
+    // ---- A panel: which answer is which ----
+    {
+        const std::vector<std::string> one = {"Light gun", "Recoil", "Calibrate"};
+        const std::vector<std::string> oneValues = {"Player 1", "Off", ""};
+        const std::vector<std::string> two = {"Light gun", "Light gun", "Recoil", "Calibrate"};
+        const std::vector<std::string> twoValues = {"Player 1", "Player 2", "Off", ""};
+        check(answersFrom(one, oneValues, two, twoValues) == From{0, -1, 1, 2},
+              "a panel: a second gun is an answer that came under the first");
+        check(answersFrom(two, twoValues, {"Light gun", "Recoil", "Calibrate"},
+                          {"Player 2", "Off", ""}) == From{1, 2, 3},
+              "gun 1 out: the answer that went is gun 1's, though both read Light gun");
+        const From pressed = answersFrom(one, oneValues, one, {"\xE2\x80\xA2 Player 1", "On", ""});
+        check(pressed == From{0, 1, 2} && !glide::moved(pressed, one.size()),
+              "a value changing moves nothing");
+        check(answersFrom({"Pad", "Pad", "Add a controller"}, {"Player 1", "Player 2", ""},
+                          {"Pad", "Add a controller"}, {"Player 2", ""}) == From{1, 2},
+              "of two pads named alike, the one that stayed is the one with its value");
+        check(answersFrom({"Home", "Upstairs"}, {"", ""}, {"Home", "Garage", "Upstairs"},
+                          {"", "", ""}) == From{0, -1, 1},
+              "a network found between two is an answer that came");
+    }
+
+    std::printf("%s\n", failures ? "rows glide test: FAILED" : "rows glide test: passed");
+    return failures ? 1 : 0;
 }
 
 }  // namespace screens

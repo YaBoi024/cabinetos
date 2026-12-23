@@ -143,4 +143,22 @@ bool forget(const std::string& address, std::string* err);
 // and the console should say so rather than reporting an empty list.
 bool available();
 
+// --- A pad's battery, as bluez holds it (#815) -------------------------------
+
+// A Bluetooth LE pad (an Xbox Series pad, 045e:0b13) sends its battery on the
+// GATT Battery Service, which bluez reads and keeps, and never in its HID
+// reports, so the kernel has no battery entry for it. bluez reads the level
+// once as the pad connects and is then told each change by the pad
+// (profiles/battery/battery.c at 5.87), so asking here never reaches the pad.
+struct Battery {
+    bool service = false;   // the pad offers the Battery Service at all
+    int percent = -1;       // bluez's latest, 0-100; -1 while it has none yet
+};
+
+// `bluetoothctl info <address>`. Blocks on a process: a worker's only.
+Battery battery(const std::string& address);
+
+// The same, from that command's text, for --battery-test.
+Battery batteryOf(const std::string& info);
+
 }  // namespace bt

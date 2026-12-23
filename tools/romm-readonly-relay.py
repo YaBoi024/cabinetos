@@ -206,7 +206,7 @@ FIRST = {}   # platform id -> (rom ids, first cover), asked once with the caller
 
 def platform_sample(pid, hdrs):
     if pid not in FIRST:
-        req = urllib.request.Request(UP + "/api/roms?platform_ids=%d&limit=500&with_filter_values=false"
+        req = urllib.request.Request(UP + "/api/roms?platform_ids=%d&limit=500"
                                      "&with_rom_id_index=false&with_char_index=false" % pid, headers=hdrs)
         items = json.loads(urllib.request.urlopen(req, timeout=60).read()).get("items", [])
         FIRST[pid] = ([r["id"] for r in items],

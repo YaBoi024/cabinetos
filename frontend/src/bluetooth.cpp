@@ -143,6 +143,30 @@ std::vector<Device> describe(std::vector<Device> found) {
 
 bool available() { return proc::run({"bluetoothctl", "--version"}, 5).ok(); }
 
+Battery batteryOf(const std::string& info) {
+    Battery b;
+    // "UUID: Battery Service (0000180f-0000-1000-8000-00805f9b34fb)": the
+    // number, since the name beside it is bluez's own wording.
+    b.service = info.find("0000180f-0000-1000-8000-00805f9b34fb") != std::string::npos;
+    // "Battery Percentage: 0x15 (21)" (client/print.c at 5.87: a byte is
+    // printed in hex, then in decimal in brackets). Only once bluez has
+    // read the level, so a pad that has just connected has none yet.
+    const std::string value = field(info, "Battery Percentage");
+    const size_t open = value.find('(');
+    if (open == std::string::npos) return b;
+    char* end = nullptr;
+    const long pct = std::strtol(value.c_str() + open + 1, &end, 10);
+    if (end && *end == ')' && end != value.c_str() + open + 1 && pct >= 0 && pct <= 100)
+        b.percent = static_cast<int>(pct);
+    return b;
+}
+
+Battery battery(const std::string& address) {
+    const proc::Result info = proc::run({"bluetoothctl", "info", address}, 5);
+    if (!info.ok()) return {};
+    return batteryOf(info.out);
+}
+
 std::string adapterName() {
     DIR* d = ::opendir("/sys/class/bluetooth");
     if (!d) return {};

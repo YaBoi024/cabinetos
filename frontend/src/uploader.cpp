@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "accounts.h"
 #include "cache.h"
 #include "favorites.h"
 #include "fileio.h"
@@ -106,9 +107,53 @@ bool Uploader::refusedThisRun(const storage::User& who, int romId,
 }
 
 void Uploader::resendOwed() {
-    savepush::adoptOldSaves(storage::currentUser());
-    savepush::adoptOldStates(storage::currentUser());
-    resendOwedFor(storage::currentUser());
+    // The person signed in first, as RomM's answer names them; then everyone
+    // else on the console, as accounts.json does. A folder is found by the
+    // id alone (storage::User::dirName), so the name is only for the log.
+    std::vector<storage::User> people;
+    if (storage::currentUser().valid()) people.push_back(storage::currentUser());
+    for (const accounts::Account& a : accounts::all()) {
+        if (a.id == storage::currentUser().id) continue;
+        storage::User u;
+        u.id = a.id;
+        u.name = a.name;
+        u.avatar = a.avatar;
+        people.push_back(u);
+    }
+    for (const storage::User& who : people) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (held_.count(who.id)) {
+                std::fprintf(stderr, "[sync] %s held: not sent again now\n", who.name.c_str());
+                continue;
+            }
+        }
+        savepush::adoptOldSaves(who);
+        savepush::adoptOldStates(who);
+        resendOwedFor(who);
+    }
+}
+
+void Uploader::hold(const std::vector<int>& ids) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    held_.insert(ids.begin(), ids.end());
+    std::fprintf(stderr, "[sync] %zu person(s) held while their saves are sent before "
+                         "they go\n", ids.size());
+}
+
+void Uploader::release() {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (held_.empty()) return;
+        held_.clear();
+    }
+    std::fprintf(stderr, "[sync] let go: what they owe is sent as before\n");
+    resendOwed();
+}
+
+bool Uploader::signInAs(const storage::User& who, romm::Client* c) const {
+    c->copySignIn(*client_);
+    return c->loadToken(accounts::tokenPath(who.id));
 }
 void Uploader::sendFavorites() { sendFavoritesFor(storage::currentUser()); }
 void Uploader::sendPlay() { sendPlayFor(storage::currentUser()); }
@@ -170,13 +215,17 @@ void Uploader::sendPlayFor(const storage::User& who) {
 void Uploader::enqueue(Job job) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        const std::string k = key(job);
+        // Another send has this person's in hand (hold). What was owed stays
+        // on the disk, its marker written before this (push).
+        if (held_.count(job.who.id)) return;
+        // BY PERSON AND FILE: two people's saves of one game are two jobs.
+        const std::string k = whoKey(job);
         if (queued_.count(k)) {
             // Already on its way. A person's own save replaces the bytes
             // of a resend of the same file, which is only ever older.
             if (job.resend) return;
             for (Job& q : queue_)
-                if (key(q) == k) { q = std::move(job); return; }
+                if (whoKey(q) == k) { q = std::move(job); return; }
             // In flight right now: queue it behind, it is newer.
         }
         queued_.insert(k);
@@ -200,16 +249,27 @@ void Uploader::run() {
             queue_.pop_front();
         }
 
+        // WITH ITS OWNER'S LOGIN (signInAs). None on this console: they were
+        // removed with this queued, and what they owed went with them.
+        romm::Client c;
+        if (!signInAs(job.who, &c)) {
+            std::fprintf(stderr, "[sync] %s for %s not sent: no sign-in for them on this "
+                                 "console\n",
+                         job.fileName.c_str(), job.who.name.c_str());
+            finished(job, false, /*leftSomething=*/false);
+            continue;
+        }
+
         if (job.isFavorite) {
             std::string err;
-            const bool ok = sendFavoritesAs(*client_, job.who, &err);
+            const bool ok = sendFavoritesAs(c, job.who, &err);
             if (!ok) std::fprintf(stderr, "[favorite] not sent, kept locally: %s\n", err.c_str());
             finished(job, ok, /*leftSomething=*/!ok);
             continue;
         }
         if (job.isPlay) {
             std::string err;
-            const bool ok = sendPlaySessionsAs(*client_, job.who, &err);
+            const bool ok = sendPlaySessionsAs(c, job.who, &err);
             if (!ok) std::fprintf(stderr, "[playtime] not sent, kept locally: %s\n", err.c_str());
             finished(job, ok, /*leftSomething=*/!ok);
             continue;
@@ -226,7 +286,7 @@ void Uploader::run() {
             if (job.resend && gone::inUse(job.romId)) {
                 why = "the game is being played";
             } else {
-                sent = savepush::send(savepush::serverOf(*client_), job.who, job.romId, &why,
+                sent = savepush::send(savepush::serverOf(c), job.who, job.romId, &why,
                                       [&job] { return job.resend && gone::inUse(job.romId); });
             }
             const bool ok = savepush::settled(sent);
@@ -269,7 +329,7 @@ void Uploader::run() {
             err = "its file is gone";
             cache::clearPending(job.who, job.romId, job.fileName);
         } else {
-            ok = client_->uploadScreenshot(job.romId, job.fileName, job.data, &err);
+            ok = c.uploadScreenshot(job.romId, job.fileName, job.data, &err);
             // Cleared only on success. A failed upload leaves the marker,
             // which is the point: the file is still on disk, it still has
             // not reached RomM, and the console still owes it.
@@ -296,7 +356,7 @@ void Uploader::finished(const Job& job, bool ok, bool leftSomething) {
     bool resendNow = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        queued_.erase(key(job));
+        queued_.erase(whoKey(job));
         if (leftSomething) failed_.insert(whoKey(job));
         else failed_.erase(whoKey(job));
         // THE SERVER ANSWERED AN UPLOAD A PERSON MADE, so anything a
@@ -310,8 +370,8 @@ void Uploader::finished(const Job& job, bool ok, bool leftSomething) {
         owing_ = !failed_.empty();
     }
     // THE RESEND IS QUEUED BEFORE THIS ONE IS COUNTED OFF (#483, FILES-09):
-    // in between, pending() read 0, and a switch of person could start while
-    // the worker was still listing what this person owes.
+    // in between, pending() read 0, and a Remove or a Sign out could start
+    // (hold) while the worker was still listing what this person owes.
     if (resendNow) resendOwedFor(job.who);
     --pending_;
 }

@@ -97,6 +97,7 @@ Book load() {
             a.name = jstr(e, "name");
             a.avatar = jstr(e, "avatar");
             a.colour = jstr(e, "colour");
+            a.sounds = jstr(e, "sounds");
             if (a.valid()) b.list.push_back(std::move(a));
         }
     }
@@ -126,6 +127,8 @@ bool save(const Book& b, std::string* err) {
         json_object_object_add(e, "avatar", json_object_new_string(a.avatar.c_str()));
         if (!a.colour.empty())
             json_object_object_add(e, "colour", json_object_new_string(a.colour.c_str()));
+        if (!a.sounds.empty())
+            json_object_object_add(e, "sounds", json_object_new_string(a.sounds.c_str()));
         json_object_array_add(arr, e);
     }
     json_object_object_add(root, "accounts", arr);
@@ -311,6 +314,16 @@ bool setColour(int id, const std::string& colour) {
     for (Account& a : b.list) {
         if (a.id != id) continue;
         a.colour = colour;
+        return save(b, nullptr);
+    }
+    return false;
+}
+
+bool setSounds(int id, const std::string& sounds) {
+    Book b = load();
+    for (Account& a : b.list) {
+        if (a.id != id) continue;
+        a.sounds = sounds;
         return save(b, nullptr);
     }
     return false;

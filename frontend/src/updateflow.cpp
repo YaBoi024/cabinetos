@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <ctime>
 
+#include "cache.h"
 #include "power.h"
 #include "prefs.h"
 #include "romm.h"
@@ -157,6 +158,15 @@ screens::SettingsRow App::updateRow() {
 // root's first write lands. A refusal is said in the row: the unit is not
 // in this image, or polkit said no.
 void App::startUpdate(bool download, bool automatic) {
+    // ROOM FOR THE UPDATE FIRST (#766): its download lands on the console's
+    // own drive, on the filesystem the cache is on, so the cache is cleared
+    // down to the room the drive keeps for the system and saves
+    // (cache::keptFree). Nothing is cleared on a drive that already has it,
+    // which is the ordinary case and costs one look. Not while a game comes
+    // down or is played, whose own room check keeps the same room and whose
+    // files are open.
+    if (download && !launchJob.busy() && !playing && !standaloneRun.active())
+        cache::makeRoom(storage::root(), 0);
     std::string why;
     update::Status said;
     said.download = download;
