@@ -15,11 +15,15 @@
 //
 // OFF IS THE CAMERA'S USB CONFIGURATION TAKEN AWAY, after the kernel's webcam
 // driver has let go of it, and on is the configuration given back. The seat's
-// user may do both, by the udev rule 72-cabinetos-kinect.rules. ONCE IS NOT
-// ENOUGH: about four seconds after most switch-offs the camera drops off the
-// bus by itself and comes back three seconds later switched on, so the console
-// switches it off whenever it finds it on. The second time holds (45 s
-// watched, 2026-12-25).
+// user may do both, by the udev rule 72-cabinetos-kinect.rules.
+//
+// RESET FIRST. Switched off as it is, a camera that has been on for a few
+// seconds stops answering, drops off the bus five seconds later and comes back
+// switched on, again and again for one to three minutes, in which the guns
+// have no room. After a USB reset it stays off: eleven times of eleven, against
+// none of three in 75 s without (the reference console, 2026-12-26). One found
+// on at any other time, as a console that starts finds it, is switched off all
+// the same.
 //
 // NEVER QUICKLY. A camera on is a webcam to Linux, which the sound service
 // opens as it appears; one gone again within a moment had that service stop

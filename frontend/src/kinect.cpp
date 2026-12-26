@@ -115,14 +115,18 @@ bool switchCameraTo(const std::string& camera, bool on) {
     const int fd = openDevice(camera);
     if (fd < 0) return false;
     // The kernel's driver lets go of each interface first, or the
-    // configuration is refused as in use.
-    if (!on)
+    // configuration is refused as in use; then the reset, or off does not hold
+    // (RESET FIRST, kinect.h).
+    if (!on) {
         for (int i = 0; i < 2; ++i) {
             usbdevfs_ioctl let{};
             let.ifno = i;
             let.ioctl_code = USBDEVFS_DISCONNECT;
             ::ioctl(fd, USBDEVFS_IOCTL, &let);
         }
+        if (::ioctl(fd, USBDEVFS_RESET) < 0)
+            std::fprintf(stderr, "[kinect] the camera was not reset: %s\n", std::strerror(errno));
+    }
     int config = on ? 1 : -1;
     const bool ok = ::ioctl(fd, USBDEVFS_SETCONFIGURATION, &config) >= 0;
     if (!ok)
