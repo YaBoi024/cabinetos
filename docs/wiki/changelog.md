@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## Next
+## 2026.12.26 {#v2026-12-26}
 
 - **New:** Xbox 360 games that need a Kinect, played with a real one. This is
   experimental: some games may not start, or may lose sight of you. Plug in a

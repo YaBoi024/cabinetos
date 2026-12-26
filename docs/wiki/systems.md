@@ -266,6 +266,8 @@ some may not start, or may lose sight of you, until the emulator improves.
    that begin with `L.BiometricSetup.xex` and end in `.xzp`, from the same
    place in the zip: a folder of their own, called for example `Kinect ID`.
    Leave it out if nobody wants it. Every game plays without it.
+   If it doesn't show up in RomM's list, RomM took it for another game, such as
+   Kinect Joy Ride, and hid it behind that one: unmatch it and name it Kinect ID.
 5. **Dance Central 2 and 3** also need a file of keys, `title_keys.toml`, in the
    game's own folder on the server, beside the game. Without it: *No keys for
    this game on the server*.
