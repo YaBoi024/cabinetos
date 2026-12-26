@@ -1,7 +1,7 @@
 // What the standalone emulators' files share: the helpers, defined in
 // standalone.cpp, and each emulator's own entry points, defined in its file.
 // Internal: only standalone.cpp, standalone_eden.cpp, standalone_rpcs3.cpp,
-// standalone_xenia.cpp, standalone_cemu.cpp, standalone_xemu.cpp,
+// standalone_xenia.cpp, standalone_kinect.cpp, standalone_cemu.cpp, standalone_xemu.cpp,
 // standalone_vita3k.cpp, standalone_sm2emu.cpp, standalone_supermodel.cpp,
 // standalone_chihiro.cpp, standalone_lindbergh.cpp and standalone_windows.cpp
 // include it, and the self-tests that read what those write,
@@ -107,12 +107,28 @@ bool rpcs3ReinstallIfGone(const std::string& entryPath, const std::vector<std::s
 std::string xeniaContent(const std::string& saveDir);
 bool prepareXenia(const Emulator& e, const std::string& saveDir, std::string* err);
 bool xeniaBeforeStart(const std::string& entryPath, const std::string& saveDir,
-                      const std::string& player, std::string* err);
+                      const std::string& player, const std::string& xuid, std::string* err);
 // Run::start's arguments for Edge. `full` is Run::start's command so far, the
 // environment entries ending with the program: every environment entry goes in
 // before the program (full.end() - 1), and the game's path is last.
 void xeniaArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
                const std::string& logPath, quality::Level level, const std::string& romPath);
+// What both of Edge's builds are given, signed in as `xuid`, with one's `own`
+// settings; xeniaArgs is this with the ordinary build's.
+void edgeArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
+              const std::string& logPath, quality::Level level, const std::string& romPath,
+              const std::string& xuid, const std::vector<std::string>& own);
+
+// Xbox 360 games that need a Kinect, in Edge's Kinect build
+// (standalone_kinect.cpp).
+bool prepareKinect(const Emulator& e, const std::string& saveDir, bool* missingUpdate,
+                   std::string* err);
+bool kinectBeforeStart(const std::string& entryPath, const std::string& saveDir,
+                       const std::string& player, std::string* err);
+void kinectArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
+                const std::string& logPath, quality::Level level, const std::string& romPath);
+// What an exit code of its own means; false for any other.
+bool kinectEnd(int exitCode, Run::End* end);
 
 // Wii U (standalone_cemu.cpp).
 std::string cemuMlc(const std::string& saveDir);

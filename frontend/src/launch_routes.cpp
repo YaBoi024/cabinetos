@@ -15,13 +15,16 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -33,6 +36,7 @@
 #include "dirsave.h"
 #include "disc.h"
 #include "fileio.h"
+#include "kinect.h"
 #include "library.h"
 #include "lightgun.h"
 #include "lindberghprograms.h"
@@ -47,6 +51,7 @@
 #include "updates.h"
 #include "wii.h"
 #include "wiimii.h"
+#include "xex.h"
 
 // How many things are in a directory. Used once, to decide whether a download
 // left anything behind it when the core turned out to read its own archive.
@@ -218,6 +223,56 @@ static bool pickArcade(LaunchJob& job, const std::string& fileName, const arcade
     return true;
 }
 
+// WHICH OF XENIA'S TWO BUILDS AN XBOX 360 GAME PLAYS IN, asked again of the
+// file itself now it is on the disk (xex.h, #890): one RomM could not be asked
+// about, or whose packed file only shows what it is once unpacked, was taken
+// for an ordinary game. False when the job has ended: it needs a Kinect and
+// none that works is here.
+static bool pickKinect(LaunchJob& job) {
+    uint64_t size = 0;
+    cab::ReadFn read;
+    cab::xex::Header h;
+    if (!cab::xex::openFile(job.romPath, &size, &read) || !cab::xex::gameHeader(size, read, &h))
+        return true;
+    const std::string title = cab::xex::kinectTitle(h);
+    bool known = false;
+    if (cab::xex::rememberedKinectTitle(job.romId, &known) != title || !known)
+        cab::xex::rememberKinectTitle(job.romId, title);
+    const char* core = title.empty() ? "xenia" : "xenia-kinect";
+    if (job.coreName != core) {
+        std::fprintf(stderr, "[xbox360] %s plays on %s, by its own mark\n", job.title.c_str(), core);
+        job.coreName = core;
+    }
+    if (title.empty() || !job.playWhenReady || cab::kinect::here() == cab::kinect::Here::Ready)
+        return true;
+    job.message = "Needs a Kinect";
+    job.stage = LaunchJob::Stage::Failed;
+    return false;
+}
+
+// THE KINECT READY FOR THE GAME, the last thing before it starts: the light
+// guns' software gone and the camera on, which App::followKinect asks for once
+// it sees `wantsKinect`. At once or in a second or two when nothing was going
+// on; longest when a Kinect was plugged in or a gun's software started in the
+// seconds before (kinect.cpp, kBounceMs; gunaim.cpp, kSettingsWithinMs). False
+// when the job has ended.
+static bool waitForKinect(LaunchJob& job) {
+    job.wantsKinect = true;
+    for (int i = 0; i < 450; ++i) {
+        if (cancelled(job)) return false;
+        if (cab::kinect::readyForGame()) return true;
+        if (cab::kinect::here() != cab::kinect::Here::Ready) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    const bool gone = cab::kinect::here() != cab::kinect::Here::Ready;
+    std::fprintf(stderr, "[kinect] %s: %s\n", job.title.c_str(),
+                 gone ? "the Kinect was unplugged before it started"
+                      : "the Kinect's camera did not come on");
+    job.message = gone ? "Needs a Kinect" : "Couldn't start this game";
+    job.stage = LaunchJob::Stage::Failed;
+    return false;
+}
+
 // The end of every route: the saves fetched, then Ready, unless a cancel
 // came during either.
 //
@@ -304,8 +359,10 @@ static void finish(LaunchJob& job, romm::Client& client, const storage::User& us
             return;
         }
     }
+    if (job.platformSlug == "xbox360" && !pickKinect(job)) return;
     fetchLaunchSaves(job, client, user);
     if (cancelled(job)) return;
+    if (job.coreName == "xenia-kinect" && job.playWhenReady && !waitForKinect(job)) return;
     job.stage = LaunchJob::Stage::Ready;
 }
 
@@ -829,6 +886,16 @@ void launchWorker(LaunchJob& job, romm::Client& client, const int id, const int 
         const bool away = romm::serverAway();
         if (away) ferr = "the server is away; using what is in bios/";
         const bool listed = !away && client.fetchFirmware(platformId, &firmware, &ferr);
+        // AN ORDINARY XBOX 360 GAME IS NOT GIVEN THE SYSTEM UPDATE, 116 MB
+        // that only the Kinect build takes. One not read yet is.
+        if (bool known = false; job.platformSlug == "xbox360" &&
+                                cab::xex::rememberedKinectTitle(id, &known).empty() && known)
+            firmware.erase(std::remove_if(firmware.begin(), firmware.end(),
+                                          [](const romm::Firmware& f) {
+                                              return cab::standalone::isSystemUpdate(f.fileName,
+                                                                                     f.sizeBytes);
+                                          }),
+                           firmware.end());
         if (listed) {
             // ROOM FOR WHAT IS MISSING FIRST, asked as every fetch asks, on the
             // console's own drive where bios/ is: other games out of the cache

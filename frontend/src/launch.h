@@ -148,6 +148,10 @@ struct LaunchJob {
     bool arcade = false;
     bool arcadePicked = false;
     bool coreChanged = false;
+    // THE START IS WAITING FOR THE KINECT, in a game that needs one: set by the
+    // worker once the game is on the disk (launch_routes.cpp, waitForKinect),
+    // read each frame by App::followKinect.
+    std::atomic<bool> wantsKinect{false};
     // A LIGHT-GUN GAME by the arcade lists (arcadematch::Answer::gun), set
     // with the pick, or a home game by the console's list (`homeGun`), set
     // as the worker finishes: the guns go to its emulator (#575, lightgun.h).

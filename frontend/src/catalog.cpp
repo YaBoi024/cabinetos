@@ -1,6 +1,7 @@
 #include "catalog.h"
 #include "arcadematch.h"
 #include "convert.h"
+#include "kinect.h"
 #include "lindberghprograms.h"
 #include "catalog_internal.h"
 #include "players.h"
@@ -126,6 +127,9 @@ const Entry kTable[] = {
     {"ps3",                  Support::Playable, "rpcs3",           nullptr},
     {"xbox",                 Support::Playable, "xemu",            nullptr},
     {"xbox360",              Support::Playable, "xenia",           nullptr},
+    // And a game that needs a Kinect, by its own mark (xex.h), in Xenia's
+    // Kinect build: per game, in coverageFor below (#890).
+    {"xbox360",              Support::Playable, "xenia-kinect",    nullptr},
     // PlayStation Vita in Vita3K, played as a PlayStation TV (docs/PROJECT.md,
     // open question 49): every game shows, with no greying.
     {"psvita",               Support::Playable, "vita3k",          nullptr},
@@ -166,12 +170,15 @@ const Entry* lookup(const std::string& slug) {
     return nullptr;
 }
 
-// The arcade row for one of the arcade emulators, by manifest name.
-const Entry* arcadeRow(const char* core) {
+// A system's row for one of its emulators, by manifest name.
+const Entry* rowOf(const char* slug, const char* core) {
     for (const Entry& e : kTable)
-        if (eq(e.slug, "arcade") && std::strcmp(e.core, core) == 0) return &e;
+        if (eq(e.slug, slug) && std::strcmp(e.core, core) == 0) return &e;
     return nullptr;
 }
+
+// The arcade row for one of the arcade emulators.
+const Entry* arcadeRow(const char* core) { return rowOf("arcade", core); }
 
 }  // namespace
 
@@ -396,7 +403,7 @@ Coverage coverageFor(const romm::Platform& p) {
 }
 bool judgesEachGame(const std::string& slug) {
     return arcadematch::isArcadeSlug(slug) || slug == "dc" || slug == "wii" || slug == "wiiu" ||
-           convert::handles(slug);
+           slug == "xbox360" || convert::handles(slug);
 }
 
 Coverage coverageFor(const romm::Game& g) {
@@ -447,6 +454,20 @@ Coverage coverageFor(const romm::Game& g) {
                 c.support = Support::NeedsController;
                 c.reason = "Needs a Wii U GamePad";
                 break;
+        }
+    }
+    // An Xbox 360 game that needs a Kinect plays in Xenia's Kinect build, while
+    // one that works here is plugged in (kinect.h, #890): greyed otherwise, and
+    // lit as it comes. Not while a stream plays, as for a Wii Remote: the
+    // Kinect is by the TV.
+    if (g.platformSlug == "xbox360" && !g.kinectTitle.empty()) {
+        c = answer(rowOf("xbox360", "xenia-kinect"));
+        const cab::kinect::Here here = cab::kinect::here();
+        if (c.support == Support::Playable &&
+            (here != cab::kinect::Here::Ready || players::streaming())) {
+            c.support = Support::NeedsController;
+            c.reason = here == cab::kinect::Here::Unsupported ? "Slim Kinect not supported yet"
+                                                              : "Needs a Kinect";
         }
     }
     // A FORMAT ITS EMULATOR CANNOT OPEN plays when RomM converts it, and is

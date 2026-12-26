@@ -12,6 +12,7 @@
 #include "fileio.h"
 #include "quality.h"
 #include "storage.h"
+#include "x360profile.h"
 
 #include <stdlib.h>
 
@@ -276,6 +277,36 @@ int settingsTest() {
         const std::string two = givenTwice(args);
         check(args.size() > 20 && two.empty(),
               "Edge's command line" + at + (two.empty() ? "" : ": " + two + " twice"));
+
+        // ---- And its Kinect build's (#890), which has not four of those
+        // settings and would quit on one, and is given its own
+        std::vector<std::string> kinect = {"xenia_edge"};
+        kinectArgs(kinect, home(*find("xenia-kinect")), save, root + "/kinect.log", level,
+                   "/games/game.iso");
+        auto given = [](const std::vector<std::string>& in, const std::string& start) {
+            return std::any_of(in.begin(), in.end(),
+                               [&](const std::string& a) { return a.rfind(start, 0) == 0; });
+        };
+        const std::string kinectTwo = givenTwice(kinect);
+        bool lacking = false, same = true;
+        for (const char* gone : {"--render_target_path=", "--xenos_sample_positions=",
+                                 "--window_offset_in_edram=", "--mount_scratch="}) {
+            lacking = lacking || given(kinect, gone);
+            same = same && given(args, gone);
+        }
+        check(kinectTwo.empty() && !lacking && same,
+              "the Kinect build's, without the four settings it has not, which the ordinary "
+              "one still gets" + at);
+        check(given(kinect, "--system_update_file=") &&
+                  given(kinect, "--quit_on_title_exit=true") &&
+                  given(kinect, "--network_live_local_only=true") &&
+                  given(kinect, "--check_for_updates=false") &&
+                  given(kinect, "--logged_profile_slot_0_xuid=E03000004B00") &&
+                  !given(args, "--system_update_file=") &&
+                  given(args, std::string("--logged_profile_slot_0_xuid=") + x360profile::kXuid) &&
+                  kinect.back() == "/games/game.iso",
+              "the system update, its own ending, no network and the person's own profile, "
+              "and none of it to the ordinary one" + at);
     }
 
     // ---- Lindbergh: Linux Loader's command line (2026-12-14). Initial D

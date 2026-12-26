@@ -1,0 +1,13 @@
+# The Kinect for Xbox 360, model 1414 (#890): the console switches its camera
+# on and off and puts its light out itself (frontend/src/kinect.cpp), and
+# Xenia's Kinect build, which runs as the same user, reads its cameras and
+# microphones. All of it is through the USB device nodes, which are root's to
+# write by default; the seat's user gets them, as systemd gives a pad its input
+# node. Its motor and light, 045E:02B0, its microphones, 02AD, and its camera,
+# 02AE. The slim model's camera has the same id, and the console switches that
+# off as well.
+# After 70-uaccess.rules; before 73-seat-late.rules, which turns the tag into
+# the grant.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="045e", ATTR{idProduct}=="02b0", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="045e", ATTR{idProduct}=="02ad", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="045e", ATTR{idProduct}=="02ae", TAG+="uaccess"

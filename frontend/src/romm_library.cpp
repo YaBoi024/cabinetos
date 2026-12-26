@@ -9,6 +9,7 @@
 
 #include "romm_internal.h"
 #include "wiiu.h"
+#include "xex.h"
 
 #include <json-c/json.h>
 
@@ -195,6 +196,10 @@ bool gameFromJson(const std::string& json, Game* out) {
         bool known = false;
         out->productCode = wiiu::rememberedCode(out->id, &known);
     }
+    if (ok && out->platformSlug == "xbox360") {
+        bool known = false;
+        out->kinectTitle = cab::xex::rememberedKinectTitle(out->id, &known);
+    }
     return ok;
 }
 
@@ -370,7 +375,7 @@ bool Client::fetchRoms(const std::string& filter, int limit,
             out->push_back(std::move(g));
     }
     json_object_put(root);
-    fillWiiCodes(*out);
+    fillCodes(*out);
     return true;
 }
 
@@ -389,9 +394,10 @@ bool Client::fetchGame(int romId, Game* out, std::string* err, bool* notFound) {
     if (!ok && err) *err = "rom response did not parse as a game";
     if (ok) {
         std::vector<Game> one{*out};
-        fillWiiCodes(one);
+        fillCodes(one);
         out->titleId = one[0].titleId;
         out->productCode = one[0].productCode;
+        out->kinectTitle = one[0].kinectTitle;
     }
     return ok;
 }
@@ -505,7 +511,7 @@ bool Client::fetchGames(int platformId, std::vector<Game>* out, std::string* err
                 out->push_back(std::move(g));
         }
         json_object_put(root);
-        fillWiiCodes(*out, first);
+        fillCodes(*out, first);
 
         // Said after each page rather than at the end: a library of sixteen
         // hundred arrives in four of these and the screen waiting on it has
@@ -646,7 +652,7 @@ bool Client::fetchFiltered(const std::string& filter, int limit, std::vector<Gam
             out->push_back(std::move(g));
     }
     json_object_put(root);
-    fillWiiCodes(*out);
+    fillCodes(*out);
     return true;
 }
 

@@ -40,6 +40,7 @@
 #include "gpu.h"
 #include "gunaim.h"
 #include "guncamera.h"
+#include "kinect.h"
 #include "lightgun.h"
 #include "lightgun_games.h"
 #include "offline_sync.h"
@@ -185,6 +186,9 @@ std::optional<int> App::startDisplay() {
     // stops any copy a console before this one left running, then starts each
     // gun's copy to load its settings.
     gunaim::start();
+    // The Kinect's camera, off at every moment but a Kinect game's
+    // (kinect.h).
+    cab::kinect::start();
     arcadematch::setGunReady([](const char* core) {
         return lightgun::readyFor(core) ||
                (lightgun::playable() && cab::standalone::takesGuns(core));

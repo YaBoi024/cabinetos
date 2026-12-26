@@ -107,6 +107,7 @@ void App::runFrameLoop() {
         resumeNavScript();
         followRemotesInGame();
         followGunsInGame();
+        followKinect();
         followGunCalibration(dt);
         if (playing) {
             cab::Core& core = cab::Core::shared();

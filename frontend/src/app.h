@@ -2762,6 +2762,9 @@ struct App {
     // play.cpp
     void followRemotesInGame();
     void followGunsInGame();
+    // standalone_play.cpp
+    void followKinect();
+    bool kinectGameRuns() const;
     // A LIGHT-GUN GAME HAS THE SCREEN (#575), paused or not: a core's, given
     // a gun's device (GameSession::gunDevice) with a gun in (cab::Core::gunsIn:
     // in a home game no gun started, once a gun's trigger brought it in), or

@@ -1172,8 +1172,10 @@ int savePickTest() {
                   catalog::saveForm("beetle_ngp", "neo-geo-pocket-color").sigil == "mednafen_ngp" &&
                   catalog::saveForm("fbneo_libretro", "arcade").sigil == "fbneo" &&
                   catalog::saveForm("gambatte", "gb").sigil == "gambatte" &&
-                  catalog::saveForm("xenia", "xbox360").sigil == "xenia_edge",
-              "the core's name in Sigil's spelling, the four that differ from the console's");
+                  catalog::saveForm("xenia", "xbox360").sigil == "xenia_edge" &&
+                  catalog::saveForm("xenia-kinect", "xbox360").sigil == "xenia_kinect",
+              "the core's name in Sigil's spelling, the four that differ from the console's, "
+              "and the Kinect build's, which Sigil has not");
         check(catalog::saveForm("melonds", "nds").sameCoreOnly &&
                   catalog::saveForm("mgba", "gba").sameCoreOnly &&
                   catalog::saveForm("picodrive", "sega32").sameCoreOnly &&

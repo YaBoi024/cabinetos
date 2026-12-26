@@ -1,7 +1,8 @@
 // The Xbox 360 profile the console signs in for every game, in Xenia Edge's
 // own file format.
 //
-// ONE PROFILE ID, FOR GOOD, ON EVERY CONSOLE. Measured on the A9 2026-09-29:
+// ONE PROFILE ID, FOR GOOD, ON EVERY CONSOLE, but in the games that need a
+// Kinect (personXuid, below). Measured on the A9 2026-09-29:
 // Forza Horizon 2 calls its save "tampered" under any profile ID but the one
 // it was made under, and loads it when copied in under its own. So every
 // console, and every person on it, uses `kXuid`, and it must never change: a
@@ -32,6 +33,13 @@ namespace cab::x360profile {
 // E03 is an offline profile, as Xenia makes them; 43414231 is "CAB1".
 constexpr const char* kXuid = "E030000043414231";
 
+// A PERSON'S OWN PROFILE ID, in the games that need a Kinect (#890): two
+// people can be signed in to one of those at once, so they cannot share kXuid.
+// E03 again, then "K" and the person's number on RomM, which every console
+// knows and a new name does not change; Guest is number 0. For good, as kXuid
+// is. E03000004B000001 for RomM's user 1.
+std::string personXuid(int rommUserId);
+
 // The name a game shows for `name`: what an Xbox 360 would accept, letters,
 // digits and single spaces (punctuation becomes a space), at most fifteen
 // characters. "Player" when nothing is left.
@@ -40,7 +48,7 @@ std::string gamertag(const std::string& name);
 // Writes the profile, signed in as `gamertag`, to `path` (its folders made).
 bool writeAccount(const std::string& path, const std::string& gamertag, std::string* err);
 
-// Where the profile goes under a content folder.
-std::string accountPath(const std::string& contentRoot);
+// Where the profile `xuid` goes under a content folder.
+std::string accountPath(const std::string& contentRoot, const std::string& xuid);
 
 }  // namespace cab::x360profile

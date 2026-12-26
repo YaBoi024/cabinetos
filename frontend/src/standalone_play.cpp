@@ -23,6 +23,7 @@
 #include "dirsave.h"
 #include "fightstick.h"
 #include "gunaim.h"
+#include "kinect.h"
 #include "libretro.h"
 #include "lightgun.h"
 #include "overlaywin.h"
@@ -364,6 +365,15 @@ void App::finishStandalone() {
         case cab::standalone::Run::End::NoLicence:
             refuseLaunch("No license for this game on the server");
             break;
+        case cab::standalone::Run::End::NoSystemUpdate:
+            refuseLaunch("No " + launchJob.systemName + " system update on the server");
+            break;
+        case cab::standalone::Run::End::WrongSystemUpdate:
+            refuseLaunch("Wrong " + launchJob.systemName + " system update on the server");
+            break;
+        case cab::standalone::Run::End::NoRoom:
+            refuseLaunch("Not enough space");
+            break;
         case cab::standalone::Run::End::Crashed:
             menuNotice.say("The game closed unexpectedly", Tone::Problem);
             break;
@@ -577,19 +587,21 @@ bool App::takeStandaloneEvent(const SDL_Event& e) {
                 // A PLAYING PAD DROPPING OUT PAUSES THE GAME, as one of ours
                 // does (handleEvent): its player would otherwise be run over
                 // while they find the charger. Any pad resumes. Playing means
-                // used in this game (players::usedInGame), as there.
+                // used in this game (players::usedInGame), as there. NOT IN A
+                // KINECT GAME: a pad put down goes to sleep while its player
+                // dances.
                 const int was = players::playerOf(e.gdevice.which);
                 const bool used = players::usedInGame(e.gdevice.which);
                 players::removed(e.gdevice.which);
-                if (was >= 0 && used) {
+                if (was >= 0 && used && !kinectGameRuns()) {
                     std::fprintf(stderr, "[players] player %d's pad went off: pausing\n",
                                  was + 1);
                     openStandaloneMenu();
                 } else if (was >= 0) {
                     std::fprintf(stderr,
-                                 "[players] player %d's pad went off, not pausing: it was "
-                                 "not used in this game\n",
-                                 was + 1);
+                                 "[players] player %d's pad went off, not pausing: %s\n",
+                                 was + 1,
+                                 used ? "a Kinect game" : "it was not used in this game");
                 }
                 break;
             }
@@ -603,6 +615,26 @@ bool App::takeStandaloneEvent(const SDL_Event& e) {
         return true;
     }
     return false;
+}
+
+bool App::kinectGameRuns() const {
+    return standaloneRun.active() && session.standaloneCore == "xenia-kinect";
+}
+
+// THE KINECT IS ON FOR ITS GAMES ONLY (kinect.h, #890): from the moment a
+// start waits for it, on the launch's worker (LaunchJob::wantsKinect), until
+// the game's emulator has gone. AND ITS PLAYER IS SOMEBODY THERE with no pad in
+// their hands: the picture never dims on them and the whole game counts as
+// played. Once a frame, here and from the frame loop, as followGunsInGame is.
+void App::followKinect() {
+    const LaunchJob::Stage st = launchJob.stage.load();
+    const bool starting = launchJob.wantsKinect.load() && st != LaunchJob::Stage::Idle &&
+                          st != LaunchJob::Stage::Failed;
+    cab::kinect::setWanted(starting || kinectGameRuns());
+    if (kinectGameRuns() && !standalonePaused) {
+        idleWatch.input(clockSeconds());
+        playClock.touch();
+    }
 }
 
 // Every frame while an emulator of its own runs. True when this frame is
@@ -619,6 +651,7 @@ bool App::watchStandalone(float dt) {
     if (standaloneRun.active() && !standalonePaused) {
         followRemotesInGame();
         followGunsInGame();
+        followKinect();
         // Not once a hold above has paused it: the sticks were let go.
         if (session.gunProgram && !standalonePaused) gunsOnPads();
     }

@@ -23,6 +23,7 @@
 #include "convert.h"
 #include "arcadematch.h"
 #include "favorites.h"
+#include "kinect.h"
 #include "lightgun.h"
 #include "players.h"
 #include "storage.h"
@@ -235,13 +236,15 @@ unsigned App::whatPlaysNow() {
     return (lightgun::playable() ? 1u : 0u) | (wiiremote::anyPaired() ? 2u : 0u) |
            (wiiremote::anyWithMotionPlus() ? 4u : 0u) | (wiiremote::anyOn() ? 8u : 0u) |
            (wiiremote::anyOnWithMotionPlus() ? 16u : 0u) | (players::streaming() ? 32u : 0u) |
-           (convert::on() ? 64u : 0u);
+           (convert::on() ? 64u : 0u) |
+           (static_cast<unsigned>(cab::kinect::here()) << 7);
 }
 
 // WHAT THE CONSOLE SHOWS FOLLOWS WHAT PLAYS HERE: a light-gun game plays while
 // a gun is there to play with (#575 rule 8), a Wii game that needs a Remote
-// while one is on (#781), and a game in a format its emulator cannot open while
-// RomM converts it (#877), heard once a minute. Otherwise it is greyed in its grid and in Search,
+// while one is on (#781), a game that needs a Kinect while one is plugged in
+// (#890), and a game in a format its emulator cannot open while RomM converts
+// it (#877), heard once a minute. Otherwise it is greyed in its grid and in Search,
 // and left off Home's rows. As that changes (whatPlaysNow), all of them are
 // built again from what is in hand, with no read of RomM: Home's Recent and
 // Favorites (showPlayable), the grid open or under a game's page
@@ -269,9 +272,10 @@ void App::followWhatPlaysOnScreen() {
     const bool search = !searchShown.query.empty() && searchShown.query == searchTyped;
     if (search) showSearchResults(/*again=*/true);
     std::fprintf(stderr,
-                 "[library] what plays changed (a light gun %s, Wii Remote %s, RomM %s): Home's rows %s "
+                 "[library] what plays changed (a light gun %s, Wii Remote %s, Kinect %s, RomM %s): Home's rows %s "
                  "(Recent %zu, Favorites %zu)%s%s\n",
                  there ? "there" : "not there", wiiremote::anyOn() ? "on" : "off",
+                 cab::kinect::here() == cab::kinect::Here::Ready ? "there" : "not there",
                  convert::on() ? "converts" : "does not convert",
                  home ? "changed" : "as they were",
                  shelf.size(), favorites.size(), grid ? ", the grid again" : "",

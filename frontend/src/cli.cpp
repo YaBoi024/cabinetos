@@ -36,6 +36,7 @@
 #include "idle.h"
 #include "launch.h"
 #include "linkup_pad.h"
+#include "kinect.h"
 #include "looks.h"
 #include "netblock.h"
 #include "samenames.h"
@@ -49,6 +50,7 @@
 #include "sunshinelog.h"
 #include "tilt.h"
 #include "tokenrevoke.h"
+#include "xex.h"
 #include "rollback.h"
 #include "update.h"
 #include "vdualsense.h"
@@ -486,6 +488,10 @@ std::optional<int> App::parseCommandLine(int argc, char** argv) {
             return romm::snapshotsTest();
         } else if (SDL_strcmp(argv[i], "--game-codes-test") == 0) {
             return romm::codesTest();
+        } else if (SDL_strcmp(argv[i], "--xbox-kinect-mark-test") == 0) {
+            return cab::xex::test();
+        } else if (SDL_strcmp(argv[i], "--kinect-test") == 0) {
+            return cab::kinect::test();
         } else if (SDL_strcmp(argv[i], "--convert-test") == 0) {
             return convert::test();
         } else if (SDL_strcmp(argv[i], "--whos-playing-test") == 0) {

@@ -398,9 +398,11 @@ private:
     // Gives every Wii and GameCube game in `games` from `first` on a code:
     // RomM's, else one this console read before, else read now off the file
     // (wii.h). And every
-    // Wii U game its product code, which RomM does not have (fillWiiUCode).
-    void fillWiiCodes(std::vector<Game>& games, size_t first = 0) const;
+    // Wii U game its product code, which RomM does not have (fillWiiUCode),
+    // and every Xbox 360 game whether it needs a Kinect (fillKinectTitle).
+    void fillCodes(std::vector<Game>& games, size_t first = 0) const;
     void fillWiiUCode(Game& g) const;
+    void fillKinectTitle(Game& g) const;
     // The file a game's code is read off, its size and a reader of it: the
     // game's own, or one of a folder game's files (romm_codes.cpp, #863);
     // `wua` asks for a Wii U `.wua`. False with `*why` when there is none, and
