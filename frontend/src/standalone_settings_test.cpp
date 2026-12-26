@@ -290,7 +290,15 @@ int settingsTest() {
             return std::any_of(in.begin(), in.end(),
                                [&](const std::string& a) { return a.rfind(start, 0) == 0; });
         };
-        const std::string kinectTwo = givenTwice(kinect);
+        // The Kinect ID setup, by the title in a program with nothing else in it.
+        std::vector<std::string> faces = {"xenia_edge"};
+        std::string setup(0x100, '\0');
+        setup.replace(0, 4, "XEX2").replace(0x14, 12, std::string("\0\0\0\1\0\4\0\6\0\0\0\x40", 12));
+        setup.replace(0x4C, 4, "\x58\x4D\x07\xD7");
+        cab::writeBytes(root + "/faces/BiometricSetup.xex", setup);
+        kinectArgs(faces, kinectHome, root + "/kinect.log", level,
+                   root + "/faces/BiometricSetup.xex");
+        const std::string kinectTwo = givenTwice(kinect) + givenTwice(faces);
         bool lacking = false, same = true;
         for (const char* gone : {"--render_target_path=", "--xenos_sample_positions=",
                                  "--window_offset_in_edram=", "--mount_scratch="}) {
@@ -315,6 +323,13 @@ int settingsTest() {
                   given(keyed, "--title_keys_path=" + root + "/keyed/title_keys.toml"),
               "everybody's folders in one for it, the person's own for the ordinary one, and "
               "a file of keys only where there is one" + at);
+        check(given(kinect, "--kinect_first_player_signed_in=true") &&
+                  !given(kinect, "--framerate_limit=") &&
+                  !given(faces, "--kinect_first_player_signed_in=") &&
+                  given(faces, "--framerate_limit=60") &&
+                  given(faces, "--logged_profile_slot_0_xuid=E03000004B00"),
+              "whoever pressed Play is the first player in a game; the Kinect ID setup asks for "
+              "itself, at 60 frames a second" + at);
     }
 
     // ---- Lindbergh: Linux Loader's command line (2026-12-14). Initial D

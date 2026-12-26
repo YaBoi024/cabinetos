@@ -239,6 +239,10 @@ some may not start, or may lose sight of you, until the emulator improves.
   player picks their name from the game's list, with no PIN. Each person's
   progress goes to their own RomM account. Anyone else plays as a guest, and
   nothing is saved for them.
+- **Kinect ID lets a game know your face,** so it can skip the list of names.
+  Start it once like a game, with a controller at hand, and let it scan your
+  face. Do it on each console you play on. A game doesn't always know you:
+  then pick your name as before.
 - **The Kinect is off outside these games**, so the light guns can stay plugged
   in. The guns are off while a Kinect game runs.
 - **Faces the Kinect learns stay on the console.** They are never sent to your
@@ -258,6 +262,10 @@ some may not start, or may lose sight of you, until the emulator improves.
    called for example `Avatar Editor`, in RomM's Xbox 360 folder. Each person
    makes an avatar in it once, and it is in every Kinect game they play. Without
    one, the console gives them an avatar of its own.
-4. **Dance Central 2 and 3** also need a file of keys, `title_keys.toml`, in the
+4. **For Kinect ID, do the same** with `BiometricSetup.xex` and the two files
+   that begin with `L.BiometricSetup.xex` and end in `.xzp`, from the same
+   place in the zip: a folder of their own, called for example `Kinect ID`.
+   Leave it out if nobody wants it. Every game plays without it.
+5. **Dance Central 2 and 3** also need a file of keys, `title_keys.toml`, in the
    game's own folder on the server, beside the game. Without it: *No keys for
    this game on the server*.

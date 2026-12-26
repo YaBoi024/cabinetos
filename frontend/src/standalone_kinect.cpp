@@ -26,6 +26,7 @@
 
 #include "storage.h"
 #include "x360profile.h"
+#include "xex.h"
 
 #include <algorithm>
 #include <cctype>
@@ -92,6 +93,16 @@ std::string personXuid() { return x360profile::personXuid(storage::currentUser()
 
 std::string contentRoot(const std::string& home) { return home + "/content"; }
 
+// The console's own Kinect ID setup, which saves a person's face for the games
+// to know them by: a game in the Xbox 360 folder, as the Avatar Editor is.
+bool isKinectId(const std::string& romPath) {
+    uint64_t size = 0;
+    ReadFn read;
+    xex::Header h;
+    return xex::openFile(romPath, &size, &read) && xex::gameHeader(size, read, &h) &&
+           xex::kinectTitle(h) == "584D07D7";
+}
+
 }  // namespace
 
 bool prepareKinect(const Emulator& e, const std::string& saveDir, bool* missingUpdate,
@@ -115,15 +126,20 @@ void kinectArgs(std::vector<std::string>& full, const std::string& dir,
         "--system_update_file=" + systemUpdate(),
         "--allow_nui_initialization=true",
         "--allow_avatar_initialization=true",
-        // Whoever pressed Play is the first player the game asks about, with
-        // no list of names.
-        "--kinect_first_player_signed_in=true",
         // Left from inside the game, it closes, and the console is back: no
         // dashboard and no game list of its own.
         "--quit_on_title_exit=true",
         "--check_for_updates=false",
         "--network_live_local_only=true",
     };
+    const bool kinectId = isKinectId(romPath);
+    // Whoever pressed Play is the first player the game asks about, with no
+    // list of names. Not in the Kinect ID setup, which may ask whose face it is.
+    if (!kinectId) own.push_back("--kinect_first_player_signed_in=true");
+    // FOR NOW: the setup draws as fast as it can and loses half the Kinect's
+    // pictures doing it. Take this line out once the build the image pins has
+    // its own fix, https://github.com/MMagTech/xenia-edge/issues/15.
+    if (kinectId) own.push_back("--framerate_limit=60");
     if (const std::string keys = titleKeysBeside(romPath); !keys.empty())
         own.push_back("--title_keys_path=" + keys);
     edgeArgs(full, dir, contentRoot(dir), logPath, level, romPath, personXuid(), own);

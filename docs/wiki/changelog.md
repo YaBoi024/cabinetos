@@ -15,6 +15,9 @@ one you install, so you only ever install the newest.
   ([Kinect games](systems.md#xbox-360-kinect-games), #890).
 - **New:** make an avatar in the Xbox 360's Avatar Editor and it is in every
   Kinect game you play, on every console (#890).
+- **New:** scan your face once in the Xbox 360's Kinect ID, and Kinect games can
+  know who you are when you step in. They don't always yet: when one doesn't,
+  pick your name from its list (#890).
 
 ## 2026.12.25.3 {#v2026-12-25-3}
 
