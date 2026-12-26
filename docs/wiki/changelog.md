@@ -4,6 +4,18 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **New:** Xbox 360 games that need a Kinect, played with a real one. This is
+  experimental: some games may not start, or may lose sight of you. Plug in a
+  Kinect for Xbox 360 (model 1414, not the slim one) and press Play. Whoever
+  pressed Play raises a hand first; the next player picks their name in the
+  game, and everyone's progress goes to their own RomM account. The library's
+  owner puts Microsoft's system update on the server first
+  ([Kinect games](systems.md#xbox-360-kinect-games), #890).
+- **New:** make an avatar in the Xbox 360's Avatar Editor and it is in every
+  Kinect game you play, on every console (#890).
+
 ## 2026.12.25.3 {#v2026-12-25-3}
 
 - **New:** with two or more people on the console, it asks who is playing when

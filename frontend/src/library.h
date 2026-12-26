@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -230,3 +231,11 @@ std::vector<romm::ArchiveMember> rememberedArchive(int romId, const std::string&
 // Either may run on a worker.
 void rememberChannelFiles(int romId, const romm::ChannelFiles& files);
 romm::ChannelFiles rememberedChannelFiles(int romId);
+// THE GAME OF A PLATFORM WHOSE SAVE OTHER GAMES READ, on a launch worker: the
+// Mii Channel for Wii (wiimii.h), the Avatar Editor for Xbox 360
+// (kinectpeople.h), the first that `is` one. Asked of RomM online, and
+// remembered under the setting `key` for when it is away; online and not
+// there, it is forgotten. False when there is none.
+bool findGameWithSave(romm::Client& client, int platformId, const std::string& key,
+                      const char* tag, const std::function<bool(const romm::Game&)>& is,
+                      int* romId, std::string* title);

@@ -125,6 +125,13 @@ std::string personXuid(int rommUserId) {
     return id;
 }
 
+std::string personXuid(const storage::User& who) { return personXuid(who.guest() ? 0 : who.id); }
+
+bool isPersonXuid(const std::string& name) {
+    return name.size() == 16 && name.compare(0, 10, "E03000004B") == 0 &&
+           name.find_first_not_of("0123456789ABCDEF") == std::string::npos;
+}
+
 std::string accountPath(const std::string& contentRoot, const std::string& xuid) {
     return contentRoot + "/" + xuid + "/FFFE07D1/00010000/" + xuid + "/Account";
 }

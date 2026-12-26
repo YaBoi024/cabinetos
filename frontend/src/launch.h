@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "disc.h"
+#include "kinectpeople.h"
 #include "lightgun.h"
 #include "lightgun_games.h"
 #include "romm.h"
@@ -149,7 +150,7 @@ struct LaunchJob {
     bool arcadePicked = false;
     bool coreChanged = false;
     // THE START IS WAITING FOR THE KINECT, in a game that needs one: set by the
-    // worker once the game is on the disk (launch_routes.cpp, waitForKinect),
+    // worker once the game is on the disk (launch_routes.cpp, finish),
     // read each frame by App::followKinect.
     std::atomic<bool> wantsKinect{false};
     // A LIGHT-GUN GAME by the arcade lists (arcadematch::Answer::gun), set
@@ -191,6 +192,9 @@ struct LaunchJob {
     // server nothing. Released once the game is up.
     SaveFetch saves;
     SaveFetch miiSaves;
+    // And in a Kinect game, everybody's avatar and the others' saves
+    // (kinectpeople.h).
+    kinectpeople::Fetched kinectPeople;
 
     std::thread worker;
 
@@ -219,6 +223,11 @@ struct LaunchJob {
 bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
                  const std::string& coreDir, std::string* err,
                  bool playWhenReady = true, bool keepWhenReady = false);
+
+// A game's save as RomM holds it, fetched for a start on the launch worker
+// (saves.h, fetchSaves), on the files its channels are remembered to be on.
+void fetchSavesOf(int romId, romm::Client& client, const storage::User& user, const char* tag,
+                  const OwnForm* own, const std::atomic<bool>* cancel, SaveFetch* out);
 
 // WHAT A DOWNLOADED GAME TAKES AT ITS PEAK (#769), for where beginLaunch puts
 // it and whether it may be kept: the room its route asks before the first

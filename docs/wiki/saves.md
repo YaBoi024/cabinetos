@@ -50,7 +50,10 @@ app. When you leave the game, its save goes up once, if it changed.
   console.
 - PS2 and Dreamcast use one memory card per game. GameCube keeps each save as
   its own `.gci` file, as Dolphin does.
-- Your Miis are copied into every Wii game.
+- Your Miis are copied into every Wii game, and your avatar into every [Kinect
+  game](systems.md#xbox-360-kinect-games).
+- In a Kinect game, everyone who picks their name saves to their own account,
+  whoever pressed Play.
 
 ## The same game on two devices
 

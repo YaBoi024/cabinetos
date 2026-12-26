@@ -206,7 +206,7 @@ std::string dirSaveZipName(const std::string& title);
 // it from there (savepush.h, gather).
 std::string aloneInFolder(const GameSession& sess);
 void finishInterruptedSave(const cab::standalone::Emulator& emu, const std::string& saveDir,
-                           Uploader& up);
+                           const storage::User& who, Uploader& up);
 // A GAME IN A CORE THAT NEVER ENDED (#346, step 9; MMagTech, 2026-11-20): a
 // core that writes its save as files while the game runs (DS, Dreamcast,
 // PlayStation 2, PSP, 3DS, GameCube, Wii, MAME 0.289's high scores) leaves the progress a crash or a
@@ -225,6 +225,9 @@ void finishInterruptedSave(const cab::standalone::Emulator& emu, const std::stri
 // has no such check and goes as the core left it. True when a save went.
 void notePlaying(GameSession& sess);
 bool finishInterruptedPlay(const std::string& saveDir, Uploader& up);
+// Every note left in people's save folders, at start-up, `me` the person the
+// console starts as: which are finished, and as whom, is in saves.cpp.
+void finishInterruptedPlays(const storage::User& me, Uploader& up);
 // The note an emulator run as a program is started with, and the session it
 // reads back as (saves.cpp).
 std::string playingNoteFor(const GameSession& sess, const std::string& saveDir);

@@ -1,14 +1,17 @@
 #include "fileio.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <linux/magic.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 
 namespace cab {
 namespace {
@@ -94,6 +97,18 @@ bool writeBytes(const std::string& path, const std::vector<uint8_t>& data, mode_
 
 bool writeBytes(const std::string& path, const std::string& text, mode_t mode) {
     return writeBytes(path, text.data(), text.size(), mode);
+}
+
+std::vector<std::string> listNames(const std::string& dir) {
+    std::vector<std::string> out;
+    if (DIR* d = ::opendir(dir.c_str())) {
+        while (dirent* e = ::readdir(d))
+            if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0)
+                out.push_back(e->d_name);
+        ::closedir(d);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 int64_t modifiedNs(const std::string& path) {

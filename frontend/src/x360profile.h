@@ -28,6 +28,8 @@
 
 #include <string>
 
+#include "users.h"
+
 namespace cab::x360profile {
 
 // E03 is an offline profile, as Xenia makes them; 43414231 is "CAB1".
@@ -39,6 +41,9 @@ constexpr const char* kXuid = "E030000043414231";
 // knows and a new name does not change; Guest is number 0. For good, as kXuid
 // is. E03000004B000001 for RomM's user 1.
 std::string personXuid(int rommUserId);
+std::string personXuid(const storage::User& who);
+// Whether a folder is named as one of these are.
+bool isPersonXuid(const std::string& name);
 
 // The name a game shows for `name`: what an Xbox 360 would accept, letters,
 // digits and single spaces (punctuation becomes a space), at most fifteen

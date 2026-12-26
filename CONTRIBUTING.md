@@ -532,6 +532,8 @@ runs `checks.yml`, a few seconds each:
   examples. A stale comment on a line no pull request touches is for
   `--whole-tree`, which the skill `check-code-and-docs-agree` runs. Report only
   until 2026-11-10.
+- **Faces in no report** (in `checks.yml`): the diagnostic report must leave
+  out the folder where the Kinect games' emulator keeps saved faces (#890).
 - **Windows Arcade files list** (in `checks.yml`): `cores/arcade-sets.sh
   windowsarcadeloader` makes the list of files the games' Windows setups
   install, from the pinned loader's own installer code, and it must be

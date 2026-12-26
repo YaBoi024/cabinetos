@@ -519,6 +519,13 @@ bool inDirectorySave(const char* core, const std::string& platformSlug,
                (relPath.compare(0, 8, "hiscore/") == 0 && relPath.size() > hi.size() &&
                 relPath.compare(relPath.size() - hi.size(), hi.size(), hi) == 0);
     }
+    // An Xbox 360 game that needs a Kinect: never the faces its emulator saves
+    // (`nui/`, which no save folder holds; standalone_kinect.cpp), nor the pack
+    // of avatar parts some games' discs install into the shared profile, which
+    // is Microsoft's and comes off the disc again.
+    if (core && manifestName(core) == "xenia-kinect")
+        return relPath.compare(0, 4, "nui/") != 0 &&
+               relPath.compare(0, 26, "0000000000000000/FFFE07DF/") != 0;
     // OpenBOR: what each game writes in `<game>/<build>/Saves/` (its
     // progress, scores and settings), and not the learned `.obor_peak_*`
     // files AnyBOR keeps there, the game's logs and screenshots beside it,

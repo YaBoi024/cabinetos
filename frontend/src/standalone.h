@@ -299,6 +299,22 @@ std::vector<const Emulator*> all();
 // fetched for a game known to need no Kinect (launch_routes.cpp).
 bool isSystemUpdate(const std::string& fileName, int64_t sizeBytes);
 
+// THE CONTENT FOLDER A KINECT GAME READS AND WRITES (standalone_kinect.cpp),
+// put together from links before each start, and nothing left in it from the
+// one before: `profiles`, each person's own profile folder by its id; `shared`,
+// the shared profile's; and the saved faces, in the emulator's home.
+struct KinectProfile {
+    std::string xuid;
+    std::string folder;
+};
+bool kinectContent(const Emulator& e, const std::vector<KinectProfile>& profiles,
+                   const std::string& shared, std::string* err);
+// The file of keys Dance Central 2 and 3 cannot read their own data without,
+// beside the game in its folder on RomM: its path, or empty when `romPath`
+// has none beside it. And whether a game, by its title ID, is one of the two.
+std::string titleKeysBeside(const std::string& romPath);
+bool wantsTitleKeys(const std::string& kinectTitle);
+
 // Whether this console has it. First boot installs a Flatpak from Flathub
 // (cabinetos-flatpak-setup), so on a new machine, or one with no internet,
 // the answer can be no for a while or for good. One in the image is there.

@@ -105,9 +105,8 @@ static bool cancelled(LaunchJob& job) {
 // remembers, so the channels are asked for without asking for the game
 // first; RomM is asked when the record has none or one no longer answers,
 // and the record then keeps what it said (library.h).
-static void fetchSavesOf(int romId, romm::Client& client, const storage::User& user,
-                         const char* tag, const OwnForm* own, const std::atomic<bool>* cancel,
-                         SaveFetch* out) {
+void fetchSavesOf(int romId, romm::Client& client, const storage::User& user, const char* tag,
+                  const OwnForm* own, const std::atomic<bool>* cancel, SaveFetch* out) {
     const romm::ChannelFiles known = rememberedChannelFiles(romId);
     fetchSaves(client, user, romId, known, tag, own, cancel, out);
     rememberChannelFiles(romId, out->channelFiles);
@@ -124,6 +123,7 @@ static void fetchSavesOf(int romId, romm::Client& client, const storage::User& u
 // core's saves travel under, as the restores did.
 static void fetchLaunchSaves(LaunchJob& job, romm::Client& client, const storage::User& user) {
     job.saves = job.miiSaves = SaveFetch{};
+    job.kinectPeople = {};
     const char* tag = catalog::saveTag(job.coreName.c_str());
     // Where a Wii game keeps its save, and a stray copy from before out of
     // the way, before anything owed is sent.
@@ -137,9 +137,6 @@ static void fetchLaunchSaves(LaunchJob& job, romm::Client& client, const storage
         job.wiiKind = wii::saveKind(job.titleId, job.romPath, titles);
         setStrayWiiSaveAside(user, job.romId, saveDir, titles, job.titleId, job.wiiKind);
     }
-    // GUEST'S ARE ONLY HERE (guest.h), so RomM is asked for none and the start
-    // is from what this console has, as for a core whose saves never travel.
-    if (user.guest()) return;
     // The form this core reads its save in, for another emulator's save
     // asked of RomM (saves.h, OwnForm): the files it writes, named after the
     // file it is handed, as restoreBeforeLoad finds them.
@@ -156,6 +153,14 @@ static void fetchLaunchSaves(LaunchJob& job, romm::Client& client, const storage
                                        job.romPath.substr(job.romPath.find_last_of('/') + 1),
                                        job.arcade);
     if (own.form.sigil == "eden") own.switchDump = job.romPath;
+    // A KINECT GAME'S ARE EVERYBODY'S, for a start only, whoever pressed Play:
+    // Guest too.
+    if (job.coreName == "xenia-kinect" && job.playWhenReady)
+        kinectpeople::fetch(client, user, job.romId, job.platformId, tag, own, &job.cancel,
+                            &job.kinectPeople);
+    // GUEST'S ARE ONLY HERE (guest.h), so RomM is asked for none and the start
+    // is from what this console has, as for a core whose saves never travel.
+    if (user.guest() || job.cancel.load()) return;
     fetchSavesOf(job.romId, client, user, tag, &own, &job.cancel, &job.saves);
     if (job.cancel.load() || job.platformSlug != "wii" || job.coreName != "dolphin" ||
         wii::isMiiChannel(job.titleId))
@@ -227,7 +232,7 @@ static bool pickArcade(LaunchJob& job, const std::string& fileName, const arcade
 // file itself now it is on the disk (xex.h, #890): one RomM could not be asked
 // about, or whose packed file only shows what it is once unpacked, was taken
 // for an ordinary game. False when the job has ended: it needs a Kinect and
-// none that works is here.
+// none that works is here, or keys it has not got.
 static bool pickKinect(LaunchJob& job) {
     uint64_t size = 0;
     cab::ReadFn read;
@@ -243,21 +248,27 @@ static bool pickKinect(LaunchJob& job) {
         std::fprintf(stderr, "[xbox360] %s plays on %s, by its own mark\n", job.title.c_str(), core);
         job.coreName = core;
     }
-    if (title.empty() || !job.playWhenReady || cab::kinect::here() == cab::kinect::Here::Ready)
+    if (title.empty() || !job.playWhenReady) return true;
+    // THE TWO GAMES THAT CANNOT READ THEIR OWN DATA WITHOUT A FILE OF KEYS
+    // (standalone.h, titleKeysBeside) say so before they start, as a PS3 game
+    // with no licence does.
+    const bool here = cab::kinect::here() == cab::kinect::Here::Ready;
+    if (here && (!cab::standalone::wantsTitleKeys(title) ||
+                 !cab::standalone::titleKeysBeside(job.romPath).empty()))
         return true;
-    job.message = "Needs a Kinect";
+    job.message = here ? "No keys for this game on the server" : "Needs a Kinect";
     job.stage = LaunchJob::Stage::Failed;
     return false;
 }
 
 // THE KINECT READY FOR THE GAME, the last thing before it starts: the light
 // guns' software gone and the camera on, which App::followKinect asks for once
-// it sees `wantsKinect`. At once or in a second or two when nothing was going
-// on; longest when a Kinect was plugged in or a gun's software started in the
+// it sees `wantsKinect`, set before everybody's saves are fetched so that it
+// wakes meanwhile. At once or in a second or two when nothing was going on;
+// longest when a Kinect was plugged in or a gun's software started in the
 // seconds before (kinect.cpp, kBounceMs; gunaim.cpp, kSettingsWithinMs). False
 // when the job has ended.
 static bool waitForKinect(LaunchJob& job) {
-    job.wantsKinect = true;
     for (int i = 0; i < 450; ++i) {
         if (cancelled(job)) return false;
         if (cab::kinect::readyForGame()) return true;
@@ -360,9 +371,11 @@ static void finish(LaunchJob& job, romm::Client& client, const storage::User& us
         }
     }
     if (job.platformSlug == "xbox360" && !pickKinect(job)) return;
+    const bool kinectGame = job.coreName == "xenia-kinect" && job.playWhenReady;
+    job.wantsKinect = kinectGame;
     fetchLaunchSaves(job, client, user);
     if (cancelled(job)) return;
-    if (job.coreName == "xenia-kinect" && job.playWhenReady && !waitForKinect(job)) return;
+    if (kinectGame && !waitForKinect(job)) return;
     job.stage = LaunchJob::Stage::Ready;
 }
 

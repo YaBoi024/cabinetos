@@ -113,9 +113,10 @@ bool xeniaBeforeStart(const std::string& entryPath, const std::string& saveDir,
 // before the program (full.end() - 1), and the game's path is last.
 void xeniaArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
                const std::string& logPath, quality::Level level, const std::string& romPath);
-// What both of Edge's builds are given, signed in as `xuid`, with one's `own`
-// settings; xeniaArgs is this with the ordinary build's.
-void edgeArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
+// What both of Edge's builds are given, signed in as `xuid`, its content root
+// `content`, with one's `own` settings; xeniaArgs is this with the ordinary
+// build's.
+void edgeArgs(std::vector<std::string>& full, const std::string& dir, const std::string& content,
               const std::string& logPath, quality::Level level, const std::string& romPath,
               const std::string& xuid, const std::vector<std::string>& own);
 
@@ -125,7 +126,7 @@ bool prepareKinect(const Emulator& e, const std::string& saveDir, bool* missingU
                    std::string* err);
 bool kinectBeforeStart(const std::string& entryPath, const std::string& saveDir,
                        const std::string& player, std::string* err);
-void kinectArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
+void kinectArgs(std::vector<std::string>& full, const std::string& dir,
                 const std::string& logPath, quality::Level level, const std::string& romPath);
 // What an exit code of its own means; false for any other.
 bool kinectEnd(int exitCode, Run::End* end);

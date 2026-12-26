@@ -281,8 +281,11 @@ int settingsTest() {
         // ---- And its Kinect build's (#890), which has not four of those
         // settings and would quit on one, and is given its own
         std::vector<std::string> kinect = {"xenia_edge"};
-        kinectArgs(kinect, home(*find("xenia-kinect")), save, root + "/kinect.log", level,
-                   "/games/game.iso");
+        const std::string kinectHome = home(*find("xenia-kinect"));
+        kinectArgs(kinect, kinectHome, root + "/kinect.log", level, "/games/game.iso");
+        std::vector<std::string> keyed = {"xenia_edge"};
+        cab::writeBytes(root + "/keyed/title_keys.toml", std::string("keys"));
+        kinectArgs(keyed, kinectHome, root + "/kinect.log", level, root + "/keyed/game.iso");
         auto given = [](const std::vector<std::string>& in, const std::string& start) {
             return std::any_of(in.begin(), in.end(),
                                [&](const std::string& a) { return a.rfind(start, 0) == 0; });
@@ -307,6 +310,11 @@ int settingsTest() {
                   kinect.back() == "/games/game.iso",
               "the system update, its own ending, no network and the person's own profile, "
               "and none of it to the ordinary one" + at);
+        check(given(kinect, "--content_root=" + kinectHome + "/content") &&
+                  given(args, "--content_root=" + save) && !given(kinect, "--title_keys_path=") &&
+                  given(keyed, "--title_keys_path=" + root + "/keyed/title_keys.toml"),
+              "everybody's folders in one for it, the person's own for the ordinary one, and "
+              "a file of keys only where there is one" + at);
     }
 
     // ---- Lindbergh: Linux Loader's command line (2026-12-14). Initial D

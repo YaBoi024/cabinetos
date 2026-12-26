@@ -223,8 +223,9 @@ bool xeniaBeforeStart(const std::string& entryPath, const std::string& saveDir,
 }
 
 // Run::start's arguments for Edge, in the order standalone_internal.h states:
-// `own` are the settings only one of its two builds is given.
-void edgeArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
+// `content` is its content root, `own` the settings only one of its two builds
+// is given.
+void edgeArgs(std::vector<std::string>& full, const std::string& dir, const std::string& content,
               const std::string& logPath, quality::Level level, const std::string& romPath,
               const std::string& xuid, const std::vector<std::string>& own) {
     // ONLY THE VIRTUAL CONTROLLERS, as for xemu: Edge's menus read
@@ -242,7 +243,7 @@ void edgeArgs(std::vector<std::string>& full, const std::string& dir, const std:
     // integration's own, and nothing else. Names are Edge's cvars.
     for (const std::string& a : std::vector<std::string>{
              "--storage_root=" + dir,
-             "--content_root=" + xeniaContent(saveDir),
+             "--content_root=" + content,
              "--log_file=" + logPath,
              "--log_to_stdout=false",
              "--logged_profile_slot_0_xuid=" + xuid,
@@ -281,7 +282,7 @@ void edgeArgs(std::vector<std::string>& full, const std::string& dir, const std:
 // the Kinect build has none of these four.
 void xeniaArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
                const std::string& logPath, quality::Level level, const std::string& romPath) {
-    edgeArgs(full, dir, saveDir, logPath, level, romPath, x360profile::kXuid,
+    edgeArgs(full, dir, xeniaContent(saveDir), logPath, level, romPath, x360profile::kXuid,
              {
                  "--render_target_path=performance",
                  // UNREAL ENGINE 3'S TILED ANTI-ALIASING (Gears of War, Mass

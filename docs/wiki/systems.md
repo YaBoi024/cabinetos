@@ -55,7 +55,7 @@ Find your system in the list. Below it:
 | Wii | `wii` | Dolphin | rvz, iso, wbfs, wia, ciso, wad | None. See [Wii](#wii-and-wii-u) |
 | Wii U | `wiiu` | Cemu | wua | None (a `.wua` is already decrypted) |
 | Xbox | `xbox` | xemu | iso, xiso | **Required:** the MCPX boot ROM (512 bytes, for example `mcpx_1.0.bin`) and a flash BIOS (256 KB, 512 KB or 1 MB), recognised by contents, any names |
-| Xbox 360 | `xbox360` | Xenia | iso, xex, zar, LIVE and CON packages | None |
+| Xbox 360 | `xbox360` | Xenia | iso, xex, zar, LIVE and CON packages | None. Kinect games need Microsoft's system update: see [Kinect games](#xbox-360-kinect-games) |
 
 ## How the console finds your games
 
@@ -220,3 +220,44 @@ in the console's built-in emulators. In these games:
 - **Tilting the GamePad:** with a controller that has motion sensors (PS4,
   PS5, Switch), player 1 tilts or turns it where a game asks you to move the
   GamePad. See [Motion](controllers.md#motion).
+
+## Xbox 360 Kinect games
+
+**This is experimental.** Games made for the Kinect play with a real one, and
+some may not start, or may lose sight of you, until the emulator improves.
+
+- **Which Kinect:** the one for Xbox 360, model 1414, with its power supply,
+  plugged into the PC. The slim one, model 1473, doesn't work yet: *Slim
+  Kinect not supported yet*. The model is on the label underneath.
+- **Which games:** the ones that need a Kinect. Without one plugged in they are
+  greyed, *Needs a Kinect*, and so they are during Remote Play. A game that can
+  also be played with a controller plays with the controller only.
+- **Whoever pressed Play raises a hand first.** The game takes the first hand
+  it sees for theirs. If it took somebody else's, hold your left arm out to
+  the side to open the Kinect's own menu, and choose **Sign in**.
+- **Everyone with an account on the console can play as themselves.** The next
+  player picks their name from the game's list, with no PIN. Each person's
+  progress goes to their own RomM account. Anyone else plays as a guest, and
+  nothing is saved for them.
+- **The Kinect is off outside these games**, so the light guns can stay plugged
+  in. The guns are off while a Kinect game runs.
+- **Faces the Kinect learns stay on the console.** They are never sent to your
+  server or put in a report.
+
+### Setting it up, for the library's owner
+
+1. **Download Microsoft's system update** from Microsoft:
+   [SystemUpdate_17559_USB.zip](https://download.microsoft.com/download/8/f/4/8f456817-e264-4207-9b95-6efc990fee98/SystemUpdate_17559_USB.zip)
+   (116 MB). Every Kinect game needs it.
+2. **Put the zip in RomM as Xbox 360 firmware**, as it is. The console fetches
+   it at the first launch. Without it: *No Xbox 360 system update on the
+   server*.
+3. **For avatars, add the Avatar Editor as a game.** Open the zip. In its
+   `$SystemUpdate` folder are `AvatarEditor.xex` and three files that begin
+   with `L.AvatarEditor.xex` and end in `.xzp`. Put those four in one folder,
+   called for example `Avatar Editor`, in RomM's Xbox 360 folder. Each person
+   makes an avatar in it once, and it is in every Kinect game they play. Without
+   one, the console gives them an avatar of its own.
+4. **Dance Central 2 and 3** also need a file of keys, `title_keys.toml`, in the
+   game's own folder on the server, beside the game. Without it: *No keys for
+   this game on the server*.

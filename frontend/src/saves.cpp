@@ -1100,19 +1100,31 @@ void syncDirSave(GameSession& sess) {
 // place, is how an Xbox game's saves reach the server when another person's
 // start brought them off the drive into this person's folder
 // (App::recoverDriveSaves, #484).
-void finishInterruptedSave(const cab::standalone::Emulator& emu,
-                           const std::string& saveDir, Uploader& up) {
+//
+// ONLY WHAT WAS WRITTEN SINCE, WHERE THE NOTE SAYS SINCE WHEN: that of
+// somebody a Kinect game listed beside the one who pressed Play
+// (kinectpeople.h). They may never have played, and a folder nothing was
+// written in is no save of theirs.
+void finishInterruptedSave(const cab::standalone::Emulator& emu, const std::string& saveDir,
+                           const storage::User& who, Uploader& up) {
     GameSession owed = sessionOfPlayingNote(cab::standalone::playingNote(saveDir));
     owed.saveDir = saveDir;
-    owed.dirSaveRoot = cab::standalone::saveRoot(emu, saveDir);   // no baseline: all of it
+    owed.dirSaveRoot = cab::standalone::saveRoot(emu, saveDir);
     owed.dirSaveCore = emu.core;
     owed.dirSavePlatform = owed.platformSlug;
     owed.dirSaveProfile = cab::standalone::saveProfile(emu);
-    std::fprintf(stderr, "[save] %s was never zipped after its last game; sending it all\n",
-                 saveDir.c_str());
+    if (owed.playingSince > 0) {
+        for (const cab::DirEntry& e : listDirSave(owed))
+            if (e.mtimeNs <= owed.playingSince) owed.dirAtLaunch.push_back(e);
+        std::fprintf(stderr, "[save] %s was never looked at after its last game; sending it if "
+                             "that wrote in it\n", saveDir.c_str());
+    } else {   // no baseline: all of it
+        std::fprintf(stderr, "[save] %s was never zipped after its last game; sending it all\n",
+                     saveDir.c_str());
+    }
     if (owed.romId > 0 && !owed.title.empty()) {
         syncDirSave(owed);
-        savepush::leave(owed, storage::currentUser(), up);
+        savepush::leave(owed, who, up);
     }
     cab::standalone::finished(emu, saveDir);
 }
@@ -1181,6 +1193,37 @@ bool finishInterruptedPlay(const std::string& saveDir, Uploader& up) {
     savepush::leave(sess, who, up);
     cab::standalone::removePlayingNote(saveDir);
     return changed;
+}
+
+// THE NOTES LEFT IN `saves/<platform>/<rom id>/<core>/`: an Xbox 360, Wii U,
+// Switch, PS3, Vita, Model 2 or Model 3 game's (`notesPlaying`, the emulator
+// writes there), an Xbox game's or a table's whose saves another person's
+// start brought out for them (App::recoverDriveSaves), and a game's in a core
+// whose save is files (notePlaying: DS, Dreamcast, PlayStation 2, PSP, 3DS,
+// GameCube, Wii, Saturn's backup cartridge). Only this person's; anyone else's
+// is finished when they next start that game here, or the console starts as
+// them. BUT IN A KINECT GAME'S FOLDER, everybody's: all of them were in the
+// game that was cut off, whoever pressed Play (kinectpeople.h), and each one's
+// goes up as them.
+void finishInterruptedPlays(const storage::User& me, Uploader& up) {
+    std::vector<storage::User> people = storage::knownUsers();
+    if (std::none_of(people.begin(), people.end(),
+                     [&](const storage::User& u) { return u.id == me.id; }))
+        people.push_back(me);
+    for (const storage::User& who : people) {
+        const std::string saves = storage::userDir(who) + "/saves";
+        for (const std::string& platform : cab::listNames(saves))
+            for (const std::string& rom : cab::listNames(saves + "/" + platform))
+                for (const std::string& core : cab::listNames(saves + "/" + platform + "/" + rom)) {
+                    if (who.id != me.id && core != "xenia-kinect") continue;
+                    const std::string dir = saves + "/" + platform + "/" + rom + "/" + core;
+                    if (!cab::standalone::hasPlayingNote(dir)) continue;
+                    if (const cab::standalone::Emulator* program = cab::standalone::find(core))
+                        finishInterruptedSave(*program, dir, who, up);
+                    else
+                        finishInterruptedPlay(dir, up);
+                }
+    }
 }
 
 // THE NOTE AN EMULATOR RUN AS A PROGRAM IS STARTED WITH (standalone.h), and

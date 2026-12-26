@@ -37,6 +37,9 @@ last has a dot.
 **Make player 2** (or 1). The swap lasts until a gun is unplugged or the
 console restarts. To make it permanent, swap the two USB plugs.
 
+**With a Kinect:** both can stay plugged in. The guns are off while a [Kinect
+game](systems.md#xbox-360-kinect-games) runs, and come back when it ends.
+
 **If the second gun doesn't aim at all:** plug the two guns into ports on
 different USB controllers in the PC, for example one in the front and one in
 the back. Some PCs can't run two gun cameras on one USB controller.

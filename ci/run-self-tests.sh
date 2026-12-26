@@ -116,6 +116,7 @@ TESTS=(
     --game-codes-test
     --xbox-kinect-mark-test
     --kinect-test
+    --kinect-people-test
     --convert-test
     --token-revoke-test
     --dualsense-test

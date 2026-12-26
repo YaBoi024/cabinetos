@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string_view>
 #include <utility>
@@ -19,6 +20,7 @@
 #include "catalog.h"
 #include "favorites.h"
 #include "guest.h"
+#include "prefs.h"
 #include "savetable.h"
 #include "storage.h"
 #include "timewords.h"
@@ -1333,6 +1335,32 @@ romm::ChannelFiles rememberedChannelFiles(int romId) {
     romm::Game g;
     return romm::gameFromJson(cache::gameRecord(romId), &g) ? g.channelFiles
                                                             : romm::ChannelFiles{};
+}
+
+bool findGameWithSave(romm::Client& client, int platformId, const std::string& key,
+                      const char* tag, const std::function<bool(const romm::Game&)>& is,
+                      int* romId, std::string* title) {
+    if (!romm::serverAway() && client.haveToken() && platformId > 0) {
+        std::vector<romm::Game> games;
+        std::string err;
+        if (client.fetchRoms("platform_ids=" + std::to_string(platformId), 1000, &games, &err)) {
+            std::string id, name;
+            for (const romm::Game& g : games)
+                if (is(g)) {
+                    id = std::to_string(g.id);
+                    name = g.name.empty() ? g.fsName : g.name;
+                    break;
+                }
+            if (prefs::get(key, "") != id) prefs::set(key, id);
+            if (prefs::get(key + "_title", "") != name) prefs::set(key + "_title", name);
+        } else {
+            std::fprintf(stderr, "[%s] could not list the platform's games: %s\n", tag,
+                         err.c_str());
+        }
+    }
+    *romId = std::atoi(prefs::get(key, "").c_str());
+    *title = prefs::get(key + "_title", "");
+    return *romId > 0 && !title->empty();
 }
 
 // ---- The kept badges on the store's cards (#398) --------------------------

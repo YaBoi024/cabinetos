@@ -12,9 +12,15 @@
 // stays (half a second on the reference console), and ends with a code of its
 // own when it cannot (kinectEnd). It is given at every start, installed or not.
 //
+// EVERYBODY WITH AN ACCOUNT ON THE CONSOLE IS IN THE GAME'S LIST OF NAMES
+// (kinectpeople.h), and each one's profile is in their own save folder for the
+// game. So the emulator's content folder is one of the console's, in its home,
+// that holds nothing but links to those (kinectContent): the game writes
+// straight into each person's own folder.
+//
 // THE SAVED FACES STAY ON THE CONSOLE. The emulator keeps them in `nui` in its
-// content folder, which is the game's save (xeniaContent), so that is a link
-// to a folder in its home: the save walk skips links (dirsave.cpp).
+// content folder, which is a link too, to a folder in its home: no save folder
+// holds them, and catalog::inDirectorySave leaves the name out as well.
 
 #include "standalone_internal.h"
 
@@ -37,6 +43,32 @@ bool isSystemUpdate(const std::string& fileName, int64_t sizeBytes) {
     return n.rfind("systemupdate", 0) == 0 && detail::endsWithNoCase(n, ".zip");
 }
 
+bool kinectContent(const Emulator& e, const std::vector<KinectProfile>& profiles,
+                   const std::string& shared, std::string* err) {
+    const std::string root = home(e) + "/content", faces = home(e) + "/nui";
+    // Its links go and never what they point at. A profile somebody made by
+    // hand in the emulator's own menu goes with them: it is nobody's here.
+    detail::removeTree(root);
+    storage::makeDirs(root);
+    storage::makeDirs(faces);
+    storage::makeDirs(shared);
+    bool ok = storage::pointAt(root + "/nui", faces) &&
+              storage::pointAt(root + "/0000000000000000", shared);
+    for (const KinectProfile& p : profiles)
+        ok = ok && storage::pointAt(root + "/" + p.xuid, p.folder);
+    if (!ok) *err = "could not put the players' folders together in " + root;
+    return ok;
+}
+
+std::string titleKeysBeside(const std::string& romPath) {
+    const std::string keys = romPath.substr(0, romPath.find_last_of('/') + 1) + "title_keys.toml";
+    return detail::isFile(keys) ? keys : std::string();
+}
+
+bool wantsTitleKeys(const std::string& kinectTitle) {
+    return kinectTitle == "373307D2" || kinectTitle == "373307D9";
+}
+
 namespace detail {
 namespace {
 
@@ -55,11 +87,10 @@ std::string systemUpdate() {
     return pick;
 }
 
-// Whoever pressed Play, by their number on RomM: Guest is number 0.
-std::string personXuid() {
-    const storage::User& user = storage::currentUser();
-    return x360profile::personXuid(user.guest() ? 0 : user.id);
-}
+// Whoever pressed Play.
+std::string personXuid() { return x360profile::personXuid(storage::currentUser()); }
+
+std::string contentRoot(const std::string& home) { return home + "/content"; }
 
 }  // namespace
 
@@ -70,14 +101,7 @@ bool prepareKinect(const Emulator& e, const std::string& saveDir, bool* missingU
         *err = "no Xbox 360 system update in " + storage::biosDir();
         return false;
     }
-    if (!prepareXenia(e, saveDir, err)) return false;
-    const std::string faces = home(e) + "/nui";
-    storage::makeDirs(faces);
-    if (!storage::pointAt(xeniaContent(saveDir) + "/nui", faces)) {
-        *err = "could not keep the saved faces out of the save in " + saveDir;
-        return false;
-    }
-    return true;
+    return prepareXenia(e, saveDir, err);
 }
 
 bool kinectBeforeStart(const std::string& entryPath, const std::string& saveDir,
@@ -85,25 +109,27 @@ bool kinectBeforeStart(const std::string& entryPath, const std::string& saveDir,
     return xeniaBeforeStart(entryPath, saveDir, player, personXuid(), err);
 }
 
-void kinectArgs(std::vector<std::string>& full, const std::string& dir, const std::string& saveDir,
+void kinectArgs(std::vector<std::string>& full, const std::string& dir,
                 const std::string& logPath, quality::Level level, const std::string& romPath) {
-    edgeArgs(full, dir, saveDir, logPath, level, romPath, personXuid(),
-             {
-                 "--system_update_file=" + systemUpdate(),
-                 "--allow_nui_initialization=true",
-                 "--allow_avatar_initialization=true",
-                 // Whoever pressed Play is the first player the game asks
-                 // about, with no list of names.
-                 "--kinect_first_player_signed_in=true",
-                 // Left from inside the game, it closes, and the console is
-                 // back: no dashboard and no game list of its own.
-                 "--quit_on_title_exit=true",
-                 "--check_for_updates=false",
-                 "--network_live_local_only=true",
-             });
+    std::vector<std::string> own = {
+        "--system_update_file=" + systemUpdate(),
+        "--allow_nui_initialization=true",
+        "--allow_avatar_initialization=true",
+        // Whoever pressed Play is the first player the game asks about, with
+        // no list of names.
+        "--kinect_first_player_signed_in=true",
+        // Left from inside the game, it closes, and the console is back: no
+        // dashboard and no game list of its own.
+        "--quit_on_title_exit=true",
+        "--check_for_updates=false",
+        "--network_live_local_only=true",
+    };
+    if (const std::string keys = titleKeysBeside(romPath); !keys.empty())
+        own.push_back("--title_keys_path=" + keys);
+    edgeArgs(full, dir, contentRoot(dir), logPath, level, romPath, personXuid(), own);
 }
 
-// sysexits.h's numbers, as docs/kinect.md, "For front ends", gives them.
+// sysexits.h's numbers, as the emulator's own guide for front ends gives them.
 bool kinectEnd(int exitCode, Run::End* end) {
     switch (exitCode) {
         case 66: *end = Run::End::NoSystemUpdate; return true;

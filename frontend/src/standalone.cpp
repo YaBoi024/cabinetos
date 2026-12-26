@@ -952,7 +952,7 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
         if (std::strcmp(e.core, "xenia") == 0) {
             xeniaArgs(full, dir, saveDir, logPath_, level, romPath);
         } else if (std::strcmp(e.core, "xenia-kinect") == 0) {
-            kinectArgs(full, dir, saveDir, logPath_, level, romPath);
+            kinectArgs(full, dir, logPath_, level, romPath);
         } else if (std::strcmp(e.core, "cemu") == 0) {
             cemuArgs(full, dir, romPath);
         } else if (std::strcmp(e.core, "vita3k") == 0) {
