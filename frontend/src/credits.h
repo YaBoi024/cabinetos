@@ -56,7 +56,7 @@ constexpr Credit kCredits[] = {
     // BSD 3-clause, zlib-rs zlib.
     {"Rust crates", "Inside OpenCDi \xC2\xB7 MIT, Apache 2.0, BSD, zlib"},
     {"RPCS3", "PlayStation 3 \xC2\xB7 GPL v2"},
-    {"Xenia Edge", "Xbox 360 \xC2\xB7 BSD 3-clause"},
+    {"Xenia Edge", "Xbox 360, and its Kinect build \xC2\xB7 BSD 3-clause"},
     {"Vita3K", "PlayStation Vita \xC2\xB7 GPL v2+"},
     {"Cemu", "Wii U \xC2\xB7 MPL 2.0"},
     // Its own About screen, which its licence's section 7 asks to keep its

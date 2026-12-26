@@ -90,24 +90,27 @@ FROM ghcr.io/ublue-os/bazzite:45.20261125@sha256:b0c3d9928a0214c65283747ab9d92f8
 #                                Moves when MAME is bumped, which is seldom.
 #    4. RPCS3            131 MB  pinned. Moves when RPCS3 is bumped.
 #    5. Xenia Edge        21 MB  pinned. Moves when Edge is bumped.
-#    6. Cemu              35 MB  built at a pin by build-cemu.yml.
-#    7. sm2-emu            2 MB  built at a pin by build-sm2emu.yml, with
+#    6. Xenia for Kinect  32 MB  pinned. Moves when it is bumped. Not yet in
+#                                an image: its AppImage's size, 80 MB on
+#                                disk.
+#    7. Cemu              35 MB  built at a pin by build-cemu.yml.
+#    8. sm2-emu            2 MB  built at a pin by build-sm2emu.yml, with
 #                                its catalogue (Model 2). Not yet in an
 #                                image: 6.2 MB on disk, 2.3 MB gzipped, as
 #                                built on the A9 on 2026-10-29.
-#    8. Supermodel         2 MB  built at a pin by build-supermodel.yml, with
+#    9. Supermodel         2 MB  built at a pin by build-supermodel.yml, with
 #                                SDL2_net and its catalogue (Model 3). Not
 #                                yet in an image: 4.3 MB on disk, 1.6 MB
 #                                gzipped, as built on the A9 on 2026-10-29.
-#    9. xemu-chihiro      10 MB  built at a pin by build-xemu-chihiro.yml,
+#   10. xemu-chihiro      10 MB  built at a pin by build-xemu-chihiro.yml,
 #                                with its catalogue (Chihiro). Not yet in an
 #                                image: 25.8 MB on disk stripped, as built
 #                                on the A9 on 2026-11-25.
-#   10. Linux Loader     22 MB  pinned, with its catalogue (Lindbergh).
+#   11. Linux Loader     22 MB  pinned, with its catalogue (Lindbergh).
 #                                Not yet in an image: 57 MB on disk, 21.5
 #                                MB gzipped, as unpacked on the test VM on
 #                                2026-11-26.
-#   11. Windows Arcade  ~600 MB  windowsarcadeloader built at a pin by
+#   12. Windows Arcade  ~600 MB  windowsarcadeloader built at a pin by
 #                                build-windowsarcadeloader.yml, with its
 #                                catalogue and files list, and GE-Proton11-17,
 #                                pinned. Not yet in an image:
@@ -115,17 +118,17 @@ FROM ghcr.io/ublue-os/bazzite:45.20261125@sha256:b0c3d9928a0214c65283747ab9d92f8
 #                                its release 599 MB gzipped; the loader's
 #                                dist/ was 76 MB on disk, both on the A9 in
 #                                the trial of 2026-11-26.
-#   12. xemu's drive       1 MB  pinned.
-#   13. the core files    16 MB  PPSSPP's, Dolphin's and PCSX2's resources.
-#   14. the frontend       4 MB  the frontend, the Wii bridge, the
+#   13. xemu's drive       1 MB  pinned.
+#   14. the core files    16 MB  PPSSPP's, Dolphin's and PCSX2's resources.
+#   15. the frontend       4 MB  the frontend, the Wii bridge, the
 #                                controller lists and the shaders. Moves
 #                                with nearly every change.
-#   15. the boot splash  254 MB  the initramfs. Moves with the OS layer.
-#   16. the version       1 kB  every image.
-#   17. the lint               (nothing in it)
+#   16. the boot splash  254 MB  the initramfs. Moves with the OS layer.
+#   17. the version       1 kB  every image.
+#   18. the lint               (nothing in it)
 #
 # A console downloads only the layers whose bytes changed, so a frontend change
-# ships layer 14, PROVIDED the other layers rebuild to identical bytes. CI
+# ships layer 15, PROVIDED the other layers rebuild to identical bytes. CI
 # builds from nothing every time, so that rests on `podman build --timestamp`
 # in the Justfile, on build.sh stamping the packages it installs with a fixed
 # time (#511), and on there being NO RECHUNK, which throws this order away
@@ -166,6 +169,14 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
     /ctx/install-xenia.sh
+
+# Xenia Edge's Kinect build, for Xbox 360 games that need a Kinect (#890):
+# MMagTech/xenia-edge's own release, pinned by checksum, 80 MB. A layer of its
+# own, moving only when its pin does. build_files/install-xenia-kinect.sh says
+# why there are two.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/install-xenia-kinect.sh
 
 # Vita3K, the PlayStation Vita emulator: its developers' own numbered build,
 # pinned by checksum, 258 MB. A layer of its own after Xenia's, since its pin
