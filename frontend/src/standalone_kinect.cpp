@@ -135,14 +135,9 @@ void kinectArgs(std::vector<std::string>& full, const std::string& dir,
         "--shader_status_overlay=false",
         "--network_live_local_only=true",
     };
-    const bool kinectId = isKinectId(romPath);
     // Whoever pressed Play is the first player the game asks about, with no
     // list of names. Not in the Kinect ID setup, which may ask whose face it is.
-    if (!kinectId) own.push_back("--kinect_first_player_signed_in=true");
-    // FOR NOW: the setup draws as fast as it can and loses half the Kinect's
-    // pictures doing it. Take this line out once the build the image pins has
-    // its own fix, https://github.com/MMagTech/xenia-edge/issues/15.
-    if (kinectId) own.push_back("--framerate_limit=60");
+    if (!isKinectId(romPath)) own.push_back("--kinect_first_player_signed_in=true");
     if (const std::string keys = titleKeysBeside(romPath); !keys.empty())
         own.push_back("--title_keys_path=" + keys);
     edgeArgs(full, dir, contentRoot(dir), logPath, level, romPath, personXuid(), own);

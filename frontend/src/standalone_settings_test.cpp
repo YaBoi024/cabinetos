@@ -339,12 +339,10 @@ int settingsTest() {
               "everybody's folders in one for it, the person's own for the ordinary one, and "
               "a file of keys only where there is one" + at);
         check(given(kinect, "--kinect_first_player_signed_in=true") &&
-                  !given(kinect, "--framerate_limit=") &&
                   !given(faces, "--kinect_first_player_signed_in=") &&
-                  given(faces, "--framerate_limit=60") &&
                   given(faces, "--logged_profile_slot_0_xuid=E03000004B00"),
               "whoever pressed Play is the first player in a game; the Kinect ID setup asks for "
-              "itself, at 60 frames a second" + at);
+              "itself" + at);
     }
 
     // ---- Lindbergh: Linux Loader's command line (2026-12-14). Initial D
