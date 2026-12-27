@@ -38,7 +38,7 @@ last has a dot.
 console restarts. To make it permanent, swap the two USB plugs.
 
 **With a Kinect:** both can stay plugged in. The guns are off while a [Kinect
-game](systems.md#xbox-360-kinect-games) runs, and come back when it ends.
+game](kinect.md) runs, and come back when it ends.
 
 **If the second gun doesn't aim at all:** plug the two guns into ports on
 different USB controllers in the PC, for example one in the front and one in

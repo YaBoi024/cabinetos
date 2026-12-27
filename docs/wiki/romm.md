@@ -27,7 +27,8 @@ your library. These things matter to CabinetOS:
    server: [Pinball](pinball.md) (a folder for each table),
    [Linux Arcade](linux-arcade.md) and [Windows Arcade](windows-arcade.md)
    (a file you make once, as firmware), [OpenBOR](openbor.md)
-   (each game as one zip), and Switch, PS3 and Xbox 360 games with their
+   (each game as one zip), [Kinect](kinect.md) games (Microsoft's system
+   update, as firmware), and Switch, PS3 and Xbox 360 games with their
    [updates and DLC](game-updates-and-dlc.md) (`update` and `dlc` folders).
 6. **Manuals.** A game's manual in RomM, found by the ScreenScraper scraper or
    uploaded on the game's page, shows as a book on the console. PDF only;
