@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## 2026.12.27 {#v2026-12-27}
+## 2026.12.27.2 {#v2026-12-27-2}
 
 - **New:** Xbox 360 games that need a Kinect, played with a real one. This is
   experimental: some games may not start, or may lose sight of you. Plug in a
@@ -18,6 +18,9 @@ one you install, so you only ever install the newest.
 - **New:** scan your face once in the Xbox 360's Kinect ID, and Kinect games can
   know who you are when you step in. They don't always yet: when one doesn't,
   pick your name from its list (#890).
+- **Fixed:** an Xbox 360 game could open with "An update exists for this game but
+  none is installed" when your server had no update for it. The message no
+  longer shows (#890).
 
 ## 2026.12.25.3 {#v2026-12-25-3}
 
