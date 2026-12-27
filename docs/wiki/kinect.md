@@ -53,6 +53,9 @@ floor and the best angle, and remembers them for your next games.
 **Sign in** and pick their own name. Your account is then free, and you sign in
 as yourself. What they played until then counts as yours.
 
+**If the game asks who you are in the middle of playing,** it lost sight of you
+and took you for somebody new. Pick your name and carry on.
+
 ## Your avatar
 
 Start the **Avatar Editor** from the Library, make your avatar and leave. It is
@@ -64,11 +67,11 @@ adds the Avatar Editor to the server, below.
 
 A game can know you by your face, so it doesn't have to ask who you are.
 
-- **Some games learn it as you play,** once you're signed in. You don't have to
-  do anything.
-- **Kinect ID** is the Xbox 360's own face scan. It's optional. Start it once,
-  like a game, with a controller at hand, and follow what it says. Everyone
-  scans their own.
+- **Kinect ID** is the Xbox 360's own face scan, and the only one that lasts.
+  It's optional. Start it once, like a game, with a controller at hand, and
+  follow what it says. Everyone scans their own.
+- **Without it,** a game may learn your face while you play, but forgets it when
+  you leave.
 - **It doesn't always work yet.** The scan can fail at its last step, and a
   game doesn't always know you. Then sign in as before.
 - **Your face stays on the console that saw it.** It is never sent to your
