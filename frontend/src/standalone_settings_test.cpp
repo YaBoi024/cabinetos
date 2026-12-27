@@ -323,6 +323,8 @@ int settingsTest() {
               "one still gets" + at);
         check(given(kinect, "--system_update_file=") &&
                   given(kinect, "--quit_on_title_exit=true") &&
+                  given(kinect, "--shader_status_overlay=false") &&
+                  !given(args, "--shader_status_overlay") &&
                   given(kinect, "--network_live_local_only=true") &&
                   given(kinect, "--check_for_updates=false") &&
                   given(kinect, "--logged_profile_slot_0_xuid=E03000004B00") &&

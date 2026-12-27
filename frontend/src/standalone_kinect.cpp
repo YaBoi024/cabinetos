@@ -130,6 +130,9 @@ void kinectArgs(std::vector<std::string>& full, const std::string& dir,
         // dashboard and no game list of its own.
         "--quit_on_title_exit=true",
         "--check_for_updates=false",
+        // No words in the corner while a game's graphics are prepared. The
+        // ordinary build's pin has no such setting.
+        "--shader_status_overlay=false",
         "--network_live_local_only=true",
     };
     const bool kinectId = isKinectId(romPath);
