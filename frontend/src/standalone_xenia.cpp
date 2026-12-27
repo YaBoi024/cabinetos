@@ -222,6 +222,14 @@ bool xeniaBeforeStart(const std::string& entryPath, const std::string& saveDir,
     return true;
 }
 
+// Whether linkExtras put an update in this content root, where Edge looks.
+static bool updateLinked(const std::string& content) {
+    const std::string shared = content + "/0000000000000000";
+    for (const std::string& title : listDir(shared))
+        if (!listDir(shared + "/" + title + "/000B0000").empty()) return true;
+    return false;
+}
+
 // Run::start's arguments for Edge, in the order standalone_internal.h states:
 // `content` is its content root, `own` the settings only one of its two builds
 // is given.
@@ -272,6 +280,10 @@ void edgeArgs(std::vector<std::string>& full, const std::string& dir, const std:
              "--vulkan_allow_present_mode_fifo_relaxed=false",
          })
         full.push_back(a);
+    // A GAME WITH NO UPDATE ON ROMM starts with no word about it: with this on,
+    // Edge shows "An update exists for this game but none is installed" over
+    // every start of a game it knows one for (#890).
+    if (!updateLinked(content)) full.push_back("--apply_title_update=false");
     full.insert(full.end(), own.begin(), own.end());
     // PICTURE QUALITY (#63), and the game last.
     for (const std::string& a : quality::xenia(level)) full.push_back(a);

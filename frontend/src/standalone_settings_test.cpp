@@ -290,6 +290,19 @@ int settingsTest() {
             return std::any_of(in.begin(), in.end(),
                                [&](const std::string& a) { return a.rfind(start, 0) == 0; });
         };
+        // With no update for the game, both are told not to look for one, and
+        // so say nothing about it; with one, neither is.
+        const std::string noUpdate = "--apply_title_update=false";
+        const std::string updated = root + "/updated";
+        cab::writeBytes(updated + "/content/0000000000000000/58410B79/000B0000/tu",
+                        std::string("update"));
+        std::vector<std::string> ordinary = {"xenia_edge"}, own = {"xenia_edge"};
+        xeniaArgs(ordinary, home(*find("xenia")), updated, root + "/xenia.log", level,
+                  "/games/game.iso");
+        kinectArgs(own, updated, root + "/kinect.log", level, "/games/game.iso");
+        check(given(args, noUpdate) && given(kinect, noUpdate) && !given(ordinary, noUpdate) &&
+                  !given(own, noUpdate),
+              "Edge looks for a game's update only when RomM has one" + at);
         // The Kinect ID setup, by the title in a program with nothing else in it.
         std::vector<std::string> faces = {"xenia_edge"};
         std::string setup(0x100, '\0');
