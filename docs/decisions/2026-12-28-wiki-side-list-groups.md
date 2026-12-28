@@ -1,0 +1,7 @@
+# The wiki's side list has seven groups, all open to start with
+
+- **Decided:** the wiki's side list (`docs/_data/wiki.yml`) has seven groups, each with one rule for what goes in it: Get started (what a new owner does once, in order), Playing (what everyone uses from day to day), Controllers, guns and Kinect (what is held, worn or stood in front of), Games and systems (one kind of game), Remote Play, LinkUp, Steam (playing from somewhere else, or Steam's games), Console settings (what is changed once and left) and Help (for looking things up). Every group starts open on every page, and a click on its heading closes it. The wiki's front page lists the same pages under the same groups.
+- **Date:** 2026-12-28 (decided by MMagTech)
+- **Why:** the list had grown to 36 lines, and a laptop's screen showed about half with no sign of the rest, so the Kinect page looked missing. Controllers, light guns, Kinect and the button list were in three groups, and half of Set it up was not a step of setting up. Weighed and not taken: groups that start closed, which fit a laptop's screen but hide every page's name behind a guess at its heading; no closing at all; and Bazzite's documentation, whose groups also start open, copied whole with its panel down the screen's edge.
+- **Numbers:** none.
+- **Replaces:** the five groups of 2026-10-29, #612 (The wiki's side list in five groups, and its sound section).

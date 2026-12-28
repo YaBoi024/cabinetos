@@ -192,6 +192,11 @@ at once, see
 While a gun is plugged in, Settings, Controllers has a **Light guns** row:
 each gun with its player, calibration and recoil.
 
+## Kinect
+
+Xbox 360 games made for the Kinect are played with a real one, by hand: see
+[Kinect](kinect.md). You still pick the game and press Play with a controller.
+
 ## Wii Remotes
 
 Real Wii Remotes play Wii games, pointer included. **TechKen's Wii Remote Plus

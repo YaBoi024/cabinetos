@@ -1,4 +1,4 @@
-# Updates
+# System updates
 
 ![System in Settings](../media/settings-system.webp)
 
