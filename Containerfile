@@ -33,7 +33,7 @@ COPY licences /licences/texts
 # and its first update shipped 60 MB to the console instead of one file.
 COPY frontend/data /frontend-data
 # Everything the image carries that is built elsewhere: the frontend, the
-# cores, PCSX2, Cemu, Sunshine and their files (ci/stage-image-payload.sh
+# cores, PCSX2, Cemu, shadPS4, Sunshine and their files (ci/stage-image-payload.sh
 # lists it).
 #
 # None of them is in this repository and none of them is built here — they are
@@ -189,6 +189,12 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
     /ctx/install-cemu.sh
+
+# PlayStation 4: shadPS4, built from source at a pin by build-shadps4.yml, from
+# the payload. A layer of its own beside Cemu's, moving only when its pin does.
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    /ctx/install-shadps4.sh
 
 # Sega Model 2: sm2-emu, built from source at a pin by build-sm2emu.yml, and
 # its catalogue, from the payload. A layer of its own beside Cemu's, moving

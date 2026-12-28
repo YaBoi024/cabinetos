@@ -1,0 +1,114 @@
+# Build PlayStation 4 (shadPS4) for Linux x86-64, on a machine nobody owns.
+#
+# WHY A WORKFLOW OF ITS OWN, as Wii U has: shadPS4 is a whole emulator with a
+# whole emulator's build, run as a program of its own
+# (frontend/src/standalone.cpp), not a libretro core.
+#
+# WHY FROM SOURCE AND NOT ITS RELEASE: one fix of ours, decided with MMagTech
+# 2026-12-28 (issue #710). The pin, the fix and the reasons are in
+# cores/build-shadps4.sh.
+#
+# What it asserts: the source is at the pinned commit, the fix applied exactly,
+# and every library the program still asks the system for is in Fedora 45, the
+# image's base. What it cannot: that a game runs. That is judged on the A9.
+
+name: Build PlayStation 4
+
+# CALLED BY build.yml, like build-cemu.yml, and on pull requests aimed at
+# anything but main for the same reason build-pcsx2.yml gives.
+on:
+  workflow_call:
+  pull_request:
+    branches-ignore:
+      - main
+    paths:
+      - 'cores/build-shadps4.sh'
+      - 'cores/shadps4-builder/**'
+      - '.github/workflows/build-shadps4.yml'
+  workflow_dispatch:
+
+# No `concurrency:`, for the reason build-core.yml sets out.
+
+jobs:
+  build:
+    name: shadPS4
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      # Its submodules and an LTO build's objects take several GB.
+      - name: Maximize build space
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+        with:
+          remove-codeql: true
+
+      # NOTHING CHANGES UNLESS ONE OF THESE DOES: build-shadps4.sh holds the
+      # pinned commit (and through it every library's version), the fix and the
+      # options, the Containerfile is the toolchain.
+      - name: Restore the build, if this exact one has been built before
+        id: shadps4cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: cores/build/shadps4
+          key: shadps4-${{ hashFiles('cores/build-shadps4.sh', 'cores/shadps4-builder/Containerfile') }}
+
+      - name: Build it
+        if: steps.shadps4cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cores/build-shadps4.sh 2>&1 | tee /tmp/shadps4.log
+
+      # A CACHE HIT STILL HAS TO PROVE WHAT IT RESTORED, as Wii U's does.
+      - name: Check what it has
+        run: |
+          set -euo pipefail
+          out=cores/build/shadps4
+          fail=0
+          for f in shadps4 VERSION; do
+            if [ -e "$out/$f" ]; then echo "ok: $f"; else echo "MISSING: $f" >&2; fail=1; fi
+          done
+          pinned=$(sed -n 's/^COMMIT=//p' cores/build-shadps4.sh)
+          built=$(cat "$out/VERSION" 2>/dev/null || true)
+          if [ "$pinned" != "$built" ]; then
+            echo "the build is of $built, the pin is $pinned" >&2
+            fail=1
+          fi
+          exit $fail
+
+      # THE SAME SHAPE AS EVERY OTHER PAYLOAD ARTIFACT, so build.yml's
+      # download merges it with no special case: one top folder,
+      # shadps4/.
+      - name: Stage it
+        run: |
+          set -euo pipefail
+          mkdir -p artifact
+          cp -R cores/build/shadps4 artifact/shadps4
+          find artifact -maxdepth 3 | sort
+
+      - name: Upload it
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          # The `-linux-x86_64` suffix is what build.yml's download matches.
+          name: shadps4-linux-x86_64
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## PlayStation 4 (shadPS4), Linux x86-64"
+            echo
+            if [[ -f /tmp/shadps4.log ]]; then
+              echo '```'
+              tail -30 /tmp/shadps4.log
+              echo '```'
+            else
+              echo "Restored from cache; see the check step above."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
