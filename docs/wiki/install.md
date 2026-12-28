@@ -48,7 +48,7 @@ Optional: check it is whole against [its SHA-256](https://download.mmagtech.com/
 (`shasum -a 256 cabinetos.iso`; on Windows `certutil -hashfile cabinetos.iso SHA256`).
 
 Anything newer than the installer comes after it: once installed, Settings,
-**System**, **System update** (see [Updates](updates.md)).
+**System**, **System update** (see [System updates](updates.md)).
 
 ## Write it to a USB stick
 

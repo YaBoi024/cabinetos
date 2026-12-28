@@ -176,8 +176,8 @@ do not want.
 ### Your Discord status
 
 The game you are playing, under your name in Discord, the way a computer
-game shows it. The steps and the workflow are on GitHub:
-[Game events: your Discord status](https://github.com/MMagTech/cabinetos/blob/main/docs/wiki/game-events-discord-status.md).
+game shows it. The steps and the workflow have a page of their own:
+[Game events: your Discord status](game-events-discord-status.md).
 
 ### Telegram
 
@@ -245,7 +245,7 @@ link, select all of it and copy it, then click the first workflow's canvas
 and paste. Delete the pasted **From the console** box, and drag a line from
 the first one's **From the console** to the box the deleted one led to. Save,
 then **Publish**. The Discord status is the exception: [its
-steps](https://github.com/MMagTech/cabinetos/blob/main/docs/wiki/game-events-discord-status.md#with-another-example) say how to add it.
+steps](game-events-discord-status.md#with-another-example) say how to add it.
 
 ## Build your own
 
