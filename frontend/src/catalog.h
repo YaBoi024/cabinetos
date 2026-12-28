@@ -71,7 +71,7 @@ enum class Support {
     // recover is indistinguishable from a bug.
     Excluded,
     // The console runs this system, and THIS GAME was made for a controller
-    // nobody has paired. Wii: a game that takes neither a Classic Controller
+    // that is not here: a light gun, a Kinect (kinect.h), or a Wii Remote. Wii: a game that takes neither a Classic Controller
     // nor a GameCube pad needs a real Wii Remote (wii.h; docs/PROJECT.md open
     // question 35). Wii U: one that takes neither a Pro nor a Classic
     // Controller needs a Wii Remote or the GamePad (wiiu.h; open question 36).

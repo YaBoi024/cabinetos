@@ -241,6 +241,7 @@ bool beginLaunch(LaunchJob& job, romm::Client& client, const romm::Game& game,
     // A Triforce game's emulator is its folder's, never asked of its file.
     job.arcadePicked = arcadematch::playsByFolder(game.platformSlug);
     job.lightGunGame = false;
+    job.wantsKinect = false;
     job.homeGun = {};
     job.fourPlayerAdapter.clear();
     job.coreChanged = false;

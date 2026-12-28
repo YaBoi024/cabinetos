@@ -1,5 +1,6 @@
 // `--game-codes-test` (#863, romm.h's codesTest): the codes the console reads
-// off a Wii, GameCube or Wii U game's file when RomM has none
+// off a Wii, GameCube or Wii U game's file when RomM has none, and whether an
+// Xbox 360 game needs a Kinect
 // (romm_codes.cpp), against a stand-in RomM on loopback inside the test and
 // no other network. A game in a folder is read off its own game file, by its
 // id, never off the zip RomM makes of the folder; a one-file game still off
@@ -307,6 +308,21 @@ int codesTest() {
     romm.roms[5] = {"wiiu", "Not A Game", true, zipOfFolder(),
                     {{51, "Not A Game.iso", "game", true, std::vector<uint8_t>(4096, 2)}}};
 
+    // An Xbox 360 game that needs a Kinect, and one that does not.
+    auto xexOf = [](uint32_t title, uint32_t system) {
+        std::vector<uint8_t> v(0x300, 0);
+        std::memcpy(v.data(), "XEX2", 4);
+        putBe(v, 0x14, 2, 4);
+        putBe(v, 0x18, 0x30100, 4);
+        putBe(v, 0x1C, system, 4);
+        putBe(v, 0x20, 0x40006, 4);
+        putBe(v, 0x24, 0x200, 4);
+        putBe(v, 0x20C, title, 4);
+        return v;
+    };
+    romm.roms[6] = {"xbox360", "Joy Ride.xex", false, xexOf(0x4D5308A4, 0x40), {}};
+    romm.roms[7] = {"xbox360", "Halo 3.xex", false, xexOf(0x4D5307E6, 0), {}};
+
     Client client;
     if (!client.setAddress(romm.address(), &err)) {
         check(false, "the client reaches the stand-in: " + err);
@@ -351,13 +367,22 @@ int codesTest() {
     check(g.productCode.empty() && !anyStartsWith(asked, "/api/roms/5/content/"),
           "a Wii U folder with no .wua: no code, and no file read");
 
-    for (int id : {1, 3, 4, 5}) fetch(id);
+    g = fetch(6);
+    check(g.kinectTitle == "4D5308A4",
+          "an Xbox 360 game that needs a Kinect is told by its own mark (got \"" +
+              g.kinectTitle + "\")");
+    check(fetch(7).kinectTitle.empty(), "and one that does not is an ordinary game");
+    romm.taken();
+
+    for (int id : {1, 3, 4, 5, 6, 7}) fetch(id);
     asked = romm.taken();
     check(!anyStartsWith(asked, "/api/roms/1/content/") &&
               !anyStartsWith(asked, "/api/roms/3/content/") &&
               !anyStartsWith(asked, "/api/roms/4/content/") &&
-              asked.size() == 4,
-          "asked again, every answer is remembered: only the four entries are fetched (" +
+              !anyStartsWith(asked, "/api/roms/6/content/") &&
+              !anyStartsWith(asked, "/api/roms/7/content/") &&
+              asked.size() == 6,
+          "asked again, every answer is remembered: only the six entries are fetched (" +
               std::to_string(asked.size()) + " requests)");
 
     romm.close();

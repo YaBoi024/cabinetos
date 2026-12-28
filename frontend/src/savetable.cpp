@@ -207,7 +207,8 @@ bool snapshotsAllowed(const char* core, const std::string& platformSlug) {
     static const char* const kNoSnapshots[] = {"eden", "rpcs3", "xemu",
                                                "xenia", "cemu", "vita3k", "sm2emu",
                                                "supermodel", "xemu-chihiro", "linuxloader",
-                                               "windowsarcadeloader", "vpinball"};
+                                               "windowsarcadeloader", "vpinball",
+                                               "xenia-kinect"};
     for (const char* c : kNoSnapshots)
         if (std::strcmp(c, core) == 0) return false;
     return true;
@@ -281,6 +282,12 @@ const char* saveTag(const char* core) {
         // (x360profile.h), which drops into any Xenia. No Cabinet app plays
         // Xbox 360 either.
         {"xenia", "xenia"},
+        // And a game that needs a Kinect, in Xenia's Kinect build: the same
+        // folder in the same layout, each person's under their own profile ID
+        // (x360profile.h). The same tag, since a game plays in only one of the
+        // two, and one Xenia may come to play both
+        // (docs/decisions/2026-12-25-kinect-games-in-a-second-xenia.md).
+        {"xenia-kinect", "xenia"},
         // Wii U, in Cemu: a zip of the person's `usr/save/00050000/` for the
         // game, `<title>/user/` and `<title>/meta/` in Cemu's own layout, which
         // drops into any Cemu's mlc01. No Cabinet app plays Wii U either.
@@ -355,12 +362,16 @@ SaveForm saveForm(const char* core, const std::string& slug) {
     // core (the Layouts table of Sigil's platforms page, at the commit RomM
     // 5.5.0-beta.2 and beta.3 build in). Sigil has rows for Xbox (`xemu`) and
     // Xbox 360 (`xenia_edge`) since argosy-sigil#25 to #27; RomM's side,
-    // rommapp/romm#5646 and #5647, is not in a release yet.
+    // rommapp/romm#5646 and #5647, is not in a release yet. Xenia's Kinect build
+    // has a name Sigil has no row for, on purpose: its row for Xbox 360 leaves
+    // out FFFE07D1, the folder with the player's avatar and achievements, so
+    // these saves are kept as they are sent.
     struct { const char* core; const char* sigil; } kNames[] = {
         {"beetle_saturn", "mednafen_saturn"}, {"beetle_ngp", "mednafen_ngp"},
         {"beetle_pce_fast", "mednafen_pce_fast"}, {"beetle_vb", "mednafen_vb"},
         {"fbneo_libretro", "fbneo"}, {"mupen64plus", "mupen64plus_next"},
         {"mame_libretro", "mame"}, {"xenia", "xenia_edge"},
+        {"xenia-kinect", "xenia_kinect"},
     };
     f.sigil = name;
     for (const auto& n : kNames)
@@ -508,6 +519,13 @@ bool inDirectorySave(const char* core, const std::string& platformSlug,
                (relPath.compare(0, 8, "hiscore/") == 0 && relPath.size() > hi.size() &&
                 relPath.compare(relPath.size() - hi.size(), hi.size(), hi) == 0);
     }
+    // An Xbox 360 game that needs a Kinect: never the faces its emulator saves
+    // (`nui/`, which no save folder holds; standalone_kinect.cpp), nor the pack
+    // of avatar parts some games' discs install into the shared profile, which
+    // is Microsoft's and comes off the disc again.
+    if (core && manifestName(core) == "xenia-kinect")
+        return relPath.compare(0, 4, "nui/") != 0 &&
+               relPath.compare(0, 26, "0000000000000000/FFFE07DF/") != 0;
     // OpenBOR: what each game writes in `<game>/<build>/Saves/` (its
     // progress, scores and settings), and not the learned `.obor_peak_*`
     // files AnyBOR keeps there, the game's logs and screenshots beside it,

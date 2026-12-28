@@ -23,6 +23,7 @@
 #include "dirsave.h"
 #include "fightstick.h"
 #include "gunaim.h"
+#include "kinect.h"
 #include "libretro.h"
 #include "lightgun.h"
 #include "overlaywin.h"
@@ -153,7 +154,7 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
     // or a table that is saves another person's start brought out of the
     // game's folder for this person (recoverDriveSaves).
     if (cab::standalone::hasPlayingNote(saveDir))
-        finishInterruptedSave(emu, saveDir, uploader);
+        finishInterruptedSave(emu, saveDir, user, uploader);
     // A GAME WHOSE LAST SAVES NEVER CAME OUT OF ITS FOLDER (the note in the
     // game's own folder: an Xbox game's drive, a pinball table's folder): out
     // now, as a start-up would take them, to this person's folder and the
@@ -195,6 +196,20 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
     bool bringsOldSave = false;
     const bool elsewhere = noteStart(startedFrom, startNotes, user, &starting, &bringsOldSave);
     if (bringsOldSave) uploader.pushSnapshot(starting.romId, user);
+    // EVERYBODY ELSE IN A KINECT GAME, and every avatar (kinectpeople.h).
+    if (std::strcmp(emu.core, "xenia-kinect") == 0 &&
+        !kinectOthers.begin(emu,
+                            {launchJob.romId, launchJob.title, launchJob.coreName,
+                             launchJob.platformSlug, launchJob.platformFsSlug, launchJob.fsStem,
+                             starting.saveTag},
+                            std::move(launchJob.kinectPeople), saveDir, uploader, &err)) {
+        kinectOthers.end(uploader);
+        endProgramGuns();
+        cab::vpad::close();
+        std::fprintf(stderr, "[standalone] %s\n", err.c_str());
+        refuseLaunch("Couldn't start this game");
+        return;
+    }
     // AND ONTO WHERE THE EMULATOR READS THEM, when that is not a folder
     // (Xbox: its hard drive). The note says whose they are, should the
     // console go down before the game ends.
@@ -202,6 +217,7 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
         const std::string note = playingNoteFor(starting, saveDir);
         if (!cab::standalone::beforeStart(emu, launchJob.entryPath, saveDir, user.name, note,
                                           launchJob.platformSlug, &err)) {
+            kinectOthers.end(uploader);
             endProgramGuns();
             cab::vpad::close();
             std::fprintf(stderr, "[standalone] %s\n", err.c_str());
@@ -214,6 +230,7 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
         std::string aerr;
         cab::standalone::afterEnd(emu, launchJob.entryPath, saveDir, &aerr);
         cab::standalone::finished(emu, saveDir);
+        kinectOthers.end(uploader);
         endProgramGuns();
         cab::vpad::close();
         std::fprintf(stderr, "[standalone] %s\n", err.c_str());
@@ -334,6 +351,9 @@ void App::finishStandalone() {
     // restart to finish.
     if (const cab::standalone::Emulator* ran = cab::standalone::find(session.standaloneCore))
         cab::standalone::finished(*ran, session.saveDir);
+    // The same for everybody else who was in a Kinect game; nobody after any
+    // other (kinectpeople.h).
+    kinectOthers.end(uploader);
     endPointer();
     endProgramGuns();
     cab::vpad::close();
@@ -363,6 +383,15 @@ void App::finishStandalone() {
             break;
         case cab::standalone::Run::End::NoLicence:
             refuseLaunch("No license for this game on the server");
+            break;
+        case cab::standalone::Run::End::NoSystemUpdate:
+            refuseLaunch("No " + launchJob.systemName + " system update on the server");
+            break;
+        case cab::standalone::Run::End::WrongSystemUpdate:
+            refuseLaunch("Wrong " + launchJob.systemName + " system update on the server");
+            break;
+        case cab::standalone::Run::End::NoRoom:
+            refuseLaunch("Not enough space");
             break;
         case cab::standalone::Run::End::Crashed:
             menuNotice.say("The game closed unexpectedly", Tone::Problem);
@@ -577,19 +606,21 @@ bool App::takeStandaloneEvent(const SDL_Event& e) {
                 // A PLAYING PAD DROPPING OUT PAUSES THE GAME, as one of ours
                 // does (handleEvent): its player would otherwise be run over
                 // while they find the charger. Any pad resumes. Playing means
-                // used in this game (players::usedInGame), as there.
+                // used in this game (players::usedInGame), as there. NOT IN A
+                // KINECT GAME: a pad put down goes to sleep while its player
+                // dances.
                 const int was = players::playerOf(e.gdevice.which);
                 const bool used = players::usedInGame(e.gdevice.which);
                 players::removed(e.gdevice.which);
-                if (was >= 0 && used) {
+                if (was >= 0 && used && !kinectGameRuns()) {
                     std::fprintf(stderr, "[players] player %d's pad went off: pausing\n",
                                  was + 1);
                     openStandaloneMenu();
                 } else if (was >= 0) {
                     std::fprintf(stderr,
-                                 "[players] player %d's pad went off, not pausing: it was "
-                                 "not used in this game\n",
-                                 was + 1);
+                                 "[players] player %d's pad went off, not pausing: %s\n",
+                                 was + 1,
+                                 used ? "a Kinect game" : "it was not used in this game");
                 }
                 break;
             }
@@ -603,6 +634,26 @@ bool App::takeStandaloneEvent(const SDL_Event& e) {
         return true;
     }
     return false;
+}
+
+bool App::kinectGameRuns() const {
+    return standaloneRun.active() && session.standaloneCore == "xenia-kinect";
+}
+
+// THE KINECT IS ON FOR ITS GAMES ONLY (kinect.h, #890): from the moment a
+// start wants it, on the launch's worker (LaunchJob::wantsKinect), until
+// the game's emulator has gone. AND ITS PLAYER IS SOMEBODY THERE with no pad in
+// their hands: the picture never dims on them and the whole game counts as
+// played. Once a frame, here and from the frame loop, as followGunsInGame is.
+void App::followKinect() {
+    const LaunchJob::Stage st = launchJob.stage.load();
+    const bool starting = launchJob.wantsKinect.load() && st != LaunchJob::Stage::Idle &&
+                          st != LaunchJob::Stage::Failed;
+    cab::kinect::setWanted(starting || kinectGameRuns());
+    if (kinectGameRuns() && !standalonePaused) {
+        idleWatch.input(clockSeconds());
+        playClock.touch();
+    }
 }
 
 // Every frame while an emulator of its own runs. True when this frame is
@@ -619,6 +670,7 @@ bool App::watchStandalone(float dt) {
     if (standaloneRun.active() && !standalonePaused) {
         followRemotesInGame();
         followGunsInGame();
+        followKinect();
         // Not once a hold above has paused it: the sticks were let go.
         if (session.gunProgram && !standalonePaused) gunsOnPads();
     }

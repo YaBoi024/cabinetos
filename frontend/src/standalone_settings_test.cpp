@@ -12,6 +12,7 @@
 #include "fileio.h"
 #include "quality.h"
 #include "storage.h"
+#include "x360profile.h"
 
 #include <stdlib.h>
 
@@ -276,6 +277,72 @@ int settingsTest() {
         const std::string two = givenTwice(args);
         check(args.size() > 20 && two.empty(),
               "Edge's command line" + at + (two.empty() ? "" : ": " + two + " twice"));
+
+        // ---- And its Kinect build's (#890), which has not four of those
+        // settings and would quit on one, and is given its own
+        std::vector<std::string> kinect = {"xenia_edge"};
+        const std::string kinectHome = home(*find("xenia-kinect"));
+        kinectArgs(kinect, kinectHome, root + "/kinect.log", level, "/games/game.iso");
+        std::vector<std::string> keyed = {"xenia_edge"};
+        cab::writeBytes(root + "/keyed/title_keys.toml", std::string("keys"));
+        kinectArgs(keyed, kinectHome, root + "/kinect.log", level, root + "/keyed/game.iso");
+        auto given = [](const std::vector<std::string>& in, const std::string& start) {
+            return std::any_of(in.begin(), in.end(),
+                               [&](const std::string& a) { return a.rfind(start, 0) == 0; });
+        };
+        // With no update for the game, both are told not to look for one, and
+        // so say nothing about it; with one, neither is.
+        const std::string noUpdate = "--apply_title_update=false";
+        const std::string updated = root + "/updated";
+        cab::writeBytes(updated + "/content/0000000000000000/58410B79/000B0000/tu",
+                        std::string("update"));
+        std::vector<std::string> ordinary = {"xenia_edge"}, own = {"xenia_edge"};
+        xeniaArgs(ordinary, home(*find("xenia")), updated, root + "/xenia.log", level,
+                  "/games/game.iso");
+        kinectArgs(own, updated, root + "/kinect.log", level, "/games/game.iso");
+        check(given(args, noUpdate) && given(kinect, noUpdate) && !given(ordinary, noUpdate) &&
+                  !given(own, noUpdate),
+              "Edge looks for a game's update only when RomM has one" + at);
+        // The Kinect ID setup, by the title in a program with nothing else in it.
+        std::vector<std::string> faces = {"xenia_edge"};
+        std::string setup(0x100, '\0');
+        setup.replace(0, 4, "XEX2").replace(0x14, 12, std::string("\0\0\0\1\0\4\0\6\0\0\0\x40", 12));
+        setup.replace(0x4C, 4, "\x58\x4D\x07\xD7");
+        cab::writeBytes(root + "/faces/BiometricSetup.xex", setup);
+        kinectArgs(faces, kinectHome, root + "/kinect.log", level,
+                   root + "/faces/BiometricSetup.xex");
+        const std::string kinectTwo = givenTwice(kinect) + givenTwice(faces);
+        bool lacking = false, same = true;
+        for (const char* gone : {"--render_target_path=", "--xenos_sample_positions=",
+                                 "--window_offset_in_edram=", "--mount_scratch="}) {
+            lacking = lacking || given(kinect, gone);
+            same = same && given(args, gone);
+        }
+        check(kinectTwo.empty() && !lacking && same,
+              "the Kinect build's, without the four settings it has not, which the ordinary "
+              "one still gets" + at);
+        check(given(kinect, "--system_update_file=") &&
+                  given(kinect, "--quit_on_title_exit=true") &&
+                  given(kinect, "--shader_status_overlay=false") &&
+                  !given(args, "--shader_status_overlay") &&
+                  given(kinect, "--network_live_local_only=true") &&
+                  given(kinect, "--check_for_updates=false") &&
+                  given(kinect, "--logged_profile_slot_0_xuid=E03000004B00") &&
+                  !given(args, "--system_update_file=") &&
+                  given(args, std::string("--logged_profile_slot_0_xuid=") + x360profile::kXuid) &&
+                  kinect.back() == "/games/game.iso",
+              "the system update, its own ending, no network and the person's own profile, "
+              "and none of it to the ordinary one" + at);
+        check(given(kinect, "--content_root=" + kinectHome + "/content") &&
+                  given(args, "--content_root=" + save) && !given(kinect, "--title_keys_path=") &&
+                  given(keyed, "--title_keys_path=" + root + "/keyed/title_keys.toml"),
+              "everybody's folders in one for it, the person's own for the ordinary one, and "
+              "a file of keys only where there is one" + at);
+        check(given(kinect, "--kinect_first_player_signed_in=true") &&
+                  !given(faces, "--kinect_first_player_signed_in=") &&
+                  given(faces, "--logged_profile_slot_0_xuid=E03000004B00"),
+              "whoever pressed Play is the first player in a game; the Kinect ID setup asks for "
+              "itself" + at);
     }
 
     // ---- Lindbergh: Linux Loader's command line (2026-12-14). Initial D

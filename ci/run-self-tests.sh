@@ -114,6 +114,9 @@ TESTS=(
     --game-events-test
     --romm-snapshots-test
     --game-codes-test
+    --xbox-kinect-mark-test
+    --kinect-test
+    --kinect-people-test
     --convert-test
     --token-revoke-test
     --dualsense-test

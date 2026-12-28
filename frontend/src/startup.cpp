@@ -10,7 +10,6 @@
 
 #include "app.h"
 
-#include <dirent.h>
 
 #include <algorithm>
 #include <cctype>
@@ -40,6 +39,7 @@
 #include "gpu.h"
 #include "gunaim.h"
 #include "guncamera.h"
+#include "kinect.h"
 #include "lightgun.h"
 #include "lightgun_games.h"
 #include "offline_sync.h"
@@ -54,18 +54,6 @@
 #include "volume.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
-
-// The names in a folder, without . and .., or none.
-static std::vector<std::string> listNames(const std::string& dir) {
-    std::vector<std::string> out;
-    if (DIR* d = ::opendir(dir.c_str())) {
-        while (dirent* e = ::readdir(d))
-            if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0)
-                out.push_back(e->d_name);
-        ::closedir(d);
-    }
-    return out;
-}
 
 // --- Where everything lives, decided before anything writes a byte ------
 //
@@ -185,6 +173,9 @@ std::optional<int> App::startDisplay() {
     // stops any copy a console before this one left running, then starts each
     // gun's copy to load its settings.
     gunaim::start();
+    // The Kinect's camera, off at every moment but a Kinect game's
+    // (kinect.h).
+    cab::kinect::start();
     arcadematch::setGunReady([](const char* core) {
         return lightgun::readyFor(core) ||
                (lightgun::playable() && cab::standalone::takesGuns(core));
@@ -895,8 +886,8 @@ void App::startSync() {
 void App::recoverPowerCutSaves() {
     for (const std::string& loc : storage::locations()) {
         for (const std::string& half : {storage::cacheDir(loc), storage::romsDir(loc)}) {
-            for (const std::string& platform : listNames(half)) {
-                for (const std::string& entry : listNames(half + "/" + platform)) {
+            for (const std::string& platform : cab::listNames(half)) {
+                for (const std::string& entry : cab::listNames(half + "/" + platform)) {
                     const std::string path = half + "/" + platform + "/" + entry;
                     if (!cab::standalone::hasPlayingNote(path)) continue;
                     const GameSession owed =
@@ -911,29 +902,8 @@ void App::recoverPowerCutSaves() {
             }
         }
     }
-    // AND THE NOTES IN THIS PERSON'S OWN FOLDERS, `saves/<platform>/<rom
-    // id>/<core>/`: an Xbox 360, Wii U, Switch, PS3, Vita, Model 2 or Model 3
-    // game's (`notesPlaying`, the emulator writes there), an Xbox game's or a
-    // table's whose saves another person's start brought out for them
-    // (recoverDriveSaves, below), and a game's in a core whose save is files (notePlaying:
-    // DS, Dreamcast, PlayStation 2, PSP, 3DS, GameCube, Wii, Saturn's backup cartridge).
-    // Only this person's, since the upload goes as them; anyone else's is
-    // finished when they next start that game here, or the console starts as
-    // them.
-    const std::string saves = storage::userDir(storage::currentUser()) + "/saves";
-    for (const std::string& platform : listNames(saves))
-        for (const std::string& rom : listNames(saves + "/" + platform))
-            for (const std::string& core : listNames(saves + "/" + platform + "/" + rom)) {
-                const std::string dir = saves + "/" + platform + "/" + rom + "/" + core;
-                if (!cab::standalone::hasPlayingNote(dir)) continue;
-                const cab::standalone::Emulator* program = nullptr;
-                for (const cab::standalone::Emulator* emu : cab::standalone::all())
-                    if (emu->core == core) program = emu;
-                if (program)
-                    finishInterruptedSave(*program, dir, uploader);
-                else
-                    finishInterruptedPlay(dir, uploader);
-            }
+    // And the notes in people's own save folders.
+    finishInterruptedPlays(storage::currentUser(), uploader);
 }
 
 // ONE GAME'S FOLDER, as above (an Xbox game's drive, a pinball table's

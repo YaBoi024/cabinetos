@@ -1704,10 +1704,12 @@ def section_emulator_logs(root):
     # Windows setup holds a link to the whole disk (Wine's Z: drive), which a
     # walk that follows links never comes back from, and its only logs there
     # are the Windows installers' own, of no use in a report. What it prints
-    # is in logs/, like every emulator's.
+    # is in logs/, like every emulator's. NOR IS THE FOLDER OF FACES the Kinect
+    # emulator has saved (#890): nothing in it ever leaves the console.
+    left_out = {os.path.join(root, "emulators", *p) for p in
+                (("windowsarcadeloader",), ("xenia-kinect", "nui"))}
     for folder, dirs, names in os.walk(os.path.join(root, "emulators"), followlinks=False):
-        dirs[:] = [d for d in dirs
-                   if os.path.join(folder, d) != os.path.join(root, "emulators", "windowsarcadeloader")]
+        dirs[:] = [d for d in dirs if os.path.join(folder, d) not in left_out]
         files += [os.path.join(folder, n) for n in names if n.endswith(".log")]
     # THE LAST WINDOWS ARCADE GAME'S OWN LOG: windowsarcadeloader also writes one
     # from inside the game, into the game's run folder, which is in the

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -32,6 +33,8 @@ namespace {
 std::mutex& gLock = *new std::mutex;
 std::condition_variable& gWake = *new std::condition_variable;
 bool gWanted = false;            // under gLock
+bool gHeld = false;              // under gLock: no copy may run (setHeld)
+std::atomic<bool> gQuiet{false};
 bool gSettingsChanged = false;   // under gLock
 std::once_flag gStarted;
 
@@ -191,19 +194,25 @@ void sayHeld(Copy& c, int n) {
 // reads its settings only as it starts; each gun aimed while its aim is
 // wanted and its camera streams; and each copy stopped once its gun has had
 // them and no aim is wanted, never in the middle of its start
-// (throughStart), and never asked for again until its unit has gone.
+// (throughStart), and never asked for again until its unit has gone. HELD
+// (setHeld), each copy is stopped the same way and none is asked for.
 class Rule {
 public:
-    void look(const Machine& m, bool wanted, const std::string& settings, int64_t now);
+    void look(const Machine& m, bool wanted, const std::string& settings, int64_t now,
+              bool held = false);
+    bool quiet() const {
+        return std::none_of(copies_.begin(), copies_.end(),
+                            [](const Copy& c) { return c.asked || c.stopping; });
+    }
 
 private:
-    void tend(const Machine& m, Copy& c, int n, bool wanted, const std::string& settings,
-              int64_t now);
+    void tend(const Machine& m, Copy& c, int n, bool wanted, bool held,
+              const std::string& settings, int64_t now);
     std::vector<Copy> copies_;
 };
 
-void Rule::tend(const Machine& m, Copy& c, int n, bool wanted, const std::string& settings,
-                int64_t now) {
+void Rule::tend(const Machine& m, Copy& c, int n, bool wanted, bool held,
+                const std::string& settings, int64_t now) {
     if (c.stopping && m.running(c.tty)) {
         m.setAimed(c.usb, false);
         c.aimed = false;
@@ -211,6 +220,13 @@ void Rule::tend(const Machine& m, Copy& c, int n, bool wanted, const std::string
     }
     c.stopping = false;
     const bool through = throughStart(m, c, now);
+    if (held) {
+        if (c.asked && through) stopCopy(m, c);
+        else if (c.asked) sayHeld(c, n);
+        m.setAimed(c.usb, false);
+        c.aimed = false;
+        return;
+    }
     if (!c.settings.empty() && c.settings != settings) {
         if (!through) {
             sayHeld(c, n);
@@ -292,7 +308,8 @@ void Rule::tend(const Machine& m, Copy& c, int n, bool wanted, const std::string
     }
 }
 
-void Rule::look(const Machine& m, bool wanted, const std::string& settings, int64_t now) {
+void Rule::look(const Machine& m, bool wanted, const std::string& settings, int64_t now,
+                bool held) {
     std::vector<Copy> kept;
     for (int n = 0; n < lightgun::kMaxGuns; ++n) {
         const std::string usb = m.usbOf(n);
@@ -316,7 +333,7 @@ void Rule::look(const Machine& m, bool wanted, const std::string& settings, int6
             c.devnum = devnum;
             c.tty = tty;
         }
-        tend(m, c, n, wanted, settings, now);
+        tend(m, c, n, wanted, held, settings, now);
         kept.push_back(c);
     }
     // A copy whose gun is not numbered just now, its gun still on the bus, is
@@ -327,7 +344,7 @@ void Rule::look(const Machine& m, bool wanted, const std::string& settings, int6
     for (Copy& old : copies_) {
         if (old.tty.empty() || m.devnum(old.usb) != old.devnum) continue;
         if (old.stopping && !m.running(old.tty)) old.stopping = false;
-        if (!wanted && old.asked && throughStart(m, old, now)) stopCopy(m, old);
+        if ((!wanted || held) && old.asked && throughStart(m, old, now)) stopCopy(m, old);
         kept.push_back(old);
     }
     copies_ = std::move(kept);
@@ -386,15 +403,19 @@ void run() {
     const Machine m = theMachine();
     stopLeftovers(m);
     Rule rule;
-    bool was = false;
+    bool was = false, heldWas = false;
     std::string settings = settingsNow();
     for (;;) {
         bool wanted = false;
+        bool held = false;
         bool changed = false;
         {
             std::unique_lock<std::mutex> lk(gLock);
-            gWake.wait_for(lk, kLookEvery, [&] { return gWanted != was || gSettingsChanged; });
+            gWake.wait_for(lk, kLookEvery, [&] {
+                return gWanted != was || gHeld != heldWas || gSettingsChanged;
+            });
             wanted = gWanted;
+            held = gHeld;
             changed = gSettingsChanged;
             gSettingsChanged = false;
         }
@@ -405,7 +426,13 @@ void run() {
                                 : "no gun's aim is wanted: Sinden's software stops, each copy "
                                   "once its gun has its settings and it is through its start");
         was = wanted;
-        rule.look(m, wanted, settings, lightgun::clockMs());
+        if (held != heldWas)
+            std::fprintf(stderr, "[gunaim] %s\n",
+                         held ? "a Kinect needs the guns' room: no copy of Sinden's software runs"
+                              : "the guns have their room back");
+        heldWas = held;
+        rule.look(m, wanted, settings, lightgun::clockMs(), held);
+        gQuiet = held && rule.quiet();
     }
 }
 
@@ -421,6 +448,16 @@ void setWanted(bool wanted) {
     gWanted = wanted;
     gWake.notify_one();
 }
+
+void setHeld(bool held) {
+    std::lock_guard<std::mutex> lk(gLock);
+    if (gHeld == held) return;
+    gHeld = held;
+    if (held) gQuiet = false;
+    gWake.notify_one();
+}
+
+bool quiet() { return gQuiet.load(); }
 
 void settingsChanged() {
     std::lock_guard<std::mutex> lk(gLock);
@@ -757,6 +794,32 @@ int test() {
         r.look(m, true, kOff, 61250);
         check(once && std::count(f.did.begin(), f.did.end(), "start ttyACM0") == 2,
               "a start refused is said once, and tried again only when the aim is wanted");
+    }
+
+    // ---- Held, for a Kinect game (#890)
+    {
+        Fake f;
+        const Machine m = f.machine();
+        Rule r;
+        f.gun[0] = kGun1;
+        f.devnum[kGun1] = "5";
+        f.tty[kGun1] = "ttyACM0";
+        r.look(m, true, kOff, 0, true);
+        check(f.did.empty() && r.quiet(), "held: no copy is started, wanted or not");
+        r.look(m, true, kOff, 1000);
+        f.streaming.insert(kGun1);
+        r.look(m, true, kOff, 4000);
+        const bool ran = f.did == Did{"start ttyACM0"} && !r.quiet() && f.aimed[kGun1];
+        r.look(m, true, kOff, 5000, true);
+        check(ran && f.did == Did{"start ttyACM0", "stop ttyACM0"} && !f.aimed[kGun1],
+              "free, its copy runs; held again, it is stopped at once and the gun is not aimed");
+        f.streaming.erase(kGun1);
+        r.look(m, true, kOff, 8000, true);
+        r.look(m, true, kOff, 60000, true);
+        const bool still = r.quiet() && f.did.size() == 2;
+        r.look(m, true, kOff, 61000);
+        check(still && f.did.size() == 3 && f.did.back() == "start ttyACM0",
+              "nothing more while held, and a copy again as the hold ends");
     }
 
     std::printf("%s\n", failures ? "gun aim test FAILED" : "gun aim test passed");

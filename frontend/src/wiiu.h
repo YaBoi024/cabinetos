@@ -28,19 +28,18 @@
 #pragma once
 
 #include <cstdint>
-#include <functional>
 #include <string>
-#include <vector>
+
+#include "zarchive.h"
 
 namespace wiiu {
 
 // `bytes` of the game's file from `offset`; empty on any failure.
-using ReadFn = std::function<std::vector<uint8_t>(uint64_t offset, size_t bytes)>;
+using ReadFn = cab::ReadFn;
 
 // The four letters of the base game's product code (`BWPE`) in a `.wua` of
-// `size` bytes, read through `read`. A `.wua` is a ZArchive (Exzap/ZArchive):
-// a footer at the end names its file tree and name table, the files are
-// zstd-compressed in 64 KiB blocks, and its top folders are one per title,
+// `size` bytes, read through `read`. A `.wua` is a ZArchive (zarchive.h) whose
+// top folders are one per title,
 // `000500001017d800_v0` for the game, `0005000e...` for its update,
 // `0005000c...` for DLC. Empty when it is not a `.wua` or cannot be read.
 std::string codeFromWua(uint64_t size, const ReadFn& read);

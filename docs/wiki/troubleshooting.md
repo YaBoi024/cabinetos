@@ -29,6 +29,8 @@ The system's name in a message is RomM's name for the platform.
 | *Needs linux-arcade-files.tar on the server* | The game needs PhysX or FMOD. Make the file and add it to RomM: see [Linux Arcade](linux-arcade.md#setting-it-up-for-the-librarys-owner). |
 | *No Windows files on the server* | Add `windows-arcade-files.tar` to RomM: see [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
 | *The Windows files on the server are out of date* | Download the script again, make the file again, and put it in RomM in place of the old one. See [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
+| *No Xbox 360 system update on the server*, or *Wrong Xbox 360 system update* | A Kinect game needs Microsoft's system update, as Xbox 360 firmware: see [Kinect](kinect.md#setting-it-up-for-the-librarys-owner). |
+| *No keys for this game on the server* | Dance Central 2 or 3 needs its file of keys beside it: see [Kinect](kinect.md#setting-it-up-for-the-librarys-owner). |
 | *Can't connect* (changing the RomM server's address) | Nothing answered at that address. Check the address and its port. |
 
 ## A game is greyed out
@@ -45,6 +47,7 @@ once what it needs is there.
 | *Needs MotionPlus* | A TechKen Remote, paired and on. MotionPlus does not work here on Nintendo's own Remotes. See [Wii Remotes](controllers.md#wii-remotes). |
 | *Needs a Wii U GamePad* | The game cannot be played without the GamePad's own screen, which is not supported. |
 | *Needs a light gun* | The game is made for a light gun. Plug in a Sinden light gun: FinalBurn Neo's, MAME 2003-Plus's, MAME 0.289's, Flycast's (Naomi and Atomiswave), Model 2's, Model 3's, Chihiro's, Linux Arcade's and Windows Arcade's gun games then play. See [Sinden light guns](light-guns.md#which-games-take-a-gun). |
+| *Needs a Kinect*, *Slim Kinect not supported yet* | A Kinect for Xbox 360, model 1414, plugged in. The slim one doesn't work yet. See [Kinect](kinect.md). |
 | *Not supported* (an arcade game) | No emulator here plays it, its emulator marks it as not working, or it was made for something other than a controller. A big Linux Arcade or Windows Arcade game can also show it when RomM gave up reading its zip: see [Linux Arcade](linux-arcade.md#setting-it-up-for-the-librarys-owner) or [Windows Arcade](windows-arcade.md#setting-it-up-for-the-librarys-owner). |
 | *Emulator not installed* | The Switch and Xbox emulators are still being installed: see [The Library](#the-library). |
 
@@ -78,6 +81,7 @@ graphics under Linux:
   cover, not the 1 and 2 buttons.
 - **A Sinden light gun misses, stops or does not aim.** See
   [Sinden light guns](light-guns.md#when-something-is-wrong).
+- **A Kinect game doesn't see you.** See [Kinect](kinect.md#playing).
 - **No pause menu with the keyboard.** In PS2 games, and in the games that
   run as [programs of their own](systems.md#programs-of-their-own), use a pad: both
   sticks pressed together.

@@ -1,6 +1,7 @@
-// The codes RomM does not have: a Wii or GameCube game's code and a Wii U
-// game's product code, read off the game's file when RomM sends none (wii.h,
-// wiiu.h), after every list of games the client fetches. Moved out of
+// The codes RomM does not have: a Wii or GameCube game's code, a Wii U
+// game's product code, and whether an Xbox 360 game needs a Kinect, read off
+// the game's file when RomM sends none (wii.h, wiiu.h, xex.h), after every
+// list of games the client fetches. Moved out of
 // romm.cpp in the restructure (#398).
 
 #include "romm.h"
@@ -8,6 +9,7 @@
 #include "disc.h"
 #include "wii.h"
 #include "wiiu.h"
+#include "xex.h"
 
 #include <cctype>
 #include <cstdio>
@@ -85,11 +87,15 @@ bool Client::codeFile(const Game& g, bool wua, uint64_t* size, ReadAt* read,
     return true;
 }
 
-void Client::fillWiiCodes(std::vector<Game>& games, size_t first) const {
+void Client::fillCodes(std::vector<Game>& games, size_t first) const {
     for (size_t i = first; i < games.size(); ++i) {
         Game& g = games[i];
         if (g.platformSlug == "wiiu") {
             fillWiiUCode(g);
+            continue;
+        }
+        if (g.platformSlug == "xbox360") {
+            fillKinectTitle(g);
             continue;
         }
         const bool gc = g.platformSlug == "ngc";
@@ -163,6 +169,49 @@ void Client::fillWiiUCode(Game& g) const {
                      code.empty() ? "no product code" : code.c_str());
     }
     g.productCode = code;
+}
+
+// Whether an Xbox 360 game plays in Xenia's Kinect build, by its own mark
+// (xex.h, #890): remembered, else read off its file in a few ranges. A game
+// not read yet shows as an ordinary one, and Play reads it again off the disk
+// (launch_routes.cpp, pickKinect).
+void Client::fillKinectTitle(Game& g) const {
+    bool known = false;
+    std::string title = cab::xex::rememberedKinectTitle(g.id, &known);
+    if (!known) {
+        uint64_t size = 0;
+        ReadAt read;
+        std::string why;
+        bool again = false;
+        if (!codeFile(g, false, &size, &read, &why, &again)) {
+            if (firstTelling(g.id))
+                std::fprintf(stderr, "[xbox360] %s: not read for a Kinect, %s%s\n",
+                             g.name.c_str(), why.c_str(), again ? "; asked again" : "");
+            if (!again) cab::xex::rememberKinectTitle(g.id, "");
+            return;
+        }
+        bool failed = false;
+        cab::xex::Header h;
+        const bool read360 = cab::xex::gameHeader(size, [&](uint64_t off, size_t n) {
+            std::vector<uint8_t> got = read(off, n);
+            if (got.size() != n) failed = true;
+            return got;
+        }, &h);
+        // A failed read is not an answer: asked again next time.
+        if (failed) {
+            if (firstTelling(g.id))
+                std::fprintf(stderr, "[xbox360] %s: its file could not be read for a Kinect; "
+                                     "asked again\n", g.name.c_str());
+            return;
+        }
+        title = read360 ? cab::xex::kinectTitle(h) : std::string();
+        cab::xex::rememberKinectTitle(g.id, title);
+        std::fprintf(stderr, "[xbox360] %s: %s\n", g.name.c_str(),
+                     !read360        ? "no Xbox 360 program in its file to read"
+                     : title.empty() ? "needs no Kinect"
+                                     : "needs a Kinect");
+    }
+    g.kinectTitle = title;
 }
 
 }  // namespace romm

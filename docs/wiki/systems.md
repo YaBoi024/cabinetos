@@ -55,7 +55,7 @@ Find your system in the list. Below it:
 | Wii | `wii` | Dolphin | rvz, iso, wbfs, wia, ciso, wad | None. See [Wii](#wii-and-wii-u) |
 | Wii U | `wiiu` | Cemu | wua | None (a `.wua` is already decrypted) |
 | Xbox | `xbox` | xemu | iso, xiso | **Required:** the MCPX boot ROM (512 bytes, for example `mcpx_1.0.bin`) and a flash BIOS (256 KB, 512 KB or 1 MB), recognised by contents, any names |
-| Xbox 360 | `xbox360` | Xenia | iso, xex, zar, LIVE and CON packages | None |
+| Xbox 360 | `xbox360` | Xenia | iso, xex, zar, LIVE and CON packages | None. Kinect games need Microsoft's system update: see [Kinect](kinect.md) |
 
 ## How the console finds your games
 

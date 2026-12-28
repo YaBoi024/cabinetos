@@ -180,7 +180,9 @@ person, and every mounted games drive is searched, so a run can play, keep
 or remove games on it. A scratch `HOME` and `CABINETOS_DRIVES` (the folder
 searched for drives) at an empty folder separate both. The console's
 Sinden light guns are looked for too, and drawn in the top bar:
-`CABINETOS_LIGHT_GUNS` at an empty folder keeps them out. Which home games
+`CABINETOS_LIGHT_GUNS` at an empty folder keeps them out. A console's Kinect
+is switched off by any run that finds one, a game in play or not:
+`CABINETOS_KINECT` at an empty folder keeps the run away from it. Which home games
 take a gun is read from `/usr/share/cabinetos/light-gun-games.txt`;
 `CABINETOS_LIGHT_GUN_GAMES` names another, such as the repository's
 `frontend/data/light-gun-games.txt` on an image built without it; which
@@ -530,6 +532,8 @@ runs `checks.yml`, a few seconds each:
   examples. A stale comment on a line no pull request touches is for
   `--whole-tree`, which the skill `check-code-and-docs-agree` runs. Report only
   until 2026-11-10.
+- **Faces in no report** (in `checks.yml`): the diagnostic report must leave
+  out the folder where the Kinect games' emulator keeps saved faces (#890).
 - **Windows Arcade files list** (in `checks.yml`): `cores/arcade-sets.sh
   windowsarcadeloader` makes the list of files the games' Windows setups
   install, from the pinned loader's own installer code, and it must be

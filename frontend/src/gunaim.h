@@ -61,6 +61,14 @@ namespace gunaim {
 // to load its settings. Idempotent.
 void start();
 
+// NO COPY RUNS, whatever is wanted, while a Kinect needs the guns' room on the
+// USB bus (kinect.h, #890): none is started, for a gun that comes or a setting
+// that changes either, and one running stops once it is through its start.
+// A gun left without its settings gets its copy as the hold ends.
+void setHeld(bool held);
+// Held, and every copy gone.
+bool quiet();
+
 // Whether a gun's aim is wanted now: a light-gun game plays, paused or not,
 // or the calibration screen is open. Told once a frame
 // (App::followGunsInGame), and as a light-gun game loads.

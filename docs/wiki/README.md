@@ -39,6 +39,7 @@ New here? Flip through the [instruction booklet](booklet.pdf) first.
 - [Windows Arcade](windows-arcade.md): games from Windows-based arcade boards: setting them up, and playing.
 - [Pinball](pinball.md): Visual Pinball X tables: playing them, and setting them out in RomM.
 - [OpenBOR](openbor.md): beat 'em ups made for the OpenBOR engine: playing them, and setting them out in RomM.
+- [Kinect](kinect.md): Xbox 360 games played with a real Kinect: playing them, alone or together, and setting them up in RomM.
 - [Games on several discs](discs.md): one folder in RomM, Insert or Insert and restart.
 - [Game updates and DLC](game-updates-and-dlc.md): Switch, PS3 and Xbox 360 updates and DLC from RomM.
 

@@ -8,6 +8,7 @@
 #include "storage.h"
 #include "unsettled.h"
 #include "vpad.h"
+#include "x360profile.h"
 #include "xtitles.h"
 
 #include <dirent.h>
@@ -105,6 +106,22 @@ const Emulator kEmulators[] = {
      "x> ",
      "Xenia-edge", 2, nullptr,
      "iso|xex|zar", "", false, false, true, false, false, true, false, false, false, false, false, false, false, false, false, false, Guns::None, false},
+
+    // XBOX 360 GAMES THAT NEED A KINECT (#890). Xenia Edge's Kinect build,
+    // MMagTech/xenia-edge, in the image (build_files/install-xenia-kinect.sh):
+    // the same program as above, so its log and its window are watched the same
+    // way, but it closes itself when a game quits to the dashboard
+    // (standalone_kinect.cpp), so no title watch. Closed by its window, it
+    // stops the Kinect's cameras and projector and puts its light out first,
+    // in 0.25 to 0.30 s; killed, it cannot, and the console does (kinect.h).
+    {"xenia-kinect", nullptr, "/usr/lib/cabinetos/xenia-kinect/usr/bin/xenia_edge", "xenia_edge",
+     "xenia-kinect.log",
+     {"Failed to launch target", "x> "},
+     {nullptr, nullptr, nullptr, nullptr},
+     nullptr,
+     "x> ",
+     nullptr, 0, nullptr,
+     "iso|xex|zar", "system update", false, false, true, false, false, true, false, false, false, false, false, false, false, false, false, false, Guns::None, false},
 
     // WII U. Cemu main, built from source at a pin (cores/build-cemu.sh) and in
     // the image at /usr/lib/cabinetos/cemu. Its log is under its home
@@ -712,6 +729,8 @@ bool prepare(const Emulator& e, const std::string& entryPath, const std::string&
     if (std::strcmp(e.core, "xemu") == 0)
         return prepareXemu(e, entryPath, players, level, missingKeys, err);
     if (std::strcmp(e.core, "xenia") == 0) return prepareXenia(e, saveDir, err);
+    if (std::strcmp(e.core, "xenia-kinect") == 0)
+        return prepareKinect(e, saveDir, missingKeys, err);
     if (std::strcmp(e.core, "cemu") == 0) return prepareCemu(e, saveDir, players, err);
     if (std::strcmp(e.core, "vita3k") == 0)
         return prepareVita3k(e, entryPath, saveDir, player, players, level, missingKeys, err);
@@ -737,7 +756,8 @@ std::string saveRoot(const Emulator& e, const std::string& saveDir) {
     // and `TDATA/<title ID>/`, so the zip drops straight onto any xemu drive.
     if (std::strcmp(e.core, "xemu") == 0) return saveDir + "/E";
     // Xbox 360: Edge's content root, `<XUID>/` and `0000000000000000/`.
-    if (std::strcmp(e.core, "xenia") == 0) return xeniaContent(saveDir);
+    if (std::strcmp(e.core, "xenia") == 0 || std::strcmp(e.core, "xenia-kinect") == 0)
+        return xeniaContent(saveDir);
     // Wii U: the games' save folders in this person's mlc, one per title,
     // `<title low>/user/` and `<title low>/meta/`.
     if (std::strcmp(e.core, "cemu") == 0) return cemuMlc(saveDir) + "/usr/save/00050000";
@@ -797,7 +817,10 @@ bool beforeStart(const Emulator& e, const std::string& entryPath, const std::str
         *err = "could not mark " + saveDir + " as playing";
         return false;
     }
-    if (std::strcmp(e.core, "xenia") == 0) return xeniaBeforeStart(entryPath, saveDir, player, err);
+    if (std::strcmp(e.core, "xenia") == 0)
+        return xeniaBeforeStart(entryPath, saveDir, player, x360profile::kXuid, err);
+    if (std::strcmp(e.core, "xenia-kinect") == 0)
+        return kinectBeforeStart(entryPath, saveDir, player, err);
     if (std::strcmp(e.core, "windowsarcadeloader") == 0)
         return windowsBeforeStart(e, entryPath, saveDir, err);
     if (std::strcmp(e.core, "linuxloader") == 0)
@@ -928,6 +951,8 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
         });
         if (std::strcmp(e.core, "xenia") == 0) {
             xeniaArgs(full, dir, saveDir, logPath_, level, romPath);
+        } else if (std::strcmp(e.core, "xenia-kinect") == 0) {
+            kinectArgs(full, dir, logPath_, level, romPath);
         } else if (std::strcmp(e.core, "cemu") == 0) {
             cemuArgs(full, dir, romPath);
         } else if (std::strcmp(e.core, "vita3k") == 0) {
@@ -1089,6 +1114,9 @@ bool Run::poll() {
             ended_ = End::KeysTooOld;
         } else if (failedLoad_ && noLicence_) {
             ended_ = End::NoLicence;
+        } else if (std::strcmp(emu_->core, "xenia-kinect") == 0 && WIFEXITED(status) &&
+                   kinectEnd(WEXITSTATUS(status), &ended_)) {
+            // Its own word for a system update it could not install.
         } else if (froze_) {
             ended_ = End::Crashed;
         } else if (failedLoad_) {

@@ -49,6 +49,9 @@ bool writeBytes(const std::string& path, const void* data, size_t size, mode_t m
 bool writeBytes(const std::string& path, const std::vector<uint8_t>& data, mode_t mode = 0666);
 bool writeBytes(const std::string& path, const std::string& text, mode_t mode = 0666);
 
+// The names in a folder, without . and .., in order; none when it is no folder.
+std::vector<std::string> listNames(const std::string& dir);
+
 // When the file was last written, nanoseconds since 1970; 0 when there is
 // none.
 int64_t modifiedNs(const std::string& path);

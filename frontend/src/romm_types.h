@@ -164,6 +164,10 @@ struct Game {
     // A Wii U game's product code, `BWPE`, read off its file by the console:
     // GameTDB's key for its controllers (wiiu.h). Empty for everything else.
     std::string productCode;
+    // The title ID, `373307D2`, of an Xbox 360 game that plays in Xenia's
+    // Kinect build, read off its file by the console (xex.h, #890). Empty for
+    // every other game, one not read yet among them.
+    std::string kinectTitle;
     // RomM's `ra_hash`: the fingerprint RetroAchievements knows this game by,
     // which RomM works out when it scans (#74). The console hands it over as
     // it is instead of reading the file itself, so a .chd disc needs no disc

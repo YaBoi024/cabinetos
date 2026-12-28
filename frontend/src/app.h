@@ -65,6 +65,7 @@
 #include "image.h"
 #include "job.h"
 #include "keyboard.h"
+#include "kinectpeople.h"
 #include "libraryrefresh.h"
 #include "libraryscreen.h"
 struct json_object;
@@ -1044,6 +1045,8 @@ struct App {
     // it is active the emulator has the television and this loop only watches
     // it: nothing is drawn and nothing reaches the screens here.
     cab::standalone::Run standaloneRun;
+    // Everybody else in the Kinect game being played (kinectpeople.h).
+    kinectpeople::Others kinectOthers;
     float standaloneRan = 0.0f;
     // THE PAUSE MENU OVER IT, or the light guns' calibration screen. Paused,
     // the emulator is frozen, this window has the controllers, and the
@@ -2762,6 +2765,9 @@ struct App {
     // play.cpp
     void followRemotesInGame();
     void followGunsInGame();
+    // standalone_play.cpp
+    void followKinect();
+    bool kinectGameRuns() const;
     // A LIGHT-GUN GAME HAS THE SCREEN (#575), paused or not: a core's, given
     // a gun's device (GameSession::gunDevice) with a gun in (cab::Core::gunsIn:
     // in a home game no gun started, once a gun's trigger brought it in), or

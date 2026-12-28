@@ -294,6 +294,27 @@ const Emulator* find(const std::string& core);
 // Every one, for what is done for all that share a field (notesPlaying).
 std::vector<const Emulator*> all();
 
+// Whether a firmware file is Microsoft's Xbox 360 system update, which only
+// the Kinect build is given (standalone_kinect.cpp): 116 MB, so it is not
+// fetched for a game known to need no Kinect (launch_routes.cpp).
+bool isSystemUpdate(const std::string& fileName, int64_t sizeBytes);
+
+// THE CONTENT FOLDER A KINECT GAME READS AND WRITES (standalone_kinect.cpp),
+// put together from links before each start, and nothing left in it from the
+// one before: `profiles`, each person's own profile folder by its id; `shared`,
+// the shared profile's; and the saved faces, in the emulator's home.
+struct KinectProfile {
+    std::string xuid;
+    std::string folder;
+};
+bool kinectContent(const Emulator& e, const std::vector<KinectProfile>& profiles,
+                   const std::string& shared, std::string* err);
+// The file of keys Dance Central 2 and 3 cannot read their own data without,
+// beside the game in its folder on RomM: its path, or empty when `romPath`
+// has none beside it. And whether a game, by its title ID, is one of the two.
+std::string titleKeysBeside(const std::string& romPath);
+bool wantsTitleKeys(const std::string& kinectTitle);
+
 // Whether this console has it. First boot installs a Flatpak from Flathub
 // (cabinetos-flatpak-setup), so on a new machine, or one with no internet,
 // the answer can be no for a while or for good. One in the image is there.
@@ -342,6 +363,9 @@ bool installGame(const Emulator& e, const std::string& entryPath,
 // own file or folder on the disk, and `romPath` the file it will be started
 // on (sm2-emu's and Supermodel's settings name the game's buttons, which its
 // set says).
+//
+// `*missingKeys` for xenia-kinect: Microsoft's system update is not in `bios/`
+// (standalone_kinect.cpp).
 //
 // `*missingKeys` for xemu-chihiro: chihiro.zip or seganetw.zip, the board's
 // files, is not in `bios/` (standalone_chihiro.cpp).
@@ -533,7 +557,7 @@ std::string switchKeys();
 // the way the next paragraph's do, and the game starts. Only saves the drive
 // will not give up keep the game from starting.
 //
-// Xenia, Cemu, Eden, RPCS3, Vita3K, sm2-emu, Supermodel, xemu-chihiro, Linux
+// Xenia, its Kinect build, Cemu, Eden, RPCS3, Vita3K, sm2-emu, Supermodel, xemu-chihiro, Linux
 // Loader and windowsarcadeloader (`notesPlaying`): the note goes in the PERSON's folder for
 // the game (`saveDir`), where the emulator writes the saves itself. A note
 // still there at the next start or the next launch of that game means the
@@ -600,7 +624,11 @@ public:
     const Emulator* emulator() const { return active() ? emu_ : nullptr; }
     bool stopping() const { return stopAtMs_ > 0; }
 
-    enum class End { None, Asked, Quit, Crashed, CouldNotLoad, KeysTooOld, NoLicence };
+    enum class End {
+        None, Asked, Quit, Crashed, CouldNotLoad, KeysTooOld, NoLicence,
+        // The Kinect build's, about Microsoft's system update (kinectEnd).
+        NoSystemUpdate, WrongSystemUpdate, NoRoom
+    };
     End ended() const { return ended_; }
 
 private:
