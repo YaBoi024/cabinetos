@@ -71,8 +71,7 @@ game running, the clock does nothing.
 ## With another example
 
 The status has a clock of its own, so keep it as a workflow of its own
-instead of pasting it into another, as [More than one at
-once](game-events.md#more-than-one-at-once) does. Change its **From the
+instead of pasting it into another, as [More than one at once](game-events.md#more-than-one-at-once) does. Change its **From the
 console** path to `games-discord`. Then open
 [game-events-hand-on.json](game-events-hand-on.json), select all of it and
 copy it, click the canvas of the workflow the console sends to, and paste.

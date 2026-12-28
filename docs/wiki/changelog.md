@@ -27,8 +27,7 @@ one you install, so you only ever install the newest.
   works as before ([Who's playing](players.md#whos-playing)).
 - **New:** everyone can set a PIN of their own, asked for when their face is
   picked: Settings, **Accounts**, **Set a PIN**. The owner's PIN still protects
-  Settings as it did. Forgot yours? See [Forgot your
-  PIN](players.md#forgot-your-pin).
+  Settings as it did. Forgot yours? See [Forgot your PIN](players.md#forgot-your-pin).
 - **New:** **Guest**, for a friend with no RomM user. Settings, **Accounts**,
   **Add an account**, **Guest user**. Their saves stay on this console and never
   mix with yours ([Guest](players.md#guest)).
