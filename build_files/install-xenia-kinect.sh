@@ -23,9 +23,9 @@
 set -euo pipefail
 source /ctx/lib.sh
 
-readonly XENIA_KINECT_VERSION="kinect-0.2"
+readonly XENIA_KINECT_VERSION="kinect-0.3"
 readonly XENIA_KINECT_URL="https://github.com/MMagTech/xenia-edge/releases/download/${XENIA_KINECT_VERSION}/xenia_edge_${XENIA_KINECT_VERSION}_linux.AppImage"
-readonly XENIA_KINECT_SHA256="3a36f09d93bc5ec196f20b7c0b168bf1473675963cb53cbcba76eb1599cd7da3"
+readonly XENIA_KINECT_SHA256="dd0961318ac9be06dc50a3e3ee0a6849728ef036fb72ffdcf6fe556f23ee0e52"
 readonly DEST=/usr/lib/cabinetos/xenia-kinect
 
 install_xenia_appimage "${DEST}" "${XENIA_KINECT_URL}" "${XENIA_KINECT_SHA256}" \

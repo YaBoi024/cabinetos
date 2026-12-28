@@ -1,4 +1,4 @@
-xenia-edge-kinect: LICENSE from github.com/MMagTech/xenia-edge at 0d952661befd6cc05e9400c9730ccf0aaeb58614
+xenia-edge-kinect: LICENSE from github.com/MMagTech/xenia-edge at 99988cedca9f7b882a972521a5e97435c6b36127
 
 Copyright (c) 2015, Ben Vanik.
 All rights reserved.
