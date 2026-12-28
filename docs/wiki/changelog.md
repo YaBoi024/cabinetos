@@ -18,9 +18,6 @@ one you install, so you only ever install the newest.
 - **New:** scan your face once in the Xbox 360's Kinect ID, and Kinect games can
   know who you are when you step in. They don't always yet: when one doesn't,
   pick your name from its list (#890).
-- **Fixed:** an Xbox 360 game could open with "An update exists for this game but
-  none is installed" when your server had no update for it. The message no
-  longer shows (#890).
 
 ## 2026.12.25.3 {#v2026-12-25-3}
 
