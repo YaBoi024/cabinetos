@@ -1,7 +1,7 @@
 // Emulators that are whole applications, played as games.
 //
 // WHAT THIS IS FOR. Switch (Eden), PS3 (RPCS3), Xbox (xemu), Xbox 360 (Xenia
-// Edge), Wii U (Cemu), PlayStation Vita (Vita3K), Sega Model 2 (sm2-emu), Sega
+// Edge), Wii U (Cemu), PlayStation Vita (Vita3K), PlayStation 4 (shadPS4), Sega Model 2 (sm2-emu), Sega
 // Model 3 (Supermodel), Sega Chihiro (xemu-chihiro), Sega Lindbergh (Linux
 // Loader), the Windows arcade boards (windowsarcadeloader) and pinball
 // tables (Visual Pinball X) are not
@@ -13,8 +13,9 @@
 // builds, in the image too (build_files/install-xenia.sh, install-vita3k.sh,
 // install-linuxloader.sh), because none is on Flathub; Visual Pinball X is
 // its team's own Linux build that draws through Vulkan, in the image
-// (build_files/install-vpinball.sh); Cemu, sm2-emu,
+// (build_files/install-vpinball.sh); Cemu, shadPS4, sm2-emu,
 // Supermodel and xemu-chihiro are built here at a pin (cores/build-cemu.sh,
+// cores/build-shadps4.sh,
 // cores/build-sm2emu.sh, cores/build-supermodel.sh,
 // cores/build-xemu-chihiro.sh), and so is windowsarcadeloader, with the Wine
 // it runs games under beside it (cores/build-windowsarcadeloader.sh,
@@ -37,7 +38,7 @@
 // WHERE THE CODE IS. standalone.cpp is the mechanism and the table; each
 // emulator's own setup is in its file (standalone_eden.cpp,
 // standalone_rpcs3.cpp, standalone_xemu.cpp, standalone_xenia.cpp,
-// standalone_cemu.cpp, standalone_vita3k.cpp, standalone_sm2emu.cpp,
+// standalone_cemu.cpp, standalone_vita3k.cpp, standalone_shadps4.cpp, standalone_sm2emu.cpp,
 // standalone_supermodel.cpp, standalone_chihiro.cpp,
 // standalone_lindbergh.cpp, standalone_windows.cpp and standalone_vpx.cpp),
 // and what they share
@@ -288,6 +289,9 @@ int settingsTest();
 // --pinball-memory-test: a table's own machine memory starts each new player
 // and no player's memory ever reaches another (standalone_vpx_test.cpp).
 int tableMemoryTest();
+// --ps4-test: the update, add-ons, person and saves shadPS4 is handed
+// (standalone_shadps4_test.cpp).
+int ps4Test();
 
 // The emulator for a catalog core name, or nullptr for an ordinary core.
 const Emulator* find(const std::string& core);
@@ -423,6 +427,16 @@ std::string saveRoot(const Emulator& e, const std::string& saveDir);
 // program or note of the loader's (standalone_windows.cpp).
 bool windowsSaveFile(const std::string& relPath);
 
+// Whether a file under shadPS4's save root, by its path from it, is part of a
+// save: the four people's `savedata/`, and not their trophies, nor the mark a
+// save carries while a game has it open (standalone_shadps4.cpp).
+bool shadps4SaveFile(const std::string& relPath);
+
+// SAVES A GAME WAS CUT OFF WRITING, put right before they are sent, after a
+// game ends (afterEnd) or at the next start of the console. shadPS4's; every
+// other emulator's are left as they are.
+void mendSaves(const Emulator& e, const std::string& saveDir);
+
 // A WINDOWS ARCADE GAME'S WINDOWS SETUP, built once for the console from the
 // file the library's owner put in RomM's firmware for the TeknoParrot platform, with no
 // network (standalone_windows.cpp). Runs on the download worker, for minutes
@@ -557,7 +571,7 @@ std::string switchKeys();
 // the way the next paragraph's do, and the game starts. Only saves the drive
 // will not give up keep the game from starting.
 //
-// Xenia, its Kinect build, Cemu, Eden, RPCS3, Vita3K, sm2-emu, Supermodel, xemu-chihiro, Linux
+// Xenia, its Kinect build, Cemu, Eden, RPCS3, Vita3K, shadPS4, sm2-emu, Supermodel, xemu-chihiro, Linux
 // Loader and windowsarcadeloader (`notesPlaying`): the note goes in the PERSON's folder for
 // the game (`saveDir`), where the emulator writes the saves itself. A note
 // still there at the next start or the next launch of that game means the
@@ -635,6 +649,9 @@ private:
     void kill9();
     int findProgram() const;
 
+    // The log read as it grows, for the lines Run::poll watches for.
+    void readLog(bool watchLoad);
+
     const Emulator* emu_ = nullptr;
     int root_ = -1;          // what we started: its sandbox (flatpak run, or bwrap)
     int program_ = -1;       // the emulator itself, once it is found
@@ -642,6 +659,8 @@ private:
     int64_t stopAtMs_ = 0;
     std::vector<int> frozenPids_;   // what freeze stopped, for `ownPidSpace`
     std::string logPath_;    // the emulator's own log, read for a failed load
+    std::string saveDir_;    // this person's folder for the game (shadps4KeepSaves)
+    int64_t keptMs_ = 0;
     long logRead_ = 0;
     bool failedLoad_ = false;
     bool oldKeys_ = false;

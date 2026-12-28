@@ -15,7 +15,8 @@
 namespace updates {
 
 bool handles(const std::string& platformSlug) {
-    return platformSlug == "switch" || platformSlug == "ps3" || platformSlug == "xbox360";
+    return platformSlug == "switch" || platformSlug == "ps3" || platformSlug == "xbox360" ||
+           platformSlug == "ps4";
 }
 
 std::vector<romm::RomFile> of(const std::vector<romm::RomFile>& files,

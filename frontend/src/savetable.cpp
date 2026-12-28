@@ -202,12 +202,12 @@ bool snapshotsAllowed(const char* core, const std::string& platformSlug) {
     // 2026-11-25, #619), Linux Loader's Lindbergh (2026-11-26, #620) and
     // windowsarcadeloader's Windows arcade boards (2026-11-26, #762: a Windows
     // program under Wine cannot be frozen and put back as an emulated machine
-    // can), and Visual Pinball X's tables (#812: no save states, no mid-game
-    // save).
+    // can), Visual Pinball X's tables (#812: no save states, no mid-game
+    // save), and shadPS4, which has none (#710).
     static const char* const kNoSnapshots[] = {"eden", "rpcs3", "xemu",
                                                "xenia", "cemu", "vita3k", "sm2emu",
                                                "supermodel", "xemu-chihiro", "linuxloader",
-                                               "windowsarcadeloader", "vpinball",
+                                               "windowsarcadeloader", "vpinball", "shadps4",
                                                "xenia-kinect"};
     for (const char* c : kNoSnapshots)
         if (std::strcmp(c, core) == 0) return false;
@@ -299,6 +299,11 @@ const char* saveTag(const char* core) {
         // load. No Cabinet app plays the Vita either (docs/PROJECT.md, open
         // question 49).
         {"vita3k", "vita3k"},
+        // PlayStation 4, in shadPS4: a zip of the person's `home/` for the
+        // game, `<user>/savedata/` alone (inDirectorySave), which drops into
+        // any shadPS4's `home`. No Cabinet app plays PS4, and Sigil has no
+        // row for it. The emulator's own name.
+        {"shadps4", "shadps4"},
         // Sega Model 2, in sm2-emu: a zip of the person's `nvram/` for the
         // game, the board's `<set>.nv` and `<set>.eeprom` as sm2-emu names
         // them, which drop into any sm2-emu's saves folder. No Cabinet app
@@ -581,6 +586,9 @@ bool inDirectorySave(const char* core, const std::string& platformSlug,
     // (standalone_windows.cpp).
     if (core && manifestName(core) == "windowsarcadeloader")
         return cab::standalone::windowsSaveFile(relPath);
+    // PS4: each person's saves, not their trophies nor the mark of one left
+    // open (standalone_shadps4.cpp).
+    if (core && manifestName(core) == "shadps4") return cab::standalone::shadps4SaveFile(relPath);
     // Pinball: PinMAME's machine memory and settings, and the script's high
     // scores, and nothing else the table's folder holds (standalone_vpx.cpp).
     if (core && manifestName(core) == "vpinball")

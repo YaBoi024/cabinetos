@@ -281,6 +281,10 @@ bool folderFits(const OwnForm& own, const std::vector<cab::ZipFile>& files, std:
             if (!isHex(p, 0, 8) || p.size() < 10 || p[8] != '/' ||
                 (!startsWith(p.substr(9), "user/") && !startsWith(p.substr(9), "meta/")))
                 return no(p + " is not in a Wii U title's save");
+        } else if (core == "shadps4") {
+            // `<user>/savedata/<title>/<save>/...`.
+            if (!catalog::inDirectorySave("shadps4", own.platform, "", p))
+                return no(p + " is not in a PS4 save");
         } else if (top.empty()) {
             return no(p + " is in no save folder");
         }
@@ -1087,7 +1091,7 @@ void syncDirSave(GameSession& sess) {
     sess.saveChanged = true;
 }
 
-// A GAME WHOSE SAVES NEVER GOT ZIPPED: Xbox 360, Wii U, Switch, PS3, Vita, Model 2 or Model 3,
+// A GAME WHOSE SAVES NEVER GOT ZIPPED: Xbox 360, Wii U, Switch, PS3, PS4, Vita, Model 2 or Model 3,
 // where the emulator writes straight into the person's folder and a note says a game is running
 // there (`notesPlaying`, standalone::beforeStart). The console went down, or the frontend did,
 // before the end of the game. The whole folder is zipped now, as if the game
@@ -1123,6 +1127,7 @@ void finishInterruptedSave(const cab::standalone::Emulator& emu, const std::stri
                      saveDir.c_str());
     }
     if (owed.romId > 0 && !owed.title.empty()) {
+        cab::standalone::mendSaves(emu, saveDir);
         syncDirSave(owed);
         savepush::leave(owed, who, up);
     }
@@ -1196,7 +1201,7 @@ bool finishInterruptedPlay(const std::string& saveDir, Uploader& up) {
 }
 
 // THE NOTES LEFT IN `saves/<platform>/<rom id>/<core>/`: an Xbox 360, Wii U,
-// Switch, PS3, Vita, Model 2 or Model 3 game's (`notesPlaying`, the emulator
+// Switch, PS3, PS4, Vita, Model 2 or Model 3 game's (`notesPlaying`, the emulator
 // writes there), an Xbox game's or a table's whose saves another person's
 // start brought out for them (App::recoverDriveSaves), and a game's in a core
 // whose save is files (notePlaying: DS, Dreamcast, PlayStation 2, PSP, 3DS,
