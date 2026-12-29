@@ -1,7 +1,7 @@
 // The console's stand-in DualSense (#669): a virtual controller that carries
 // the player's tilt, for an emulator that reads motion only from a pad's own
-// sensors: Eden (Switch), Cemu (Wii U) and Vita3K (Vita), each chosen by the
-// `dualsense` field on its row in standalone.cpp's table.
+// sensors: Eden (Switch), Cemu (Wii U), Vita3K (Vita) and shadPS4 (PS4), each
+// chosen by the `dualsense` field on its row in standalone.cpp's table.
 //
 // WHY A DUALSENSE AND NOT THE PLAIN VIRTUAL PAD. The plain pads (vpad.h) are
 // uinput devices, and SDL reads a pad's motion from the kernel's "Motion

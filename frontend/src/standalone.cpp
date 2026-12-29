@@ -172,9 +172,10 @@ const Emulator kEmulators[] = {
     // game is a `.zar`, read as it is. Its log is under its home
     // (XDG_DATA_HOME/shadPS4). It plays the one game and quits with it, so no
     // title watch, and has no error box: a game it cannot start is one of these
-    // two lines (src/emulator.cpp), after the second of which it exits 0. SIGTERM is SDL's quit, which closes the
-    // saves and exits 0 (measured on the A9 2026-12-28: 0.23 to 0.5 s). A
-    // crash is an assertion and a signal. #710.
+    // two lines (src/emulator.cpp), after the second of which it exits 0.
+    // SIGTERM is SDL's quit, which closes the saves and exits 0 (measured on
+    // the A9 2026-12-28: 0.23 to 0.5 s). A crash is an assertion and a signal.
+    // #710.
     {"shadps4", nullptr, "/usr/lib/cabinetos/shadps4/shadps4", "shadps4",
      "shadPS4/log/shad_log.txt",
      {"Guest app's main executable", "kern_execve failed"},
@@ -1069,9 +1070,7 @@ void Run::freeze() {
     if (!active() || frozen_ || stopping()) return;
     if (program_ <= 0) program_ = findProgram();
     if (program_ <= 0) return;
-    if (shadps4GameRuns() && tellShadps4("PAUSE\n")) {
-        shadps4Paused_ = true;
-    } else if (emu_->ownPidSpace) {
+    if (emu_->ownPidSpace) {
         // EVERY PROCESS OF ITS SANDBOX (`ownPidSpace`): the game, Wine's
         // server and services, the launcher. The same ones are carried on
         // by thaw, whatever has started since.
@@ -1091,10 +1090,7 @@ void Run::freeze() {
 
 void Run::thaw() {
     if (!frozen_) return;
-    if (shadps4Paused_) {
-        tellShadps4("RESUME\n");
-        shadps4Paused_ = false;
-    } else if (emu_->ownPidSpace) {
+    if (emu_->ownPidSpace) {
         for (const int pid : frozenPids_) ::kill(pid, SIGCONT);
         frozenPids_.clear();
     } else if (emu_->gameIsChild) {

@@ -117,18 +117,19 @@ bool linkGame(const Emulator& e, const std::string& entryPath, const std::string
     storage::makeDirs(play);
     dropLinks(play);
     dropLinks(addonDir(e));
+    // A FILE THAT IS NOT A GAME STOPS HERE: shadPS4, given one it cannot open,
+    // neither starts nor closes (a damaged `.zar` on the A9, 2026-12-28).
+    Sfo game;
+    if (!readSfo(romPath, &game)) {
+        *err = romPath + " is not a PS4 game's .zar, or is damaged";
+        return false;
+    }
     if (!storage::pointAt(play + "/game.zar", romPath)) {
         *err = "could not link the game into " + play;
         return false;
     }
     *used = "no update file";
     if (!isDir(entryPath)) return true;   // one file, with nothing beside it
-    Sfo game;
-    if (!readSfo(romPath, &game)) {
-        updates::say(entryPath, "", "the game's own title could not be read, so no update or DLC "
-                                    "is used");
-        return true;
-    }
     struct Update {
         std::string rel;
         Sfo sfo;
@@ -465,7 +466,9 @@ void shadps4Args(std::vector<std::string>& full, const Emulator& e, const std::s
     full.insert(full.end() - 1, "SDL_GAMECONTROLLERCONFIG=" + db);
     full.insert(full.end() - 1, "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=" + cab::vpad::sdlIds());
     full.insert(full.end() - 1, "SDL_VIDEO_DRIVER=x11");
-    // Told to pause over its stdin (Run::tellShadps4).
+    // Its word that a game wants another of its programs, on what it prints,
+    // in place of starting it itself where the console would lose it
+    // (Run::startShadps4Next).
     full.insert(full.end() - 1, "SHADPS4_ENABLE_IPC=true");
     full.insert(full.end(), {"-g", playDir(e) + "/game.zar", "-f", "true"});
 }
@@ -512,21 +515,7 @@ std::vector<std::string> shadps4NextArgs(const std::string& printed) {
 
 namespace cab::standalone {
 
-bool Run::tellShadps4(const char* words) {
-    return control_ >= 0 && ::send(control_, words, std::strlen(words), MSG_NOSIGNAL) ==
-                                static_cast<ssize_t>(std::strlen(words));
-}
-
-// Its log names the thread each line is from, and the game's first line comes
-// after its thread is one that a pause stops. A pause before that would stop
-// nothing, and the Resume after it would stop the game for good.
-bool Run::shadps4GameRuns() {
-    if (control_ >= 0 && !shadps4Runs_)
-        shadps4Runs_ = detail::readFile(logPath_).find("(Game:Main)") != std::string::npos;
-    return shadps4Runs_;
-}
-
-// shadPS4 has let the game go and waits to be closed (Emulator::Relaunch).
+// shadPS4 has let the game go and waits to be closed (Relaunch, its src/emulator.cpp).
 bool Run::startShadps4Next() {
     // The last words before it waits, so the end of the file has them.
     std::string end;
@@ -568,8 +557,6 @@ void Run::closeShadps4() {
     control_ = -1;
     shadps4_.clear();
     shadps4Out_.clear();
-    shadps4Runs_ = false;
-    shadps4Paused_ = false;
     nextCheckMs_ = 0;
 }
 

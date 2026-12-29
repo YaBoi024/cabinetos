@@ -164,6 +164,10 @@ int ps4Test() {
     put(lone, package("gd", "CUSA00004", "01.00"));
     check(prepareShadps4(e, lone, lone, ann, "Ann", &err) && leadsTo(play + "/game.zar") == lone,
           "a game of one file with nothing beside it plays");
+    const std::string bad = root + "/cache/4 - Damaged.zar";
+    put(bad, package("gd", "CUSA00005", "01.00").substr(0, 100));
+    check(!prepareShadps4(e, bad, bad, ann, "Ann", &err) && !err.empty(),
+          "a damaged one is refused before shadPS4 is started on it");
 
     std::printf("the PS4's own files\n");
     put(storage::biosDir() + "/libSceUlt.sprx", "module\n");

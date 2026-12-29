@@ -172,8 +172,8 @@ struct Emulator {
     bool motion;
     // IT READS EACH PLAYER'S TILT FROM THE PAD'S OWN SENSORS, as SDL pairs
     // them, so its virtual controller is the stand-in DualSense of
-    // vdualsense.h and not the plain one: Eden, Cemu and Vita3K (#669). The
-    // two switches are never both set.
+    // vdualsense.h and not the plain one: Eden, Cemu, Vita3K and
+    // shadPS4 (#669, #710). The two switches are never both set.
     bool dualsense;
     // THE MACHINE HAS ONE GYRO, AND PLAYER 1 HOLDS IT: the Wii U's GamePad
     // (Cemu), the Vita itself (Vita3K), as a Game Boy Advance's or a 3DS's
@@ -624,7 +624,6 @@ public:
     // Measured on the A9 2026-09-28: frozen for 10, 20 and 30 s, Eden's
     // picture held still and moved again the moment it was thawed. Every
     // process of an `ownPidSpace` emulator's sandbox stops and carries on.
-    // shadPS4 is asked to pause its game instead (tellShadps4).
     void freeze();
     void thaw();
     bool frozen() const { return frozen_; }
@@ -650,14 +649,7 @@ private:
     void kill9();
     int findProgram() const;
 
-    // SHADPS4 PAUSES ITS OWN GAME, over its stdin (its IPC, src/core/ipc/ipc.cpp
-    // at the pin). Stopped whole as the rest are, a game that was waiting for
-    // its picture finds the wait long run out and closes: Resogun did at every
-    // Resume (A9, 2026-12-28). Its own pause stops the game's threads, lets the
-    // picture arrive and takes the pause off the game's clock.
-    bool tellShadps4(const char* words);
-    bool shadps4GameRuns();
-    // A game made of several programs asks for the next one, a collection's
+    // A PS4 game made of several programs asks for the next one, a collection's
     // menu for the game picked on it. True when it was started.
     bool startShadps4Next();
     void closeShadps4();
@@ -674,12 +666,10 @@ private:
     std::string logPath_;    // the emulator's own log, read for a failed load
     std::string saveDir_;    // this person's folder for the game (shadps4KeepSaves)
     int64_t keptMs_ = 0;
-    int control_ = -1;                // shadPS4's stdin
+    int control_ = -1;                  // shadPS4's stdin
     std::vector<std::string> shadps4_;  // what it is started with, up to its own arguments
     std::string shadps4Out_;            // where its answers go
-    bool shadps4Runs_ = false;        // the game's own threads exist
-    bool shadps4Paused_ = false;
-    int64_t nextCheckMs_ = 0;         // the last look for a next program
+    int64_t nextCheckMs_ = 0;           // the last look for a next program
     long logRead_ = 0;
     bool failedLoad_ = false;
     bool oldKeys_ = false;
