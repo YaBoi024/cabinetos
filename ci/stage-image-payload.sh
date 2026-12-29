@@ -3,7 +3,7 @@
 # Assemble everything the image has to carry that is not in this repository:
 # the frontend and the Wii bridge, the 25 libretro cores and PCSX2, MAME
 # 0.289, the system files that ship with emulators rather than coming off
-# RomM, Cemu, sm2-emu, Supermodel, xemu-chihiro, windowsarcadeloader and
+# RomM, Cemu, shadPS4, sm2-emu, Supermodel, xemu-chihiro, windowsarcadeloader and
 # Sunshine.
 #
 # WHY THIS EXISTS AT ALL. Until 2026-09-19 the image contained none of it. The
@@ -26,6 +26,7 @@
 #   MAME 0.289     .github/workflows/build-mame.yml (libretro's own build,
 #                  checked against its pins by cores/fetch-mame.sh)
 #   Cemu           .github/workflows/build-cemu.yml
+#   shadPS4        .github/workflows/build-shadps4.yml
 #   sm2-emu        .github/workflows/build-sm2emu.yml (and its catalogue)
 #   Supermodel     .github/workflows/build-supermodel.yml (and its catalogue)
 #   xemu-chihiro   .github/workflows/build-xemu-chihiro.yml (and its catalogue)
@@ -61,6 +62,7 @@
 #   system/PPSSPP/...             PPSSPP's fonts and lookup tables
 #   system/dolphin-emu/Sys/...    Dolphin's game settings and Wii files
 #   cemu/{bin,share/Cemu}/...     Wii U's emulator, its game profiles and resources
+#   shadps4/shadps4               PlayStation 4's emulator
 #   sm2emu/{bin,share/sm2-emu}/..., sm2emu.catalogue   Model 2's emulator and
 #                                 which sets it plays
 #   supermodel/{bin,lib,share/supermodel}/..., supermodel.catalogue   Model 3's
@@ -100,6 +102,7 @@ if [ $# -ge 1 ]; then
     CORES="$SRC/cores"
     SYSTEM="$SRC/system"
     CEMUSRC="$SRC/cemu"
+    SHADPS4SRC="$SRC/shadps4"
     SM2SRC="$SRC/sm2emu"
     SUPERMODELSRC="$SRC/supermodel"
     CHIHIROSRC="$SRC/xemu-chihiro"
@@ -114,6 +117,7 @@ else
     CORES="$ROOT/cores/build"
     SYSTEM="$ROOT/cores/system"
     CEMUSRC="$ROOT/cores/build/cemu"
+    SHADPS4SRC="$ROOT/cores/build/shadps4"
     SM2SRC="$ROOT/cores/build/sm2emu"
     SUPERMODELSRC="$ROOT/cores/build/supermodel"
     CHIHIROSRC="$ROOT/cores/build/xemu-chihiro"
@@ -370,6 +374,20 @@ done
 rm -rf "$OUT/cemu"
 cp -R "$CEMUSRC" "$OUT/cemu"
 
+# --- PlayStation 4 ----------------------------------------------------------
+# shadPS4, built by cores/build-shadps4.sh at its pin: one program. REQUIRED,
+# for PlayStation 2's reason. build_files/install-shadps4.sh puts it at
+# /usr/lib/cabinetos/shadps4.
+for f in shadps4 VERSION; do
+    [ -e "$SHADPS4SRC/$f" ] || {
+        echo "shadPS4's $f is not in $SHADPS4SRC: the image would lose PlayStation 4" >&2
+        echo "Build it with cores/build-shadps4.sh." >&2
+        exit 1
+    }
+done
+rm -rf "$OUT/shadps4"
+cp -R "$SHADPS4SRC" "$OUT/shadps4"
+
 # --- Sega Model 2 -----------------------------------------------------------
 # sm2-emu, built by cores/build-sm2emu.sh at its pin, and its catalogue
 # (cores/arcade-sets.sh sm2emu, run into the same folder). REQUIRED, for
@@ -467,6 +485,7 @@ printf '  ps2       %s emulator, %s libraries, %s resources\n' \
        "$(du -sh "$OUT/system/pcsx2/resources" | cut -f1)"
 printf '  mame      0.289 (%s), %s\n' "$(cut -c1-8 "$OUT/mame/VERSION")" "$(du -sh "$OUT/mame" | cut -f1)"
 printf '  wii u     Cemu %s, %s\n' "$(cut -c1-10 "$OUT/cemu/VERSION")" "$(du -sh "$OUT/cemu" | cut -f1)"
+printf '  ps4       shadPS4 %s, %s\n' "$(cut -c1-10 "$OUT/shadps4/VERSION")" "$(du -sh "$OUT/shadps4" | cut -f1)"
 printf '  model 2   sm2-emu %s, %s\n' "$(cut -c1-10 "$OUT/sm2emu/VERSION")" "$(du -sh "$OUT/sm2emu" | cut -f1)"
 printf '  model 3   Supermodel %s, %s\n' "$(cut -c1-10 "$OUT/supermodel/VERSION")" "$(du -sh "$OUT/supermodel" | cut -f1)"
 printf '  chihiro   xemu-chihiro %s, %s\n' "$(cut -c1-10 "$OUT/xemu-chihiro/VERSION")" "$(du -sh "$OUT/xemu-chihiro" | cut -f1)"

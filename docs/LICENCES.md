@@ -60,13 +60,15 @@ otherwise, and that script is in this repository so anyone can reproduce the
 binaries exactly. Two cores have been shown to build byte-identically on two
 different machines.
 
-**Source patches are part of this.** Four build scripts apply in-flight
+**Source patches are part of this.** Five build scripts apply in-flight
 patches: `cores/build-core.sh` (melonDS's unload flush, PPSSPP's shader-cache
 save and CPU-engine log, and Azahar's, which gives each game its own folders),
 `cores/build-pcsx2.sh` (PCSX2's sound handed to the console),
-`cores/build-sunshine.sh` (Sunshine's, in `cores/sunshine-patches/`) and
+`cores/build-sunshine.sh` (Sunshine's, in `cores/sunshine-patches/`),
 `cores/build-supermodel.sh` (Supermodel's, which runs a machine linked to
-itself as the only cabinet). They are visible in those scripts, they are
+itself as the only cabinet) and `cores/build-shadps4.sh` (shadPS4's, which
+lets a game ask the video player something as playback starts, and pause
+without losing its picture). They are visible in those scripts, they are
 applied at build time rather than vendored, and they are the modifications
 this project makes to GPL source.
 
@@ -196,6 +198,9 @@ here. See `frontend/src/catalog.cpp`.
 | **The libraries Vita3K's build carries** (glibc, Qt 6, FFmpeg with x264 and Xvid, Mesa's Vulkan drivers, the X11 and Wayland libraries and others, in its `lib`; SDL 3 is linked into the program) | bundled by Vita3K's own AppImage build, unchanged | each under its own licence, as Vita3K ships them (glibc LGPL v2.1 or later, Qt LGPL v3, FFmpeg LGPL v2.1 or later, x264 and Xvid GPL v2 or later, Mesa MIT, SDL zlib, the X11 libraries MIT) |
 | **Cemu**, in `/usr/lib/cabinetos/cemu` | built from source by `cores/build-cemu.sh`, unmodified, `cemu-project/Cemu` at commit `4e3c824faa00f6b85782db019f20f29f063f3a2a`, with Cemu's own game profiles and resources from the same commit | MPL 2.0, except its shared fonts (Noto Sans CJK, OFL 1.1) |
 | **The libraries compiled into Cemu** (wxWidgets, Boost, fmt, SDL 3, OpenSSL, curl, glslang, pugixml, libzip, zstd and others) | built by Cemu's own vcpkg recipe at the versions its pinned commit names, linked statically, unchanged | each under its own licence (wxWidgets licence, Boost licence, fmt MIT, SDL zlib, OpenSSL Apache 2.0, curl MIT-style, glslang BSD-style, pugixml MIT, libzip BSD 3-Clause, zstd BSD) |
+| **shadPS4**, in `/usr/lib/cabinetos/shadps4` | built from source by `cores/build-shadps4.sh`, **modified**: a game may ask the video player something as playback starts, a pause does not use up a game's wait, and a small lighting table drawn by the graphics chip is handed back to a game that reads it (the patches are in that script), `shadps4-emu/shadPS4` at commit `f8a5e8651821263bf756f85884c9579da77d5692` (v.0.22.0); copyright 2024-2026 shadPS4 Emulator Project | GPL v2 or later |
+| **The libraries compiled into shadPS4** (FFmpeg, SDL 3, LibreSSL, OpenAL Soft, Dear ImGui, FreeType, Boost, fmt, spdlog, protobuf, abseil, glslang, sirit, zydis, xbyak, Vulkan Memory Allocator, ZArchive, zstd, zlib-ng, libpng, libusb, LibAtrac9, minimp3, dr_flac and others) | its own submodules at its pinned commit, linked statically by its own CMake, unchanged | each under its own licence, as shadPS4's own builds carry them (FFmpeg and OpenAL Soft LGPL) |
+| **The Fraunhofer FDK AAC decoder**, compiled into shadPS4 | Android's `platform/external/aac` at `ee76460efbdb147e26d804c798949c23f174460b`, shadPS4's own submodule, unchanged | the FDK AAC licence (`licences/shadps4-fdk-aac.txt`), which grants no patent licence and which some read as not compatible with the GPL; shadPS4 builds and hands out its own releases with it, and this one is built the same way |
 | **sm2-emu**, in `/usr/lib/cabinetos/sm2emu` | built from source by `cores/build-sm2emu.sh`, unmodified, `dmanlfc/sm2-emu` at commit `4c290c558afaaa85956fa2364971c92cfde707cf` (v0.9.56), with its own game list and translations from the same commit; copyright 2025+ Daniel Martin (dmanlfc) and the sm2-emu contributors | GPL v3 or later, with additional terms under its section 7 (its `NOTICE`: keep its copyright notices and author attributions, do not misrepresent its origin, and a modified copy takes another name); the code it takes from MAME's Model 2 driver stays BSD 3-Clause |
 | **The libraries compiled into sm2-emu** (Musashi, ymfm, Dear ImGui, pugixml, miniz, the LZMA SDK, stb, VulkanMemoryAllocator, SheenBidi) | its own submodules and committed sources at its pinned commit, linked statically by its own CMake, unchanged | each under its own licence (Musashi MIT, ymfm BSD 3-Clause, Dear ImGui MIT, pugixml MIT, miniz MIT, the LZMA SDK and stb public domain, VulkanMemoryAllocator MIT, SheenBidi Apache 2.0) |
 | **Supermodel**, in `/usr/lib/cabinetos/supermodel` | built from source by `cores/build-supermodel.sh`, **modified**: a machine whose net board is linked to itself runs as the only cabinet (the patch is in that script), `trzy/Supermodel` at commit `14815455dc28fca2c8662fb1ed99d447ecf8f364` (v0.3a-20261025-git-1481545), with its own game list and crosshair pictures from the same commit; copyright 2003-2026 The Supermodel Team | GPL v3 or later |
@@ -260,6 +265,11 @@ source be available, and it is, at that commit. The console reads a `.wua`'s
 table of contents itself (`frontend/src/wiiu.cpp`) to find a game's product
 code; that is this project's own code, written from the format's description
 in Exzap/ZArchive (MIT No Attribution). No game, firmware or key is involved.
+**PLAYSTATION 4 IS A WHOLE PROGRAM TOO**, shadPS4 built here from its own
+source at a pinned commit by its own CMake, with two fixes of ours in
+`cores/build-shadps4.sh`. GPL v2 asks that its source be available, and it is,
+at that commit, with the fixes in that script. No game, system module or font
+of Sony's ships: they come from the person's own RomM.
 **SEGA MODEL 2 IS A WHOLE PROGRAM TOO**, sm2-emu built here from its own
 source at a pinned commit by its own CMake, with nothing patched, so it keeps
 its name (its `NOTICE`, section 7(e)). GPL v3 asks that its source be

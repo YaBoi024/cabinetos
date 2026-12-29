@@ -33,7 +33,7 @@ namespace cab::standalone {
 namespace {
 
 // Eden and xemu are pinned in system_files/usr/share/cabinetos/flatpaks.list.
-// RPCS3, Xenia, Cemu, Vita3K, sm2-emu, Supermodel, xemu-chihiro, Linux Loader
+// RPCS3, Xenia, Cemu, Vita3K, shadPS4, sm2-emu, Supermodel, xemu-chihiro, Linux Loader
 // and windowsarcadeloader are in the image (build_files/install-*.sh).
 const Emulator kEmulators[] = {
     // Eden's words for a game it cannot load (yuzu/main_window.cpp, before its
@@ -166,6 +166,26 @@ const Emulator kEmulators[] = {
      // dualsense (#669): Vita3K reads a pad's own sensors, as SDL pairs them;
      // onlyPlayerOneTilts: the Vita is one handheld, held by player 1.
      "zip|vpk", "firmware", true, false, false, false, false, true, true, false, true, true, false, false, false, false, false, false, Guns::None, false},
+
+    // PLAYSTATION 4. shadPS4, built from source at a pin with two fixes of ours
+    // (cores/build-shadps4.sh), in the image at /usr/lib/cabinetos/shadps4. A
+    // game is a `.zar`, read as it is. Its log is under its home
+    // (XDG_DATA_HOME/shadPS4). It plays the one game and quits with it, so no
+    // title watch, and has no error box: a game it cannot start is one of these
+    // two lines (src/emulator.cpp), after the second of which it exits 0.
+    // SIGTERM is SDL's quit, which closes the saves and exits 0 (measured on
+    // the A9 2026-12-28: 0.23 to 0.5 s). A crash is an assertion and a signal.
+    // #710.
+    {"shadps4", nullptr, "/usr/lib/cabinetos/shadps4/shadps4", "shadps4",
+     "shadPS4/log/shad_log.txt",
+     {"Guest app's main executable", "kern_execve failed"},
+     {nullptr, nullptr, nullptr, nullptr},
+     nullptr,
+     nullptr,
+     nullptr, 0, nullptr,
+     // notesPlaying: it writes the saves straight into the person's folder.
+     // dualsense: every player's controller has its motion, as a PS4's has.
+     "zar", "", false, false, false, false, false, true, false, false, true, false, false, false, false, false, false, false, Guns::None, false},
 
     // SEGA MODEL 2. sm2-emu, built from source at a pin (cores/build-sm2emu.sh)
     // and in the image at /usr/lib/cabinetos/sm2emu, for the Model 2 games
@@ -734,6 +754,8 @@ bool prepare(const Emulator& e, const std::string& entryPath, const std::string&
     if (std::strcmp(e.core, "cemu") == 0) return prepareCemu(e, saveDir, players, err);
     if (std::strcmp(e.core, "vita3k") == 0)
         return prepareVita3k(e, entryPath, saveDir, player, players, level, missingKeys, err);
+    if (std::strcmp(e.core, "shadps4") == 0)
+        return prepareShadps4(e, entryPath, romPath, saveDir, player, err);
     if (std::strcmp(e.core, "sm2emu") == 0)
         return prepareSm2emu(e, saveDir, players, level, guns, err);
     if (std::strcmp(e.core, "supermodel") == 0)
@@ -766,6 +788,8 @@ std::string saveRoot(const Emulator& e, const std::string& saveDir) {
     if (std::strcmp(e.core, "eden") == 0) return edenSaveRoot(e, saveDir);
     // Vita: the person's `savedata/`, linked in as Vita3K's ux0/user/00/savedata.
     if (std::strcmp(e.core, "vita3k") == 0) return vita3kSaveRoot(saveDir);
+    // PS4: player 1's `savedata/`, one folder a game.
+    if (std::strcmp(e.core, "shadps4") == 0) return shadps4SaveRoot(saveDir);
     // Model 2: the board's NVRAM and EEPROM, as sm2-emu names them.
     if (std::strcmp(e.core, "sm2emu") == 0) return sm2emuNvram(saveDir);
     // Model 3: the board's NVRAM, as Supermodel names it.
@@ -825,13 +849,21 @@ bool beforeStart(const Emulator& e, const std::string& entryPath, const std::str
         return windowsBeforeStart(e, entryPath, saveDir, err);
     if (std::strcmp(e.core, "linuxloader") == 0)
         return lindberghBeforeStart(e, entryPath, saveDir, platformSlug, err);
+    if (std::strcmp(e.core, "shadps4") == 0) shadps4KeepSaves(saveDir);
     if (std::strcmp(e.core, "vpinball") == 0) return vpxBeforeStart(entryPath, saveDir, note, err);
     if (std::strcmp(e.core, "xemu") != 0) return true;
     return xemuBeforeStart(e, entryPath, saveDir, note, err);
 }
 
+void mendSaves(const Emulator& e, const std::string& saveDir) {
+    if (std::strcmp(e.core, "shadps4") != 0) return;
+    shadps4MendSaves(saveDir);
+    shadps4KeepSaves(saveDir);
+}
+
 bool afterEnd(const Emulator& e, const std::string& entryPath, const std::string& saveDir,
               std::string* err) {
+    mendSaves(e, saveDir);
     if (std::strcmp(e.core, "windowsarcadeloader") == 0) windowsAfterEnd(e, entryPath, saveDir);
     if (std::strcmp(e.core, "linuxloader") == 0) unmountGame(e);
     if (std::strcmp(e.core, "vpinball") == 0) return vpxAfterEnd(entryPath, saveDir, err);
@@ -893,6 +925,9 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
     storage::makeDirs(logPath_.substr(0, logPath_.find_last_of('/')));
     ::unlink(logPath_.c_str());
     logRead_ = 0;
+    saveDir_ = saveDir;
+    keptMs_ = 0;
+    closeShadps4();
 
     // A FLATPAK'S SANDBOX SEES THREE THINGS OF OURS: the emulator's own home,
     // this person's save folder for this game, and the folder the game is in,
@@ -957,6 +992,10 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
             cemuArgs(full, dir, romPath);
         } else if (std::strcmp(e.core, "vita3k") == 0) {
             vita3kArgs(full, e, dir, romPath);
+        } else if (std::strcmp(e.core, "shadps4") == 0) {
+            shadps4Args(full, e, dir);
+            shadps4_.assign(full.begin(), std::find(full.begin(), full.end(), binaryOf(e)) + 1);
+            shadps4Out_ = out;
         } else if (std::strcmp(e.core, "sm2emu") == 0) {
             sm2emuArgs(full, dir, saveDir, romPath);
         } else if (std::strcmp(e.core, "supermodel") == 0) {
@@ -972,7 +1011,7 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
         } else {
             rpcs3Args(full, e, romPath, guns);   // the one program in the image left
         }
-        root_ = proc::spawn(full, out);
+        root_ = shadps4_.empty() ? proc::spawn(full, out) : spawnShadps4(full, out, &control_);
         if (root_ <= 0) {
             *err = "could not start " + binaryOf(e);
             root_ = -1;
@@ -1101,6 +1140,36 @@ void Run::kill9() {
     if (emu_->binary) ::kill(-root_, SIGKILL);
 }
 
+void Run::readLog(bool watchLoad) {
+    if (FILE* f = std::fopen(logPath_.c_str(), "r")) {
+        std::fseek(f, logRead_, SEEK_SET);
+        char line[1024];
+        while (std::fgets(line, sizeof line, f)) {
+            if (!ready_ && std::strstr(line, readyLine_)) {
+                std::fprintf(stderr, "[standalone] %s is ready\n", emu_->program);
+                ready_ = true;
+            }
+            if (watchLoad && ((emu_->loadFailed[0] && std::strstr(line, emu_->loadFailed[0])) ||
+                              (emu_->loadFailed[1] && std::strstr(line, emu_->loadFailed[1])))) {
+                std::fprintf(stderr, "[standalone] %s could not load the game: %s",
+                             emu_->program, line);
+                failedLoad_ = true;
+                for (const char* k : emu_->keysTooOld)
+                    if (k && std::strstr(line, k)) oldKeys_ = true;
+                if (emu_->noLicence && std::strstr(line, emu_->noLicence)) noLicence_ = true;
+                break;
+            }
+            if (emu_->froze && std::strstr(line, emu_->froze)) {
+                std::fprintf(stderr, "[standalone] %s froze: %s", emu_->program, line);
+                froze_ = true;
+                break;
+            }
+        }
+        logRead_ = std::ftell(f);
+        std::fclose(f);
+    }
+}
+
 bool Run::poll() {
     if (!active()) return false;
 
@@ -1110,6 +1179,9 @@ bool Run::poll() {
         const int64_t ran = nowMs() - startMs_;
         // Anything it left behind, its error box included (kill9).
         if (emu_->binary) ::kill(-root_, SIGKILL);
+        // A LOAD THAT FAILED AND CLOSED BY ITSELF, exit 0 (shadPS4), said why
+        // in the last lines, which the look below never got to.
+        if (!stopping() && !failedLoad_ && ran < kLoadWatchMs) readLog(true);
         if (failedLoad_ && oldKeys_) {
             ended_ = End::KeysTooOld;
         } else if (failedLoad_ && noLicence_) {
@@ -1143,10 +1215,21 @@ bool Run::poll() {
         gTitles.close();
         if (qmpFd_ >= 0) ::close(qmpFd_);
         qmpFd_ = -1;
+        closeShadps4();
         return false;
     }
 
     const int64_t now = nowMs();
+    // EACH SAVE THE GAME HAS CLOSED, kept as it is every five seconds, so one
+    // it is later cut off writing goes back to how it last was.
+    if (std::strcmp(emu_->core, "shadps4") == 0 && !frozen_ && now - keptMs_ >= 5000) {
+        keptMs_ = now;
+        detail::shadps4KeepSaves(saveDir_);
+    }
+    if (control_ >= 0 && !frozen_ && !stopping() && now - nextCheckMs_ >= 250) {
+        nextCheckMs_ = now;
+        if (startShadps4Next()) return true;
+    }
     if (program_ <= 0 && now - startMs_ > 200) {
         program_ = findProgram();
         if (program_ > 0)
@@ -1175,33 +1258,7 @@ bool Run::poll() {
     const bool watchReady = !ready_ && now - logCheckMs_ >= 200;
     if (!stopping() && (watchLoad || watchFreeze || watchReady)) {
         logCheckMs_ = now;
-        if (FILE* f = std::fopen(logPath_.c_str(), "r")) {
-            std::fseek(f, logRead_, SEEK_SET);
-            char line[1024];
-            while (std::fgets(line, sizeof line, f)) {
-                if (!ready_ && std::strstr(line, readyLine_)) {
-                    std::fprintf(stderr, "[standalone] %s is ready\n", emu_->program);
-                    ready_ = true;
-                }
-                if (watchLoad && ((emu_->loadFailed[0] && std::strstr(line, emu_->loadFailed[0])) ||
-                                  (emu_->loadFailed[1] && std::strstr(line, emu_->loadFailed[1])))) {
-                    std::fprintf(stderr, "[standalone] %s could not load the game: %s",
-                                 emu_->program, line);
-                    failedLoad_ = true;
-                    for (const char* k : emu_->keysTooOld)
-                        if (k && std::strstr(line, k)) oldKeys_ = true;
-                    if (emu_->noLicence && std::strstr(line, emu_->noLicence)) noLicence_ = true;
-                    break;
-                }
-                if (emu_->froze && std::strstr(line, emu_->froze)) {
-                    std::fprintf(stderr, "[standalone] %s froze: %s", emu_->program, line);
-                    froze_ = true;
-                    break;
-                }
-            }
-            logRead_ = std::ftell(f);
-            std::fclose(f);
-        }
+        readLog(watchLoad);
         // Not asked to close: its error box is modal and holds the close
         // back (measured on Contra, which waited out the whole grace), and a
         // game that never started has nothing to write.

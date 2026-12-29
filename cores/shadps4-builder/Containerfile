@@ -1,0 +1,33 @@
+# The build environment for shadPS4, the PlayStation 4 emulator, on Linux
+# x86-64.
+#
+# SEPARATE FROM frontend/Containerfile, for the reason pcsx2-builder gives: a
+# whole emulator's dependency list would slow every other build to serve one
+# thing.
+#
+# Fedora 45 for the same reason as the others: it is what Bazzite 45 is built
+# from, so every library the finished program still asks the system for is the
+# one the image has. Move it when the base moves. Its Clang is 23, the one
+# shadPS4 recommends (documents/building-linux.md at the pin).
+#
+# WHAT IT TAKES FROM THE SYSTEM: the window, sound and input libraries SDL 3
+# and OpenAL Soft talk to. shadPS4 carries everything else, SDL 3 and OpenAL
+# included, as submodules at the pinned commit (cores/build-shadps4.sh).
+FROM registry.fedoraproject.org/fedora:45
+
+# lld and llvm: the release build links with LTO, which needs a linker that
+# reads Clang's own objects, and llvm-ar and llvm-ranlib to archive them.
+# WITHOUT the sound packages SDL and OpenAL build with no backend for them and
+# games are silent with no error, the shape PCSX2's builder warns of.
+RUN dnf install -y --setopt=install_weak_deps=False \
+        clang lld llvm cmake ninja-build git make nasm perl-core python3 \
+        pkgconf-pkg-config libatomic kernel-headers libuuid-devel \
+        libX11-devel libXext-devel libXcursor-devel libXi-devel libXfixes-devel \
+        libXrandr-devel libXScrnSaver-devel libXtst-devel \
+        wayland-devel wayland-protocols-devel libdecor-devel libxkbcommon-devel \
+        mesa-libEGL-devel mesa-libGL-devel mesa-libGLES-devel libdrm-devel \
+        alsa-lib-devel pulseaudio-libs-devel pipewire-devel \
+        systemd-devel dbus-devel \
+    && dnf clean all
+
+WORKDIR /src

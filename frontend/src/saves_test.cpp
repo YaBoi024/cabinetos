@@ -1611,6 +1611,15 @@ int savePickTest() {
                   !takes(zipped({"ux0/user/00/sdslot.dat", unmarked(64)}), false, vita) &&
                   !takes(answer("", {}), false, vita),
               "PS Vita: the game's save folders; anything else, empty: refused");
+        const OwnForm ps4 = form("shadps4", "ps4", "", true);
+        check(ps4.tag == "shadps4" && !catalog::snapshotsAllowed("shadps4", "ps4") &&
+                  takes(zipped({"CUSA00005/SAVE/data.bin", unmarked(64)},
+                               {"CUSA00005/SAVE/sce_sys/param.sfo", sfo(64)}),
+                        true, ps4, nullptr, "shadPS4", "shadps4") &&
+                  !takes(zipped({"trophy/CUSA00005/trop.xml", unmarked(64)}), true, ps4,
+                         nullptr, "shadPS4", "shadps4") &&
+                  !takes(answer("", {}), true, ps4, nullptr, "shadPS4", "shadps4"),
+              "PS4: the game's save folder, and no state; anything else, empty: refused");
     }
 
     // ANOTHER APP'S SAVE IN NO CHANNEL, PUT IN PLACE (#346, step 8): the

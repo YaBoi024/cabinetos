@@ -142,7 +142,7 @@ Result run(const std::vector<std::string>& args, int timeoutSeconds,
     return r;
 }
 
-int spawn(const std::vector<std::string>& args, const std::string& logPath) {
+int spawn(const std::vector<std::string>& args, const std::string& logPath, int stdinFd) {
     if (args.empty()) return -1;
     const pid_t pid = fork();
     if (pid < 0) return -1;
@@ -158,8 +158,8 @@ int spawn(const std::vector<std::string>& args, const std::string& logPath) {
         // 2026-11-22 (docs/decisions/2026-11-22-no-core-file-for-emulators.md).
         const struct rlimit noCore{0, 0};
         setrlimit(RLIMIT_CORE, &noCore);
-        const int devnull = open("/dev/null", O_RDONLY);
-        if (devnull >= 0) { dup2(devnull, STDIN_FILENO); close(devnull); }
+        const int in = stdinFd >= 0 ? stdinFd : open("/dev/null", O_RDONLY);
+        if (in >= 0) { dup2(in, STDIN_FILENO); close(in); }
         const int log = open(logPath.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
         if (log >= 0) {
             dup2(log, STDOUT_FILENO);

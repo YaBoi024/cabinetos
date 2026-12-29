@@ -69,7 +69,7 @@ void App::startStandalone(const cab::standalone::Emulator& emu) {
     // Beside them, for an emulator that reads one, a motion device for each
     // player whose pad has the sensors (PS3, #683); or, for an emulator that
     // reads a pad's own sensors, the stand-in DualSense in place of the plain
-    // controller (Switch, Wii U and Vita, #669). A guitar's seat is a guitar's
+    // controller (Switch, Wii U, Vita and PS4, #669). A guitar's seat is a guitar's
     // for an emulator that takes one (PS3, guitar.h). The d-pad moves the
     // left stick too for an emulator that takes one input per control
     // (Chihiro). A pad's buttons are turned to the console's arcade layout

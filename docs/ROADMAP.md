@@ -129,8 +129,4 @@ behind a game or pausing for one (2026-11-09, #600; the decision file
 one-download-or-one-game-at-a-time), moving
 around the console's own menus with the Kinect (2026-12-27, #890: its camera
 would have to be on whenever nobody is in a game, and while it is on the light
-guns have no room on the USB; a controller starts the game anyway), and
-PlayStation 4 (2026-11-14, #710:
-in shadPS4 few games play to the end, it has no save states and nothing
-above a game's own resolution, and games must be dumps from a jailbroken PS4;
-worth another look when its compatibility nears Xbox 360's or players ask).
+guns have no room on the USB; a controller starts the game anyway).
