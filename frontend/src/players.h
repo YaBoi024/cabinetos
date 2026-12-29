@@ -166,7 +166,10 @@ bool usedInGame(SDL_JoystickID id);
 // console's pads have their numbers back exactly as they were, and the
 // stream's are set aside (Sunshine keeps them after a dropped connection, so
 // they cannot be waited on to leave). A set-aside pad is ignored everywhere,
-// menus included (setAside, read by the app's event filter).
+// menus included (setAside, read by the app's event filter). The room's Wii
+// Remotes and light guns have no seat here; while a stream is on their presses
+// in the menus are set aside the same way (#897), and their holds in a game
+// too (wiiremote::takeHomeHold, lightgun::takePauseHold).
 void setStreaming(bool on);
 bool streaming();
 bool setAside(SDL_JoystickID id);

@@ -326,6 +326,9 @@ void App::remotePlayHandover() {
     const bool on = rpWant && remoteplay::streaming();
     if (on == players::streaming()) return;
     players::setStreaming(on);
+    // Whoever is set aside is not heard letting go: a direction held as the
+    // stream started or ended went on moving the menu by itself.
+    letGoOfHeld();
     // A DEVICE ARRIVING COUNTS AS SOMEBODY THERE (#294): the idle timer
     // starts again and a dim or dark screen lifts, so the phone sees
     // the console, not the black layer. The screen itself was already

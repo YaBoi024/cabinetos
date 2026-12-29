@@ -31,6 +31,8 @@ not open while a game is being played on the TV.
 ## While a device is streaming
 
 - The device takes over the players, and a game being played on the TV pauses.
+- Controllers, Wii Remotes and light guns at the TV do nothing in the menus, and
+  cannot open the pause menu, until the stream ends.
 - For 3 seconds after the first device connects, its buttons do nothing in
   the menus.
 - **Hold Select** on the device's controller for the console's

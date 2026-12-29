@@ -4,6 +4,15 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **Fixed:** during Remote Play, a Wii Remote or a light gun at the TV could
+  still move through the menus and pause the game of the person streaming. They
+  do nothing now until the stream ends, as every other controller at the TV
+  already did ([Remote Play](remote-play.md#while-a-device-is-streaming), #897).
+- **Fixed:** a direction held on a controller at the moment a stream started or
+  ended could leave the menu moving by itself.
+
 ## 2026.12.29.3 {#v2026-12-29-3}
 
 - **Fixed:** Recent on Home could be nearly empty when the games you played last
