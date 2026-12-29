@@ -2,18 +2,23 @@
 
 The top bar has **Home**, **Library**, **Search**, [LinkUp](linkup.md) where it
 is on, and **Settings**, with the signed-in person on the right. **L1** and
-**R1** move between them from anywhere.
+**R1** move between them from anywhere. Leave a system's or a collection's
+games with L1 or R1 and the Library opens them again, on the same game, when
+you come back; **B** out of them, or a change of account, starts the Library
+at its list again.
 
 ## Home
 
 ![Home](../media/home.webp)
 
-- **Recent**: the last 16 games you played. The first one says **Resume**:
-  pressing it starts the game straight away, from its newest save state where
-  the system has them.
+- **Recent**: the last 16 games you played that can be played right now. The
+  first one says **Resume**: pressing it starts the game straight away, from
+  its newest save state where the system has them. A game that needs a Wii
+  Remote, a light gun or a Kinect is left out while there is none, and during
+  Remote Play; an older game takes its place until it can be played again.
 - **Favorites**: the games you gave a heart. It only appears once there is one.
 - The focused game's cover fills the background.
-- A small cyan dot on a cover means the game is downloaded.
+- A small cyan tab in a cover's top-right corner means the game is downloaded.
 
 Every other cover opens the game's page.
 
@@ -34,6 +39,34 @@ A system whose emulator is still being set up shows greyed, with *Emulator not
 installed*. A system the console does not play has no tile; its games still
 show in Search.
 
+## Hiding a system
+
+Press **Y** (the top face button) on a system in the Library and choose
+**Hide**. Its tile goes, and its games are no longer in:
+
+- Recent and Favorites on Home.
+- Search.
+- Collections. A collection's count is of the games left, and one with none
+  left has no tile until one of its systems is back.
+- The list when you invite a friend to a [LinkUp](linkup.md) game. A friend's
+  own invite still reaches you, whatever the game.
+
+Arcade is hidden as one, with every arcade folder.
+
+To bring one back: Settings, **System**, **Hidden systems**, and **A** on it.
+The row is only there while something is hidden. Everything comes back as it
+was.
+
+Hiding is for you alone, on this console: other people on it, and your other
+consoles, still see the system. Only [Guest](players.md#guest) sees what the
+owner sees. Nothing is deleted. Your saves, downloads and
+favorites stay, and a downloaded game is still under
+[Downloads](drives.md) in Settings.
+
+It is not a parental lock: there is no PIN, and anyone using your account can
+bring a system back. To keep games from a child, limit what the child's own
+account can see in RomM.
+
 ## Changes made in RomM
 
 What changes on your server shows on Home and the Library without a restart: a
@@ -50,8 +83,10 @@ open it a minute or more later.
 
 Games are in RomM's title order. **L2** and **R2** jump to the previous or
 next letter, and the index on the right shows where you are. Games that need a
-controller nobody has paired (a Wii Remote, a Wii U GamePad) are greyed and
-listed last.
+controller that is not there (a Wii Remote switched off or never paired, a
+light gun, a Wii U GamePad), or that RomM would have to convert first, are
+greyed, say why, and are listed last. What each reason means:
+[A game is greyed out](troubleshooting.md#a-game-is-greyed-out).
 
 Two games with the same name show the tags from their file names after the
 name, such as *(USA) (Rev 1)*; see [Your RomM server](romm.md). In the Arcade
@@ -79,7 +114,11 @@ tile, the line names each game's folder after its name, such as
 ## Search
 
 Type on the on-screen keyboard and results appear as you go. **Start** (or
-**done**) moves into the results; **B** goes back to Home.
+**done**) moves into the results; **B** goes back to Home. A game its
+system's grid shows greyed is found too, greyed last and saying why, and opens
+the same page.
+Back from a game's page, whether you played or not, Search is as you left
+it: the results on that game, and the keyboard below with what you typed.
 
 ## Offline
 
@@ -87,7 +126,9 @@ When the RomM server cannot be reached, the top bar says **Offline** and the
 console carries on with what is already on its drive:
 
 - Recent, Favorites, Library and Search show the games on the drive, downloaded
-  or fetched before.
+  or fetched before. A game that cannot be played right now, such as a
+  light-gun game with no gun plugged in, is greyed at the end of its system's
+  list, as online.
 - Saves made while offline wait and go up when the server is back. The console
   checks again every few seconds at first, then every minute.
 - A game the console has never seen online cannot be shown.

@@ -139,10 +139,7 @@ down. "Look now at" is where the code or a later decision moved on.
   before shutdown were built 2026-09-22/23, further down. Still open: the
   sleep each machine can really do. Look now at: #132 ("Offer the sleep this
   machine can really do"); docs/SETTINGS.md, "Turn off screen after".
-- **11. NVIDIA hardware.** "Out of scope until there is hardware that needs
-  it"; closed by decision 2026-10-12 in #300 ("An NVIDIA computer: what
-  CabinetOS does on one today, and whether to offer an NVIDIA image"):
-  CabinetOS is for AMD Radeon, and a fork is welcome.
+- **11. NVIDIA hardware.** Moved to docs/decisions/2026-12-19-other-hardware-runs-from-a-fork.md.
 - **12. In-process cores for the heavy systems, or separate processes?**
   "RESOLVED ... in-process, all of them" now holds only for PS2 (PCSX2 as a
   library) and GameCube and Wii (the Dolphin core). Switch, PS3, Xbox, Xbox
@@ -225,8 +222,9 @@ down. "Look now at" is where the code or a later decision moved on.
   for PS2 2026-10-04 (#226, "PS2: show the picture without copying every
   frame off the graphics chip"). Look now at: `frontend/src/overlaywin.h`.
 - **25. Save states, and whether the modern systems should have them at
-  all.** "DECIDED for PS2 and everything after it": no states where they
-  cannot be trusted to load ("MADE VISIBLE 2026-09-23"). The part left "OPEN
+  all.** GameCube, Wii and PS2 have them since
+  [2026-12-23](decisions/2026-12-23-states-on-gamecube-wii-and-ps2.md);
+  emulators run as programs of their own do not. The part left "OPEN
   for the cartridge era" was answered under question 13 on 2026-09-23:
   states on every libretro core. Resume was never built. Look now at:
   `frontend/src/savetable.cpp`.
@@ -359,7 +357,7 @@ down. "Look now at" is where the code or a later decision moved on.
   network by a patch), #524 ("Nintendo 3DS through Azahar's own libretro
   core (decrypted dumps)"). On 2026-10-20: states yes, by his decision (the
   exception to question 25), side by side, levels 1x, 3x and 6x; tested on
-  the TV with three of his games on Vulkan; CIAs hidden; conditions 4 and 5
+  the TV with three of his games on Vulkan; conditions 4 and 5
   met by his go for the testing image ("Build the damn thing already").
   On the TV in 2026.10.20.5: every 3DS game after the first used the first
   game's folders, fixed by a second patch (#534, "Azahar patch: each game
@@ -1164,9 +1162,11 @@ never sent a failed upload again. Now, decided with MMagTech:
   1) [2026-09-26 17-20-57-651].state` (`TVPlayerView.swift`, `stateFileStem`).
 - **The picture** is the `screenshotFile` part, `image/png`, named like the
   state. It is read from the core's own frame (`Core::snapshot`), never the
-  screen, so the pause menu is not in it; at the core's resolution, as Cabinet
-  sends; and **turned upright for a vertical arcade board**, which Cabinet's
-  raw texture probably is not (not checked). Kept beside the state on disk.
+  screen, so the pause menu is not in it; **turned upright for a vertical
+  arcade board**, which Cabinet's raw texture probably is not (not checked).
+  Its shape and size: moved to
+  [decisions/2026-11-23-a-game-is-shown-in-its-emulators-shape.md](decisions/2026-11-23-a-game-is-shown-in-its-emulators-shape.md).
+  Kept beside the state on disk.
 - **Owed uploads are sent again.** The pending marker records what to send
   (kind, tag, name, file, picture); the uploader sends everything owed at
   start, after any upload that works, and every five minutes while anything is
@@ -1343,16 +1343,7 @@ mirrored.
 
 #### The declared aspect of a turned board is ALREADY turned
 
-The one trap, and Cabinet paid for it first. FBNeo reports `aspect 0.7500` for
-DoDonPachi DaiOuJou — the 3:4 of the cabinet's tube on its side — while handing
-back a **448x224** framebuffer. Inverting the declared value applies the turn
-twice; Cabinet's own comment records the result as having *"stretched every
-vertical game"*.
-
-**So a turned picture takes its shape from raw pixels and ignores the declared
-aspect.** Nothing else changes, and nothing else can: the platforms whose pixels
-are not square — Saturn is the one that is unplayable without the declared value
-— never rotate.
+Moved to [decisions/2026-11-23-a-game-is-shown-in-its-emulators-shape.md](decisions/2026-11-23-a-game-is-shown-in-its-emulators-shape.md).
 
 #### Two sizes a core reports, and neither is wrong
 
@@ -1371,9 +1362,9 @@ it to be inferred:
 **MMagTech's call, 2026-09-19**, asked because nothing makes a vertical game
 fill a horizontal screen without lying and the two honest answers differ. A
 turned picture is scaled to its true shape until it is as tall as the screen
-allows — on the A9's 3840x2160 panel that is **1080x2160, 28% of the width** —
-rather than integer-scaled. Integer scaling would give 6x and throw away 11% of
-the height on top of pillarboxing that is already unavoidable, and the
+allows, 1620x2160 of the A9's 3840x2160 for a cabinet's 3:4 screen, rather than
+integer-scaled. Integer scaling would give 6x and throw away 11% of the height
+on top of pillarboxing that is already unavoidable, and the
 deliberate-dot-grid argument that earns a Game Boy integer scaling is worth
 less than a third of the screen. **Every upright game keeps integer scaling
 exactly as before.**
@@ -1388,7 +1379,7 @@ edge falling to 0 at the panel edge. The rect is the whole interface.
 
 | | |
 |---|---|
-| DoDonPachi DaiOuJou, FBNeo, 90 CCW | upright; 540x1080 at 1080p and **1080x2160 on the A9's own Radeon at 3840x2160** |
+| DoDonPachi DaiOuJou, FBNeo, 90 CCW | upright, at 1080p and on the A9's own Radeon at 3840x2160 |
 | Arkanoid, MAME 2003-Plus, 270 CCW | upright. A different emulator and the other odd turn |
 | Metal Slug X, FBNeo | no rotation, unchanged, still integer scaled. **The control** |
 | Ikaruga on Flycast, turn forced in | turned, not mirrored, on a bottom-up hardware frame |
@@ -1661,7 +1652,7 @@ a numbering question but "build players 2 to 4".
 each pad takes the next number up to four; outside a game the numbers close
 up; during a game a pad that goes off keeps its number while another pad is
 on, and gets it back by its serial; if every pad goes off, the first back is
-player 1. A Settings row per pad gives it another number by swapping.
+player 1.
 
 **Why the numbers close up outside a game, and why "every pad off" resets.**
 The first proposal held a number until the console restarted. MMagTech's
@@ -1671,16 +1662,13 @@ would leave that person as player 2 in a one-player game, holding a pad the
 game does not hear. So a number is held only where it protects someone: a
 pad dropping out mid-game while the other person plays on.
 
-**Why a swap, not "the pad that connects first is player 1".** MMagTech: *"i
-might have a preferred controller and just switching the controller to the
-other person wouldn't fix that."* The number follows the person's choice in
-Settings, and closing up keeps the order, so the swap holds while both pads
-are on.
+**Who is player 1 in a game:** moved to
+[decisions/2026-12-05-whoever-presses-play-leads.md](decisions/2026-12-05-whoever-presses-play-leads.md).
 
 **The core is told a controller is in a port only when a player is there**
 (`Core::setPlayers`), and plugged in mid-game when one arrives. Every port
-a joypad would have Flycast make four VMUs nothing syncs. PlayStation 2's host
-takes two ports, so players 3 and 4 play nothing there (no multitap).
+a joypad would have Flycast make four VMUs nothing syncs. Players 3 and 4 on
+PlayStation 2: [decisions/2026-12-04-four-player-adapters.md](decisions/2026-12-04-four-player-adapters.md).
 
 **A playing pad dropping out pauses the game** (MMagTech, same day).
 
@@ -3312,7 +3300,7 @@ separately rather than as one number:
   into the person's save tree at the quit. What is left in the system directory
   is genuinely the machine's own emulator state.
 
-Nothing here is urgent — it is under 3 MB against a 5 GB system reserve — but it
+Nothing here is urgent — it is under 3 MB against a 5 GB system reserve (8 GB since 2026-11-30) — but it
 is a category the storage model currently does not have, and it arrived with the
 hardware-rendered cores rather than existing before them.
 
@@ -5699,10 +5687,7 @@ are the one thing this policy refuses to delete: keep enough of them and an
 update becomes impossible, permanently, with nothing the console is allowed to
 do about it.
 
-**So the system reserve is enforced in exactly one place — at the moment of
-keeping.** Keeping is already the one action the console may refuse, for the
-save floor; this is the second and larger reason. The cache itself needs no
-protecting from the system, because it is the system's to take.
+Where the system reserve is enforced moved to [docs/decisions/2026-11-30-cache-keeps-room-for-saves-and-updates.md](decisions/2026-11-30-cache-keeps-room-for-saves-and-updates.md).
 
 ##### Partitioning was considered and rejected
 
@@ -6103,7 +6088,7 @@ happens.
 |---|---|---|
 | Ignore candidates below | **nothing — deferred**, then 1% of the space being freed if it is ever needed | oldest-first is what ships; the refinement waits for evidence |
 | Free beyond what is needed | **10%** of the budget | so eviction is an occasional event rather than every launch |
-| System reserve | **room for a full image**, past 5 GB — checked when KEEPING a game, never against the cache | the cache is the system's to take; kept games are what can make an update impossible |
+| System reserve | **room for a full image**, 5 GB, 8 GB since 2026-11-30 (cache.h, kSystemReserveBytes); where it is enforced moved to [docs/decisions/2026-11-30-cache-keeps-room-for-saves-and-updates.md](decisions/2026-11-30-cache-keeps-room-for-saves-and-updates.md) | kept games are what can make an update impossible |
 | Save floor | **2 GB, or 5% of the disk, whichever is smaller** | it protects the upload queue and room for one more write, not the state history — those are on RomM |
 | Unpacking headroom | **the archive + what its index declares**, transient | read from the archive, never estimated; not needed at all for `.chd`, `.rvz` or an arcade set |
 
@@ -13488,63 +13473,7 @@ a save state would be. **The difference is what is lost, not whether it can be
 lost** — one resume point that regenerates the next time somebody plays, against
 a save they deliberately made and expected to keep.
 
-#### DECIDED: no visible save states for PlayStation 2, GameCube, or anything after
-
-Three reasons, in order of how much they cost if ignored:
-
-1. **THE STATE BREAKS WHEN THE IMAGE UPDATES.** A PCSX2 state is tied to the
-   emulator build as well as to the disc. Push an image, PCSX2 moves, and
-   everyone's states silently stop loading. **That is data loss on this
-   project's release schedule rather than on the player's** — and it is the kind
-   that is discovered long after the update, by someone who cannot get back to
-   what they had. A memory card survives an emulator upgrade. This alone settles
-   it.
-2. **These consoles have real save systems and every game uses them.** A PS2 or
-   GameCube game has save points. The problem save states were invented for —
-   a cartridge with no battery, where a state is the only way to stop mid-level
-   — does not exist here.
-3. **States do not travel and the library is meant to.** A memory card opens on
-   the Mac and on an Apple TV. A PCSX2 state from this build does not open
-   anywhere else, so shipping it through RomM would put a file in the library
-   that only one machine can read.
-
-**So item 2 on the PlayStation 2 list is closed by DELETION rather than by
-work**, which is the outcome this project keeps arriving at when MMagTech
-simplifies something.
-
-#### MADE VISIBLE 2026-09-23, AND THE RULE STATED PRECISELY
-
-**The pause menu on PS2 and GameCube is now Resume and Exit to Home**, nothing
-to press that only says no. `catalog::snapshotsAllowed`, a list of two.
-MMagTech: *"even though it would anger most people we should follow the logic
-of no snapshots for these types of systems and keep them true to the
-consoles."*
-
-**"And anything after" is NOT the rule, and taken literally it was wrong:** PSP
-and DS are later than PS2, and their states are proven against Cabinet's and
-travel today. The two share a different property, recalled by MMagTech and
-confirmed in Cabinet's source the same day:
-
-- **PS2 is not a libretro core.** It is upstream PCSX2 embedded, and its states
-  are tied to that exact build, so an image update breaks them.
-- **GameCube runs a different Dolphin on each side.** Cabinet for Mac builds
-  upstream `dolphin-emu/dolphin` for Metal (`tools/build-dolphin-mac.sh`);
-  CabinetOS runs the libretro Dolphin core. A state from one does not open in
-  the other.
-
-**So the rule: no save states where they cannot be trusted to load, because
-they cannot travel to Cabinet or will break when the emulator updates, on a
-console that has a real save system of its own.** A new emulator is checked
-against that the day it lands (PS3, Switch and the like will fail it), and
-goes on the list if it does.
-
-**The exception: the Nintendo 3DS has states, by MMagTech's decision of
-2026-10-20.** Azahar's fail the rule (a state loads only in the Azahar commit
-that made it, so an emulator update can strand them), and he chose states
-anyway, as on every other handheld here, with backwards compatibility not
-promised; a stranded one says *Couldn't load that state*. No rewind: a 3DS
-state takes 270 to 850 ms on the A9 (`catalog::rewindAllowed`). Question 50,
-"Full features".
+Which systems have save states moved to [docs/decisions/2026-12-23-states-on-gamecube-wii-and-ps2.md](decisions/2026-12-23-states-on-gamecube-wii-and-ps2.md).
 
 #### WHAT PEOPLE ACTUALLY WANT IS RESUME, WHICH IS A DIFFERENT FEATURE
 
@@ -14320,8 +14249,8 @@ games is a console that cannot update itself.
 
 Offline mode needs kept games. Keeping is what consumes the system reserve. The
 reserve is what leaves room for an image. **So the offline feature and the
-update feature contend for the same disk**, and the rule for that is already
-decided — the reserve is checked when KEEPING a game, never against the cache.
+update feature contend for the same disk**, and the rule for that moved to
+[docs/decisions/2026-11-30-cache-keeps-room-for-saves-and-updates.md](decisions/2026-11-30-cache-keeps-room-for-saves-and-updates.md).
 Building offline without honouring it produces a console that plays everything
 with no network and can never be updated again.
 
@@ -14983,9 +14912,9 @@ cache and unsent saves when pairing to a different server?
   without the screens, for a test on a console whose PIN the tester does not
   have. Tested on the A9 2026-10-05: on a copy (owner refused; no server and a
   refused login both ask and delete nothing; Remove anyway released a
-  download only she had to the cache, left one MMagTech shares, and dropped
-  her from the list), then for real on Claire's account with one planted
-  owed save, which RomM accepted under her login before her folder went.
+  download only that person had to the cache, left one MMagTech shares, and
+  dropped them from the list), then for real on the second account with one
+  planted owed save, which RomM accepted under its login before its folder went.
 - **THE PIN IS OFFERED WHEN THE SECOND ACCOUNT IS ADDED**, not in first run,
   because with one account a PIN protects nothing and first run should get a
   person to their games. Right after the new person's pairing succeeds, before
@@ -15259,37 +15188,11 @@ game, each off until a setting turns it on (mainly `Widescreen 16:9` and
 it**: they come from `GameIndex.yaml`, which is in the image (240 games with
 patches; Patch.cpp:727-733).
 
-**Decided: ship it, pinned in the image, with the widescreen and no-interlacing
-patches on.** Both switch patches on by name, game by game (Patch.cpp:597-611):
-a game with no such patch in the file is left exactly as it was, 4:3 and
-PCSX2's normal deinterlacing; nothing is stretched (the aspect changes only
-when a game's own patch asks, Patch.cpp:823-828).
-MMagTech: the other systems' widescreen settings stretch every game the same
-way and distort it; PS2's are written and checked per game by the PCSX2 team,
-meant not to distort. So the rule for every system is: **a change to the game
-ships on only where the emulator's own team curates it per game.** Today only
-PS2 meets it; GameCube, Dreamcast and N64 keep their widescreen hacks off.
-Judged on the TV with several PS2 games before it ships. Patches a person
-keeps in RomM are a separate idea, after the first release.
+**Decided:** moved to docs/decisions/2026-10-02-ps2-widescreen-from-pcsx2s-patches.md (2026-11-28).
 
 #### DECIDED, MMagTech 2026-10-12: a Widescreen row for PS2 games with a patch (#368)
 
-A player found Armored Core 3 stretched: its "Widescreen 16:9" section is a
-thin hack (three code lines and `gsaspectratio=16:9`) that widens the 3D view
-and leaves the HUD, menus and videos stretched. Burnout 3's is thorough (112
-lines: FOV, HUD and FMVs). The patch set holds both under the same name and
-nothing in a file says which kind it is.
-
-- Widescreen stays **on by default** for every game whose patch file has the
-  section.
-- Those games, and only those, get **Widescreen: On / Off** in the pause menu,
-  for everyone (it is a look, like Look), remembered per game on this console
-  in `config/ps2-widescreen.json`, `{"<rom id>": "off"}`, the way Picture's
-  `picture-quality.json` is.
-- From the game's next start, said in the notice as Picture's row does.
-- No list of good and bad patches: that would be a per-game fix. Accepted
-  downside: a player sees the stretched HUD the first time, until they find
-  the row.
+The decision: moved to docs/decisions/2026-10-12-ps2-widescreen-row.md (2026-11-28).
 
 How it knows: PCSX2 reports the running program's serial and CRC to the host
 (`Host::OnGameChanged`, on its CPU thread, once the program has booted), and
@@ -15830,7 +15733,7 @@ drive would cap at about 3 GB but put every game's saves in one file.
 | A press reaches the game | yes, through the virtual controller |
 | A save, Exit to Home | xemu closed cleanly (exit 0); 6 files off the drive, zipped, uploaded as `xemu` |
 | Play again | the save came down, onto the drive; Stubbs showed the profile |
-| Two people on one game | Claire saw no profile; MMagTech's came back when he did |
+| Two people on one game | The second account saw no profile; MMagTech's came back when he did |
 | Power cut (xemu and the console killed mid-game) | on restart the copy-off finished and the save was queued; see the fault below |
 | Evicted and downloaded again, no local save | fresh drive, save from RomM alone; all three profiles there |
 | Two games in one run | Stubbs closed, FlatOut downloaded and ran with its own drive |
@@ -15863,7 +15766,7 @@ drive, protected, until they are the one here.
 - A person's stop left on a drive is finished only when the console next
   starts as them, not on an account switch.
 - Starting Stubbs writes its own title files, so a first run with no profile
-  still sends a small save (Claire's 3 KB row on RomM is from this test).
+  still sends a small save (the second account's 3 KB row on RomM is from this test).
 - Untested: a full disc dump (none on the server), a missing BIOS on RomM,
   an Xbox game on the external drive.
 
@@ -16272,7 +16175,7 @@ Activision's, the Redump disc pages and the forum threads.
 |---|---|
 | The emulator | the Dolphin core GameCube already uses; nothing new to build or carry |
 | Which games play on a pad | a game plays on an ordinary pad when GameTDB (below) says it takes a Classic Controller or a GameCube pad. Every other Wii game needs a real Wii Remote and is greyed out, "Needs a Wii Remote", until one is paired. A game GameTDB does not list counts as needing a Remote. One rule, no per-game exceptions: Kirby's Return to Dream Land and Donkey Kong Country Returns would play well on a pad and are greyed out anyway, because the data cannot tell them from pointer and motion games. MMagTech: it "stays true to the console experience" |
-| Un-greying Remote games | **as a Wii does it**: pair a Remote once ("Pair a Wii Remote" in Bluetooth, the Remote's red sync button), and the console remembers it. While any Wii Remote is paired, Remote games are playable; a Remote connects by pressing a button, as on a Wii. Nothing searches in the background. Remove every paired Remote and they grey out again. No setting |
+| Un-greying Remote games | moved to [decisions/2026-12-04-wii-remote-games-grey-while-off.md](decisions/2026-12-04-wii-remote-games-grey-while-off.md) |
 | The sensor bar | asked once while pairing ("Above the TV" / "Below the TV"), as a Wii's own settings ask it, and always visible under Bluetooth's Wii Remote section beside "Pair a Wii Remote", paired or not. Dolphin's default is below |
 | The order | the pad half first (#173); real Wii Remotes after, #200, from what is recorded here and not reopened |
 | If a paired Remote cannot reconnect on its own | fall back to a Settings switch, "Wii Remotes", off by default; a Remote is then synced each time a Remote game starts |
@@ -16755,7 +16658,7 @@ and Geometry Wars plays; the A9's two TechKens, all three play; no Remote,
 **Built in the same PR (MMagTech's go, 2026-10-22, evening):** on Nintendo's
 Remotes the driver's report-mode reset after a status report and its rumble
 cuts would let pointer, tilt and Nunchuk data stop in a game until it sets
-its mode again. The bridge puts them back (`putBack`, `wiibridge/bridge.cpp`):
+its mode again. The bridge puts them back (`putBack`, `wiibridge/remote.cpp`):
 10 ms after a status report from a Remote the driver has, the game's last
 report mode with its current rumble bit and no acknowledgement asked; after
 any other answer while the game's rumble is on, the rumble alone. "The driver
@@ -17550,12 +17453,8 @@ and what changed from the proposal.
 | Wii Remotes, through the bridge | nothing (the bridge hides them) | not SDL's |
 | Sunshine's stand-in pad | 100%, Discharging, always (the real pad's light was amber) | |
 
-So **the kernel first, as the proposal said**; SDL only for a pad the kernel
-has nothing for (my note on the issue had it the other way round, from
-reading SDL's API rather than its Linux source, which has no battery code
-for pads the kernel drives). **Read on a worker thread, woken by the
-kernel's own uevents, not polled** (reading a HID battery's capacity can ask
-the pad over the air). **A stream's pad is always label only.** **Wii
+**Which reading a pad shows, and how often each is read:** moved to
+[decisions/2026-12-12-a-pads-battery-from-the-first-place-that-knows.md](decisions/2026-12-12-a-pads-battery-from-the-first-place-that-knows.md). **Wii
 Remotes: the console app reads them itself on Home** (wiiremote.cpp already
 asked each for its status on connect); it asks again once a minute while
 one is on and out of a game. No bridge change: in a game Dolphin has them.
@@ -18205,11 +18104,7 @@ another game's name (Lilo & Stitch, Super Mario Advance, Metal Slug, Shock
 Troopers, Circus and Clowns, The Lost Vikings, a save state scanned as a
 game). Those are fixed in RomM, not on the console.
 
-**Updates and DLC** (#181, when it is built): no choice at all. Every update
-and DLC file RomM holds for a game is used. MMagTech: "If you didn't want
-your game updated automatically, then you shouldn't have put them in
-there." Argosy instead offers a file picker at download with updates and DLC
-on by default; not copied.
+**Updates and DLC:** moved to docs/decisions/2026-12-04-updates-newest-and-every-dlc.md.
 
 **But the player is told** (MMagTech, 2026-10-14): the owner put the files
 there, but someone else on the same server did not, so the console says the
@@ -20061,32 +19956,8 @@ after (`--restore`).
   session, whose reaper kills the frontend at once, so a game left that way
   sends no save; it waits on the console and goes at that game's next exit.
 
-**3DS CIAs are hidden, not greyed (MMagTech, 2026-10-20, from his
-Discord testers):** a 3DS game that is a CIA by its name in RomM (`.cia`,
-`.zcia`, or an archive named `.cia.7z`, `.cia.zip` and the like) shows
-nowhere: not on the shelf, in Search, Recent, Continue, collections or
-favourites. Built as one answer, `catalog::Support::Hidden` from
-`catalog::coverageFor` (`ncch::namesCia`), which every list already asks
-after counting the game, so the grids' paging (#471) still counts it; the
-3DS tile is counted from its list (`catalog::hidesSomeGames`), so a server
-whose 3DS games are all CIAs gets "0 games", as a platform with none does.
-By the name, because a list carries no file's bytes. A folder game's files
-are not in RomM's lists (`files` is empty there), so a folder shows, and
-Play starts its playable file: Azahar lists no `cia` among its extensions
-at 2126.2, so a folder's CIA never outranks a `.3ds`. A folder of only CIAs,
-or an archive whose name hides one, is still refused after its download
-(`ncch.cpp`), as are encrypted dumps. Not built, measured: RomM 5.4.0's list
-takes `with_files=true`, which would let a folder of only CIAs hide too; on
-his library it adds 12% to every list (31.52 to 35.31 MB, 3.0 to 4.2 s for
-all 1,709 games), a cost on every system, so it waits on his call. **A fact
-for later, not built:** RomM 5.4.0 can serve a CIA converted to `.cci` when
-the server owner turns its converter on (`ROM_CONVERTO_ENABLED` and
-`download_conversion_enabled`, shown in a game's `download_formats`), which
-would make such a game playable; until the console asks for that, those
-games stay hidden too. Tested headless on the A9 against the write-test
-RomM with a made-up `.cia`: the 3DS shelf showed 4 of the server's 5, the
-Library tile "4 games", Search for its name left it out; his three games
-showed. The test file was deleted after.
+**3DS CIAs:** hidden from 2026-10-20 until 2026-12-23; RomM converts them now:
+[decisions/2026-12-23-romm-converts-what-we-cannot-open.md](decisions/2026-12-23-romm-converts-what-we-cannot-open.md).
 
 **L3 is held to swap, decided 2026-10-20 by the lead session**
 (`citra_swap_screen_mode` "Hold", `coreoptions.cpp`): with the core's
@@ -20126,7 +19997,8 @@ with those. Build the damn thing already." So every condition is met:
 
 - **(4) Accepted:** only decrypted cartridge dumps play. Encrypted dumps
   are refused after their download ("Encrypted 3DS games can't be
-  played"), CIAs are hidden (above), and updates and DLC do not play yet
+  played"), a CIA plays only as RomM converts it (above), and updates and
+  DLC do not play yet
   (#181, "Updates and DLC as separate files in RomM (Switch, PS3, Xbox
   360)", or Azahar's bundles in a stable release).
 - **(5) His call:** the 3DS emulator is built into the image, Azahar's own

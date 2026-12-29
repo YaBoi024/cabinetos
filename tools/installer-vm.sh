@@ -171,7 +171,7 @@ run_vm() {   # $1 = ISO path on the A9, or empty to boot the disk; $2 = a disk i
 case "$CMD" in
   setup)
     "${SSH[@]}" "mkdir -p ~/$DIR && cd ~/$DIR && printf '%s\n' \
-      'FROM registry.fedoraproject.org/fedora:44' \
+      'FROM registry.fedoraproject.org/fedora:45' \
       'RUN dnf -y install --setopt=install_weak_deps=False qemu-system-x86-core qemu-img edk2-ovmf qemu-device-display-virtio-vga qemu-device-display-virtio-gpu qemu-device-usb-host xorriso cpio guestfs-tools mtools squashfs-tools gettext grub2-tools && dnf clean all' \
       > Containerfile && podman build -t $NAME:latest ." ;;
   install)

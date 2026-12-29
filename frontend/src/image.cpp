@@ -6,6 +6,7 @@
 #include <mutex>
 
 #include "imagecodec.h"
+#include "romm.h"
 #include "ui.h"
 
 namespace ui {
@@ -100,10 +101,9 @@ void ImageCache::workerLoop() {
         // large one, so a small one can be broken while the large one is fine:
         // blank on Home, a cover on the game's page. Same server, same folder.
         if (!out.ok) {
-            const size_t at = key.find("/cover/small.");
-            if (at != std::string::npos) {
-                std::string big = key;
-                big.replace(at, std::string("/cover/small.").size(), "/cover/big.");
+            const std::string big =
+                romm::coverOfSize(key, romm::CoverSize::Small, romm::CoverSize::Big);
+            if (!big.empty()) {
                 std::vector<uint8_t> large = loader_(big);
                 if (!large.empty() && decodeImage(large, out.rgba, out.width, out.height)) {
                     out.ok = true;
@@ -119,9 +119,13 @@ void ImageCache::workerLoop() {
     }
 }
 
-const Image& ImageCache::get(const std::string& key) {
+const Image& ImageCache::get(const std::string& key, Want want) {
     Entry& e = entries_[key];
     e.lastUsedFrame = frame_;
+    // The strongest it has been asked for: Keep is never dropped, and a
+    // cover asked for ahead and then shown is shown.
+    if (want == Want::Keep || (want == Want::Shown && e.want == Want::Ahead)) e.want = want;
+    if (want != Want::Ahead) e.shownFrame = frame_;
     if (!e.requested) {
         e.requested = true;
         {
@@ -159,8 +163,40 @@ int ImageCache::settlingCount() const {
     return n;
 }
 
+// ON-SCREEN FIRST, AND NOTHING FOR WHAT HAS GONE BY. The queue was first in,
+// first out, so a fast scroll loaded every cover it flew past before the ones
+// it stopped on, and those stayed blank for as long as that took. Each frame
+// the queue is put in order: shown, then ahead, then the rest (Want::Keep)
+// as they came; a Shown or Ahead picture not asked for in two frames is
+// taken off unloaded, and asked again if it comes back.
+void ImageCache::orderQueue() {
+    std::vector<std::string> gone;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (requests_.empty()) return;
+        std::deque<std::string> shown, ahead, rest;
+        for (std::string& key : requests_) {
+            const auto it = entries_.find(key);
+            if (it == entries_.end()) continue;
+            const Entry& e = it->second;
+            const bool asked = e.lastUsedFrame + 2 >= frame_;
+            const bool onScreen = e.shownFrame + 2 >= frame_;
+            if (e.want == Want::Keep) (asked ? shown : rest).push_back(std::move(key));
+            else if (asked && onScreen) shown.push_back(std::move(key));
+            else if (asked) ahead.push_back(std::move(key));
+            else gone.push_back(std::move(key));
+        }
+        requests_ = std::move(shown);
+        for (auto& k : ahead) requests_.push_back(std::move(k));
+        for (auto& k : rest) requests_.push_back(std::move(k));
+    }
+    for (const std::string& key : gone) entries_.erase(key);
+    dropped_ += static_cast<int>(gone.size());
+}
+
 void ImageCache::pump(float dt) {
     ++frame_;
+    orderQueue();
 
     std::deque<Decoded> ready;
     {

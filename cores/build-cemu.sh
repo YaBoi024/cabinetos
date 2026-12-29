@@ -18,7 +18,7 @@
 # own libraries are too old for it (cores/cemu-builder/Containerfile).
 #
 # WHAT IT ASSERTS: the source is at the pinned commit; the program links with
-# every library it still asks the system for present in Fedora 44, which is
+# every library it still asks the system for present in Fedora 45, which is
 # what the image is built from. WHAT IT CANNOT: that a game runs. That was seen
 # on the A9 (2026-10-01, Hyrule Warriors, upstream's build of this commit), and
 # is seen there again for every move of the pin.
@@ -120,11 +120,11 @@ install -m 0755 "$SRC/bin/Cemu_release" "$OUT/bin/Cemu"
 cp -R "$SRC/bin/gameProfiles" "$SRC/bin/resources" "$OUT/share/Cemu/"
 printf '%s\n' "$COMMIT" > "$OUT/VERSION"
 
-# EVERY LIBRARY IT STILL ASKS THE SYSTEM FOR RESOLVES in Fedora 44, the image's
+# EVERY LIBRARY IT STILL ASKS THE SYSTEM FOR RESOLVES in Fedora 45, the image's
 # base. The image's own install step checks the same against the image itself.
 missing=$(podman run --rm -v "$OUT":/out:Z "$BUILDER" bash -c "ldd /out/bin/Cemu | grep 'not found'" || true)
 if [ -n "$missing" ]; then
-    echo "Cemu needs libraries Fedora 44 does not have:" >&2
+    echo "Cemu needs libraries Fedora 45 does not have:" >&2
     echo "$missing" >&2
     exit 1
 fi

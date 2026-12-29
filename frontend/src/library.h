@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -15,27 +16,28 @@
 
 #include "covercache.h"
 #include "design.h"
+#include "hiddensystems.h"
 #include "libraryscreen.h"
 #include "romm.h"
 #include "users.h"
 
 // A game left on this console since its library was loaded: when, in seconds
 // since 1970, and whether its time goes to RomM (playtime::kShortestMs: a
-// minute or more). RomM's history may not have it, or may never have it.
+// minute or more, and never Guest's). RomM's history may not have it, or may never have it.
 struct PlayedHere {
     int64_t at = 0;
     bool sent = false;
 };
 
-// A platform some of whose games show nowhere (catalog::hidesSomeGames):
-// RomM's count when its list was read, and how many of them show.
-struct Counted {
-    int listed = 0;
-    int shown = 0;
-};
-
-// As many as Home's Recent row holds, and as RomM is asked for.
+// As many as Home's Recent row holds, and as RomM is asked for at a time; and
+// how many times at most in one read, so somebody who plays only Kinect games
+// does not have their whole history read at every start (#896).
 constexpr size_t kRecentGames = 16;
+constexpr int kRecentAsks = 6;
+
+// Twice the row, for the covers' memory: each is about 2 MB of the 192 all of
+// the pictures have (App::imageBudget).
+constexpr size_t kRecentNext = 2 * kRecentGames;
 
 struct Library {
     std::vector<design::Card> cards;
@@ -54,6 +56,18 @@ struct Library {
     // The second shelf. Drawn only when there are any: an empty Favorites row
     // is worse than no Favorites row.
     std::vector<int> favorites;
+    // HOME'S ROWS BEFORE WHAT PLAYS NOW IS TAKEN FROM THEM (showPlayable):
+    // every game RomM listed for each, or the drive offline, that plays here
+    // or shows greyed (catalog::shownGreyed), in the row's order. A light-gun
+    // game is one while no gun is in, so it takes its place as one comes, and
+    // so is a game of a system the person has hidden (`hidden`).
+    std::vector<int> recentAll;
+    std::vector<int> favoritesAll;
+    // THE GAMES THAT MAY COME ONTO RECENT NEXT (#896, showPlayable), as a Wii
+    // Remote, a light gun, a Kinect or a stream comes or goes: Home has their
+    // covers loaded ahead, so none comes onto the row blank. The ones that
+    // play whatever is plugged in first; kRecentNext of them at most.
+    std::vector<int> recentNext;
 
     // What the Library screen shows. EVERY platform the server holds, including
     // the ones this console cannot play — those carry their reason instead of a
@@ -62,6 +76,16 @@ struct Library {
     // games and sees nothing will reasonably conclude the scan failed.
     std::vector<screens::Tile> platformTiles;
     std::vector<screens::Tile> collectionTiles;
+    // WHAT THE PERSON HAS HIDDEN (#886, hiddensystems.h), theirs as the
+    // library was made for them. Their systems' tiles are kept here whole,
+    // out of `platformTiles`, so one brought back is as it was; with none in
+    // either list, the server had none (`noSystems`). The hidden games' ids
+    // are what the collections' counts leave out, and how many collections
+    // have no tile because nothing in them is left.
+    hiddensystems::List hidden;
+    std::vector<screens::Tile> hiddenTiles;
+    hiddensystems::Games hiddenGames;
+    int collectionsHidden = 0;
     // Every platform the server listed, by its name as the console shows it
     // (catalog::displayName, "Arcade" for every arcade folder), for anything
     // that names a system outside a tile: Settings' Downloads groups by it.
@@ -84,16 +108,31 @@ struct Library {
     std::vector<romm::Collection> collections;
     std::vector<romm::Collection> smartCollections;
     int me = 0;
-    std::map<int, Counted> counted;
     std::string newestUpdate;
     // The games left here that RomM's history may not have (App::playedJustNow).
     std::map<int, PlayedHere> playedHere;
     // Which games this person keeps (App::refreshKeeps), for a card added
-    // since: a game a grid or Search listed later had no dot until this.
+    // since: a game a grid or Search listed later had no mark until this.
     std::set<int> kept;
 };
 
 int appendGame(Library& lib, const romm::Game& g);
+// Whether RomM, or the drive, gave no system at all: a library that did not
+// load. Never `platformTiles.empty()`, which is also every system hidden.
+bool noSystems(const Library& lib);
+// The platforms' tiles in their order, those the person has hidden set aside
+// (Library::hiddenTiles): as they are built, and as one is hidden or brought
+// back. And the collections' tiles, from RomM's lists in hand.
+void arrangePlatformTiles(Library& lib);
+void buildCollectionTiles(Library& lib);
+// HOME'S ROWS FROM WHAT PLAYS NOW (#575 rule 8): Recent, the hero with it, and
+// Favorites taken from recentAll and favoritesAll, each of their cards asked
+// again whether it is greyed. Building calls it, and so does a change in what
+// plays, the light guns or a Wii Remote coming or going
+// (App::followWhatPlaysOnScreen), and hiding a system or bringing one back
+// (App::setHidden). A card with no game behind it, the stand-in library's,
+// always plays. True when a row changed.
+bool showPlayable(Library& lib);
 // The platforms behind each Library tile: one each, and every arcade folder
 // together, the Arcade tile (#611). And a tile's query for its platforms.
 std::vector<std::vector<romm::Platform>> tileGroups(const std::vector<romm::Platform>& platforms);
@@ -107,10 +146,14 @@ bool loadTileGames(romm::Client& client, Library& lib, screens::Tile& tile);
 // ahead of time (App::readAheadForInvite): the request, which touches nothing
 // else and may run on a worker, and putting its answer on the tile, on the
 // main thread. False when the request failed.
+// `query` is the tile's own with the hidden systems left out (hiddensystems::ask).
 bool readFirstPage(romm::Client& client, const std::string& query, std::vector<romm::Game>* games,
                    int* total, std::string* err);
 void takeFirstPage(Library& lib, screens::Tile& tile, std::vector<romm::Game> games, int total);
 std::vector<int> gridOrder(Library& lib, const screens::Tile& tile);
+// Search's results from its answer: each game added to the store, those its
+// system's grid would show, greyed ones dimmed and last (#758).
+std::vector<int> searchOrder(Library& lib, const std::vector<romm::Game>& found);
 
 // ---- What Home and the Library are made from, read and built -------------
 //
@@ -128,8 +171,10 @@ struct LibraryAsk {
     // what can have changed since the library in hand was read (askAgain).
     bool whole = true;
     std::string since;             // favourites RomM changed after this
-    std::map<int, Counted> counted;
-    std::set<int> inHand;          // the games the library holds an entry for
+    // The games the library holds an entry for, and whether Home shows each:
+    // one of a hidden system takes no place on Favorites.
+    std::map<int, bool> inHand;
+    hiddensystems::List hidden;    // the systems this person has hidden
     std::vector<int> playedHere;   // games to ask by themselves if RomM's history has them not
 };
 
@@ -141,11 +186,12 @@ struct LibraryRead {
     bool gotPlatforms = false;
     std::string platformsErr;
     std::vector<romm::Platform> platforms;
-    std::map<int, Counted> counted;
     bool gotCollections = false;
     std::vector<romm::Collection> collections;
     bool gotSmart = false;
     std::vector<romm::Collection> smartCollections;
+    bool gotHidden = false;
+    hiddensystems::Games hiddenGames;   // the hidden systems' games, for the collections' counts
     bool gotRecent = false;
     std::vector<romm::Game> recent;
     bool gotFavorites = false;
@@ -176,9 +222,11 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask,
 // Builds from what came. `who` is the person it was read for, whose favourites
 // list is written (favorites.h).
 LibraryChanges putLibrary(Library& lib, LibraryRead read, const storage::User& who);
-// Both, whole, into a new one. `platformsErr`, when given, is why the platform
-// list did not come: empty when it came, even with nothing in it.
-Library loadLibrary(romm::Client& client, std::string* platformsErr = nullptr);
+// Both, whole, into a new one, for `who`, the person `client` is signed in as.
+// `platformsErr`, when given, is why the platform list did not come: empty
+// when it came, even with nothing in it.
+Library loadLibrary(romm::Client& client, const storage::User& who,
+                    std::string* platformsErr = nullptr);
 Library offlineLibrary();
 std::string gameRecordJson(const romm::Game& g);
 
@@ -195,3 +243,11 @@ std::vector<romm::ArchiveMember> rememberedArchive(int romId, const std::string&
 // Either may run on a worker.
 void rememberChannelFiles(int romId, const romm::ChannelFiles& files);
 romm::ChannelFiles rememberedChannelFiles(int romId);
+// THE GAME OF A PLATFORM WHOSE SAVE OTHER GAMES READ, on a launch worker: the
+// Mii Channel for Wii (wiimii.h), the Avatar Editor for Xbox 360
+// (kinectpeople.h), the first that `is` one. Asked of RomM online, and
+// remembered under the setting `key` for when it is away; online and not
+// there, it is forgotten. False when there is none.
+bool findGameWithSave(romm::Client& client, int platformId, const std::string& key,
+                      const char* tag, const std::function<bool(const romm::Game&)>& is,
+                      int* romId, std::string* title);

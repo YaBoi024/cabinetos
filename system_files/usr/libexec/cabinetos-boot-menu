@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+#
+# The boot menu, hidden on a normal start and shown after one that went wrong
+# (#862), so an older version can be picked with a keyboard.
+#
+#   cabinetos-boot-menu start   at every start: GRUB reads our few lines
+#   cabinetos-boot-menu good    this start went well: hide the menu next time
+#   cabinetos-boot-menu names   at every shutdown: each version by its own name
+#
+# Run by cabinetos-boot-menu.service, cabinetos-boot-good.service and
+# cabinetos-boot-names.service.
+#
+# WHAT IT WRITES, all in /boot/grub2:
+#   cabinetos.cfg  a copy of /usr/share/cabinetos/boot-menu.cfg, which says
+#                  what GRUB does with it
+#   custom.cfg     one line at its end that reads cabinetos.cfg. bootupd's
+#                  grub.cfg already reads custom.cfg and leaves it to the
+#                  machine; the portable image keeps its Secure Boot entry
+#                  there (ci/make-portable-image.sh), so the rest of the file
+#                  is never touched.
+#   grubenv        the mark, cabinetos_good
+#
+# AND ONE WORD IN ostree's BOOT ENTRIES: the version in each title. ostree
+# writes the entries again only when a kernel, its arguments or a version in
+# the commit changes, and a container image's commits carry no version. So
+# after an update or a rollback between two versions with the same kernel the
+# entries start the right versions under each other's names (seen 2026-12-23).
+# Looked at after ostree's last write, at shutdown, and again at every start.
+#
+# A FAULT IN IT LEAVES THE MENU SHOWING. No mark, no file, or lines GRUB
+# cannot read all mean the menu. The one way it could stay hidden after a bad
+# start is GRUB being unable to take the mark back (its save_env cannot write
+# to some disks), so every start looks: a mark still there from the start
+# before means just that, and it is set to "off" for good, which is the menu
+# as Bazzite has it.
+
+set -euo pipefail
+
+GRUB_DIR=/boot/grub2
+ENTRIES=/boot/loader/entries
+SYSROOT=/sysroot
+SOURCE=/usr/share/cabinetos/boot-menu.cfg
+# Whether the mark was looked at this boot: `good` sets it again later in the
+# boot, and a second `start` must not take that for GRUB's failure.
+LOOKED=/run/cabinetos-boot-menu.looked
+# Set only by ci/check-rollback.sh.
+if [[ -n "${CABINETOS_BOOT_MENU_TEST:-}" ]]; then
+    GRUB_DIR="${CABINETOS_BOOT_MENU_TEST}/grub2"
+    ENTRIES="${CABINETOS_BOOT_MENU_TEST}/entries"
+    SYSROOT="${CABINETOS_BOOT_MENU_TEST}/sysroot"
+    SOURCE="${CABINETOS_BOOT_MENU_TEST}/boot-menu.cfg"
+    LOOKED="${CABINETOS_BOOT_MENU_TEST}/looked"
+fi
+readonly CONFIG="${GRUB_DIR}/cabinetos.cfg" CUSTOM="${GRUB_DIR}/custom.cfg" ENV="${GRUB_DIR}/grubenv"
+# shellcheck disable=SC2016 # GRUB's variable, not the shell's
+readonly LINE='if [ -f $prefix/cabinetos.cfg ]; then source $prefix/cabinetos.cfg; fi'
+
+say() { echo "cabinetos-boot-menu: $*"; }
+
+mark() { grub2-editenv "${ENV}" list | sed -n 's/^cabinetos_good=//p'; }
+
+# $1 replaced whole with what comes in, mode $2, so a power cut leaves the old
+# file or the new one.
+replace() {
+    local tmp
+    tmp=$(mktemp "$1.XXXXXX")
+    cat >"${tmp}"
+    chmod "$2" "${tmp}"
+    sync "${tmp}"
+    mv -f "${tmp}" "$1"
+}
+
+# Each entry's title names the version it starts. Readable by all, as ostree
+# leaves them: the Roll back row reads them (frontend/src/rollback.cpp).
+fix_names() {
+    local entry link version was fixed=0
+    for entry in "${ENTRIES}"/*.conf; do
+        [[ -f "${entry}" ]] || continue
+        link=$(sed -n 's/^options .*ostree=\([^ ]*\).*/\1/p' "${entry}")
+        version=$(cat "${SYSROOT}${link}/usr/share/cabinetos/version" 2>/dev/null) || continue
+        was=$(sed -n 's/^title CabinetOS \([0-9.]*\).*/\1/p' "${entry}")
+        [[ -n "${was}" && "${version}" =~ ^[0-9.]+$ && "${was}" != "${version}" ]] || continue
+        sed "s/^title CabinetOS [0-9.]*/title CabinetOS ${version}/" "${entry}" | replace "${entry}" 0644
+        say "${entry##*/} starts ${version}, not ${was}: renamed"
+        fixed=1
+    done
+    # GRUB reads the disk without its journal, so what was written has to be
+    # out of it: a freeze does that, as ostree does after its own writes.
+    if (( fixed )) && [[ -z "${CABINETOS_BOOT_MENU_TEST:-}" ]] && mountpoint -q /boot; then
+        fsfreeze --freeze /boot && fsfreeze --unfreeze /boot
+    fi
+}
+
+# A console whose grub.cfg does not read custom.cfg, or has no grubenv, is
+# not one bootupd set up: left as it is.
+if [[ ! -f "${ENV}" ]] || ! grep -q 'custom\.cfg' "${GRUB_DIR}/grub.cfg" 2>/dev/null; then
+    say "no bootupd grub.cfg here: left as it is"
+    exit 0
+fi
+
+# In the unit's own mount namespace (PrivateMounts=), so /boot stays
+# read-only for everything else.
+[[ -w "${GRUB_DIR}" ]] || mount -o remount,bind,rw /boot
+
+case "${1:-}" in
+    start)
+        if [[ ! -e "${LOOKED}" ]]; then
+            touch "${LOOKED}"
+            if [[ "$(mark)" == 1 ]] && cmp -s "${SOURCE}" "${CONFIG}" && grep -qxF "${LINE}" "${CUSTOM}" 2>/dev/null; then
+                grub2-editenv "${ENV}" set cabinetos_good=off
+                say "GRUB could not take the mark back: the menu always shows here"
+            fi
+        fi
+        if ! cmp -s "${SOURCE}" "${CONFIG}"; then
+            replace "${CONFIG}" 0600 <"${SOURCE}"
+            say "wrote ${CONFIG}"
+        fi
+        if ! grep -qxF "${LINE}" "${CUSTOM}" 2>/dev/null; then
+            # `$a\` ends the last line if nothing does, so ours is not glued to it.
+            # shellcheck disable=SC1003 # a sed command, not an escape
+            { if [[ -f "${CUSTOM}" ]]; then sed '$a\' "${CUSTOM}"; fi; echo "${LINE}"; } | replace "${CUSTOM}" 0600
+            say "${CUSTOM} reads it"
+        fi
+        fix_names
+        ;;
+    good)
+        if [[ "$(mark)" == off ]]; then
+            say "off on this console: nothing to do"
+        else
+            grub2-editenv "${ENV}" set cabinetos_good=1
+            say "a good start: the next one hides the menu"
+        fi
+        ;;
+    names) fix_names ;;
+    *) echo "usage: cabinetos-boot-menu start|good|names" >&2; exit 2 ;;
+esac

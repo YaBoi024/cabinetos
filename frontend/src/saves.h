@@ -160,23 +160,36 @@ struct StartNotes {
 // as `backup.ram` with the core's files beside it under Sigil's names
 // (Saturn's cartridge, `cart.ram`; SaveForm::batteryFirst);
 // a core that writes one save file, that file as it is; a core that writes
-// several, a zip holding each under its path in the save folder; a folder
+// several, a zip holding each under its path in the save folder, or an arcade
+// game's under their own names with no folder, the only one that holds
+// anything as it is (#353); a folder
 // save, the zip syncDirSave makes. A restore that cannot read the picked
 // save that way leaves the console's own in place.
 // A ZIP IN SIGIL'S SHAPE (dirsave.h, ZipShape) is put back in the folder's
-// own; `shape` from zipShapeOf, `place` from wiiKindOf for a Wii game and
+// own; `shape` from zipShapeOf, `place` from wii::saveKind for a Wii game and
 // standalone::saveProfile for a Switch game.
+// A SAVE THAT IS ONE FILE AS IT IS, for a folder that travels that way
+// (SaveForm::aloneAsItIs), goes back under `alone`, the name the emulator
+// gives it (Chihiro's `<game>.sav`), when RomM's name for it ends the same.
 void restoreDirSave(const SaveFetch& fetched, const char* tag, const std::string& root,
                     const std::string& title, const std::string& oldCard = std::string(),
                     StartNotes* notes = nullptr, cab::ZipShape shape = cab::ZipShape::Folder,
-                    const std::string& place = std::string());
+                    const std::string& place = std::string(),
+                    const std::string& alone = std::string());
 // RomM's shape for this core's folder save (dirsave.h): Sigil's for a Wii
 // game (the Mii Channel's stays the folder's), a 3DS game and a Switch game.
 cab::ZipShape zipShapeOf(const std::string& core, const std::string& platform,
                          const std::string& titleId);
-// A Wii title's kind folder from RomM's `title_id`: the first eight of a
-// channel's sixteen digits (`00010001` for WiiWare), `00010000` for a disc.
-std::string wiiKindOf(const std::string& titleId);
+// A WII SAVE PUT BACK IN THE WRONG FOLDER BEFORE #881, when every disc's was
+// taken to be `00010000`: a start sets it aside, in `wrong-wii-folder/` in the
+// game's save folder, never deleted. Only a folder Dolphin did not make
+// (wii::madeByDolphin) beside `kind`, the game's own (wii::saveKind), whose
+// save always wins; the stray is moved there only when the game has none.
+// An owed zip made of both is made again from the game's own. On the launch
+// worker, before what is owed goes up (launch_routes.cpp).
+void setStrayWiiSaveAside(const storage::User& user, int romId, const std::string& saveDir,
+                          const std::string& titles, const std::string& titleId,
+                          const std::string& kind);
 std::vector<cab::DirEntry> listDirSave(const GameSession& sess);
 // WHAT A GAME SAVED IS GATHERED ON THIS CONSOLE FIRST, by the three below: a
 // save folder zipped (syncDirSave), the files a core wrote read back once it
@@ -187,11 +200,16 @@ std::vector<cab::DirEntry> listDirSave(const GameSession& sess);
 // once the game has closed (savepush.h, leave).
 void syncDirSave(GameSession& sess);
 std::string dirSaveZipName(const std::string& title);
+// The one file a folder save travels as, where its form says one goes as it
+// is (SaveForm::aloneAsItIs) and the folder holds only that; empty for a zip.
+// syncDirSave writes it beside the folder under that name, and the push sends
+// it from there (savepush.h, gather).
+std::string aloneInFolder(const GameSession& sess);
 void finishInterruptedSave(const cab::standalone::Emulator& emu, const std::string& saveDir,
-                           Uploader& up);
+                           const storage::User& who, Uploader& up);
 // A GAME IN A CORE THAT NEVER ENDED (#346, step 9; MMagTech, 2026-11-20): a
 // core that writes its save as files while the game runs (DS, Dreamcast,
-// PlayStation 2, PSP, 3DS, GameCube, Wii) leaves the progress a crash or a
+// PlayStation 2, PSP, 3DS, GameCube, Wii, MAME 0.289's high scores) leaves the progress a crash or a
 // power cut interrupted on this console, as an emulator run as a program
 // does. notePlaying writes the session's note in its save folder once the
 // restores are done (the game's own files, or a save folder, and a tag its
@@ -207,6 +225,9 @@ void finishInterruptedSave(const cab::standalone::Emulator& emu, const std::stri
 // has no such check and goes as the core left it. True when a save went.
 void notePlaying(GameSession& sess);
 bool finishInterruptedPlay(const std::string& saveDir, Uploader& up);
+// Every note left in people's save folders, at start-up, `me` the person the
+// console starts as: which are finished, and as whom, is in saves.cpp.
+void finishInterruptedPlays(const storage::User& me, Uploader& up);
 // The note an emulator run as a program is started with, and the session it
 // reads back as (saves.cpp).
 std::string playingNoteFor(const GameSession& sess, const std::string& saveDir);

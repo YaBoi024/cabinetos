@@ -78,9 +78,10 @@ struct Collection {
     bool isFavorite = false;
     // RomM's clock, as Platform::updatedAt.
     std::string updatedAt;
-    // Its games, read only for a Favorites collection: which games are the
-    // person's favourites without every one's entry (library.h, readLibrary).
-    // RomM leaves out the ones hidden from the person asking.
+    // Its games: which are the person's favourites, for their Favorites
+    // collection, without every one's entry (library.h, readLibrary), and how
+    // many any other has left without the systems they hid (hiddensystems.h).
+    // RomM leaves out the ones it hides from the person asking.
     std::vector<int> romIds;
 };
 
@@ -106,6 +107,15 @@ struct ArchiveMember {
 struct ChannelFiles {
     int channelFile = 0;      // 0: RomM names none, or a RomM before 5.5
     std::vector<int> files;   // empty: not known
+};
+
+// A FILE OF A GAME THIS CONSOLE HOLDS CONVERTED (convert.h, #877): its name and
+// size on RomM, and the size RomM's converter made of it, which is what is on
+// the disk.
+struct ConvertedFile {
+    std::string file;
+    int64_t from = 0;
+    int64_t size = 0;
 };
 
 struct Game {
@@ -154,6 +164,10 @@ struct Game {
     // A Wii U game's product code, `BWPE`, read off its file by the console:
     // GameTDB's key for its controllers (wiiu.h). Empty for everything else.
     std::string productCode;
+    // The title ID, `373307D2`, of an Xbox 360 game that plays in Xenia's
+    // Kinect build, read off its file by the console (xex.h, #890). Empty for
+    // every other game, one not read yet among them.
+    std::string kinectTitle;
     // RomM's `ra_hash`: the fingerprint RetroAchievements knows this game by,
     // which RomM works out when it scans (#74). The console hands it over as
     // it is instead of reading the file itself, so a .chd disc needs no disc
@@ -195,6 +209,9 @@ struct Game {
     // the game's page has learned them (rememberChannelFiles), so a start
     // asks for the channels without asking for the game first.
     ChannelFiles channelFiles;
+    // What of this game the console holds converted (convert.h). In the
+    // game's record only, never from RomM.
+    std::vector<ConvertedFile> converted;
     // When RomM last changed the game's entry, and when the person asking last
     // played it (RomM's `rom_user.last_played`), both as RomM writes a time.
     // For what Home shows now, so neither goes in the game's record, which is
@@ -346,6 +363,13 @@ struct Facts {
     // The game's files, from the same payload: how the game page knows
     // a game is on several discs (disc.h).
     std::vector<RomFile> files;
+    // NOT RomM's, but read from `files` by the game's page: what the game's
+    // one zip or 7z holds unpacked (lindberghprograms::unpackedIn), and the
+    // size of the archive that was read from. Kept in the facts note
+    // (timewords.h) so Download counts what the game unpacks to with no call
+    // to the server (#769, launch.cpp, keptBytes). 0 when not known.
+    int64_t unpacked = 0;
+    int64_t unpackedOf = 0;
 };
 
 // One play session, as Client::postPlaySessions sends it (romm.h).
@@ -543,6 +567,10 @@ struct PushAnswer {
     // manifest names (RomM's `ContentMismatch`): that part, "save" or
     // "state:<core>:<slot>". Empty for any other refusal.
     std::string unhashed;
+    // Refused with 422 because the channel is not on the file the push names
+    // (RomM's `FileMismatch`, under `rom_file_id`): on another file of the
+    // game, or on none since the game's file changed in RomM (#841).
+    bool wrongFile = false;
 };
 
 // A game read back from a record written in RomM's own field names (plus a

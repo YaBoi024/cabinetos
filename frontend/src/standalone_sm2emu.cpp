@@ -8,10 +8,12 @@
 #include "gpu.h"
 #include "players.h"
 #include "storage.h"
+#include "vgun.h"
 #include "vpad.h"
 
 #include <array>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cab::standalone::detail {
@@ -23,8 +25,8 @@ namespace cab::standalone::detail {
 // not in it, never patched, drawing with Vulkan, and run with no network like
 // every emulator (Run::start's sandbox). No save states, as for every program
 // of its own (docs/PROJECT.md question 25): its own state keys and Guide
-// shortcuts are turned off below, and the pause menu is Resume, Screenshot and
-// Exit to Home. Its overlay menu and game list never show.
+// shortcuts are turned off below, and the pause menu has no Save state or
+// Load latest state. Its overlay menu and game list never show.
 //
 // WHERE THINGS ARE. Everything it keeps for a game is in this person's folder
 // for it (`saveDir`): its settings, `config/sm2-emu.ini` (`--config`), and the
@@ -97,8 +99,43 @@ std::string padLines(int player, int players) {
 
 }  // namespace
 
+// THE LIGHT GUNS (#575), in a light-gun game: its own gun mode, which reads
+// each gun from evdev (cores/build-sm2emu.sh builds it in), on the virtual
+// guns (vgun.h), the only devices udev marks a gun on this console, so it
+// takes those and orders them gun 1 first by their ID_PATH (evdev_gun.cpp).
+// The gun mode hides the pointer; nothing of its own is drawn: no crosshair
+// (docs/decisions/2026-11-28-no-crosshair-in-light-gun-games.md), no border of
+// its own (the console's goes around the whole screen, App::drawOverGame,
+// where sm2-emu's would frame its picture), no recoil (Recoil is the
+// console's, #575 rule 14), and the white flash these games show at a shot
+// stays, as on the cabinet. Each gun reports where it points on the whole
+// screen, which sm2-emu lays onto its picture itself, a side bar or the
+// border being off the screen, where these games reload. Every button by the
+// virtual gun's code: the pump is the reload, which shoots off the screen,
+// and the rear buttons its player's coin and Start. In any other game the
+// mode is off.
+std::string sm2emuGunLines(bool guns) {
+    std::string x = "lightgun = " + std::string(guns ? "true" : "false") + "\n";
+    if (!guns) return x;
+    x += "lightgun_crosshair = false\n";
+    x += "lightgun_hide_flash = false\n";
+    x += "lightgun_recoil = false\n";
+    x += "sinden_border = false\n";
+    const std::pair<const char*, lightgun::Button> roles[] = {
+        {"trigger", lightgun::kTrigger}, {"reload", lightgun::kSecond},
+        {"coin", lightgun::kCoin},       {"start", lightgun::kStart},
+        {"hat_up", lightgun::kUp},       {"hat_down", lightgun::kDown},
+        {"hat_left", lightgun::kLeft},   {"hat_right", lightgun::kRight},
+    };
+    for (int n = 1; n <= cab::vgun::kGuns; ++n)
+        for (const auto& [role, button] : roles)
+            x += "gun" + std::to_string(n) + "_button_" + role + " = " +
+                 std::to_string(cab::vgun::code(button)) + "\n";
+    return x;
+}
+
 bool prepareSm2emu(const Emulator& e, const std::string& saveDir, int players,
-                   quality::Level level, std::string* err) {
+                   quality::Level level, bool guns, std::string* err) {
     const std::string config = saveDir + "/config";
     storage::makeDirs(config);
     storage::makeDirs(sm2emuNvram(saveDir));
@@ -131,8 +168,7 @@ bool prepareSm2emu(const Emulator& e, const std::string& saveDir, int players,
     // Built without libcurl, it cannot fetch artwork anyway (build-sm2emu.sh).
     x += "scrape_artwork = false\n";
     x += "\n[lightgun]\n";
-    // Light-gun games are greyed until #575 (arcadematch.h).
-    x += "lightgun = false\n";
+    x += sm2emuGunLines(guns);
     x += "\n[network]\n";
     // No linked cabinets and no lamp outputs over the network.
     x += "link_enabled = false\n";

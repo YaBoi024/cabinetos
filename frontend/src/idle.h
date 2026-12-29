@@ -58,7 +58,7 @@ Offset pixelShift(double seconds, float scale, double everySeconds = kShiftEvery
 // question singled out as worse than a menu.
 //
 // THE BLANK IS A SETTING NOW, "Turn off screen after" (docs/SETTINGS.md,
-// Display and Sound): 10, 15 or 30 minutes. THE DIM IS FIXED AT 5 MINUTES,
+// Display): 10, 15 or 30 minutes. THE DIM IS FIXED AT 5 MINUTES,
 // whatever the choice. It was a third of the choice for a day, which gave
 // times like 3 min 20 s; MMagTech: "the numbers seem weirdly determined". One
 // rule a person can predict, and an early dim is the better burn-in guard.
@@ -75,6 +75,11 @@ constexpr double kMenuBlankAfter = 15 * 60.0;   // the starting value
 // the screen never goes out under a running game. It does dim, much later,
 // because a game left running overnight is still a static HUD for hours.
 constexpr double kGameDimAfter = 20 * 60.0;
+// EXCEPT WHILE A DEVICE STREAMS (Remote Play): a running game is then timed
+// as a menu is, so a stream nobody touches ends at the screen-off time even
+// mid-game, and the game waits paused for the player to come back
+// (docs/decisions/2026-12-18-an-untouched-stream-ends-mid-game.md). With
+// nobody streaming, a game in play still never turns the screen off.
 
 // How dark the dim is: black at this opacity over everything. 0.6 leaves the
 // picture at 40% — clearly asleep, clearly still there. Whether this reads as
@@ -124,6 +129,9 @@ public:
     void setBlankAfter(double seconds) { blankAfter_ = seconds; }
     // Seconds before the screen dims on a menu (kDimChoices).
     void setDimAfter(double seconds) { dimAfter_ = seconds; }
+    // Whether a device is streaming now (players::streaming): a running game
+    // is then timed as a menu (kGameDimAfter, above).
+    void setStreaming(bool on) { streaming_ = on; }
 
     // Somebody touched something. Returns TRUE when this press must do nothing
     // in a menu, so the menus can swallow it: the first press on a dark
@@ -150,6 +158,7 @@ private:
     double scale_ = 1.0;
     double blankAfter_ = kMenuBlankAfter;
     double dimAfter_ = kMenuDimAfter;
+    bool streaming_ = false;
     double last_ = 0.0;
     double settleUntil_ = -1.0;
     bool started_ = false;
@@ -179,7 +188,7 @@ constexpr int kAxisDeadzone = 12000;   // of 32767
 
 }  // namespace idle
 
-// TURN OFF SCREEN AFTER, docs/SETTINGS.md, Display and Sound. Saved as the word in
+// TURN OFF SCREEN AFTER, docs/SETTINGS.md, Display. Saved as the word in
 // config/settings.json; the frame loop hands the seconds to idle::Watch.
 // The starting value is 15 minutes, what the console did before there
 // was a choice. NO "NEVER" AND NO HOUR: both were built and dropped the

@@ -1,0 +1,14 @@
+[Unit]
+Description=CabinetOS: this start went well, so the next one hides the boot menu
+Documentation=https://github.com/MMagTech/cabinetos/blob/main/docs/decisions/2026-12-22-roll-back-and-the-boot-menu.md
+# Started by the session about two minutes after Home is up, through
+# 61-cabinetos-update.rules (frontend/src/rollbackflow.cpp).
+After=cabinetos-boot-menu.service
+RequiresMountsFor=/boot
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/cabinetos-boot-menu good
+PrivateMounts=yes
+TimeoutStartSec=60

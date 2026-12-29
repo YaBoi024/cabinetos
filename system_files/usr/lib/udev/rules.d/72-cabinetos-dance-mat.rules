@@ -1,0 +1,9 @@
+# Dance mats (#854): the console reads Konami's PS3 mat's raw report itself
+# (frontend/src/dancemat.cpp), since the mat sends its arrows as a hat, which
+# drops a jump on left and right or up and down, and its report keeps them.
+# Its hidraw node is root's alone by default; the seat's user gets read
+# access, as systemd gives a pad its input node. Told by the one id whose
+# report is known, 1CCF:1010; every other hidraw node is left as it is.
+# After 70-uaccess.rules; before 73-seat-late.rules, which turns the tag into
+# the grant.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1ccf", ATTRS{idProduct}=="1010", TAG+="uaccess"

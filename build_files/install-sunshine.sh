@@ -12,7 +12,7 @@
 # screen is what the image exists to avoid. An 8 MB download, 29 MB
 # installed (measured in the base image); idle until Remote Play is on.
 #
-# PINNED, AND SINCE #304 BUILT BY US: LizardByte's release for Fedora 44 at
+# PINNED, AND SINCE #304 BUILT BY US: LizardByte's release for Fedora 45 at
 # one exact tag, built by its own recipe with our patch on it
 # (cores/build-sunshine.sh, cores/sunshine-patches/), in its own workflow
 # (build-sunshine.yml); here it arrives in the payload. Until 2026-10-09 this
@@ -25,10 +25,16 @@
 # WHAT THE CONSOLE RELIES ON, to check on the A9 before moving the pin
 # (MMagTech, 2026-10-07: an update must not break it unseen):
 #   1. its virtual controller's device name contains "Sunshine" or
-#      "libvirtualhid" (players.cpp, isRemote): the handover finds the
-#      phone's controllers by it;
-#   2. its log says "CLIENT CONNECTED" and "CLIENT DISCONNECTED"
-#      (sunshinelog.cpp, readLog): how a dropped phone is known;
+#      "libvirtualhid", or its HID_PHYS starts "libvirtualhid/" (its
+#      PlayStation pad, named "Wireless Controller" as Sony's is) (players.cpp,
+#      isRemote): the handover finds the phone's controllers by it;
+#   2. its log says "New streaming session started [active sessions: N]"
+#      as a session starts, N counting it and every one still held, "CLIENT
+#      CONNECTED" once for each device's session, then "CLIENT
+#      DISCONNECTED" or "<address>: Ping Timeout" as it ends, and
+#      "Process terminated" or "Executing Undo Cmd" as the app ends
+#      (sunshinelog.cpp, readLog; cabinetos-remoteplay, is_streaming): how
+#      many devices are streaming, and a dropped one, are known;
 #   3. an app's prep-cmd "do" runs before the stream's capture starts and
 #      "undo" when the app is quit (cabinetos-remoteplay started/ended);
 #   4. GET and POST /api/pin with pairing_id, /api/clients/list and
@@ -38,7 +44,8 @@
 #   6. our patches still apply, or are upstream now (cores/build-sunshine.sh
 #      checks both and stops).
 # Then pair a phone, stream, hand over in a built-in and a standalone game,
-# drop the phone, and switch Remote Play off and check nothing listens.
+# drop the phone, have a second device join and leave while the first plays,
+# and switch Remote Play off and check nothing listens.
 #
 # WHAT RUNS IT: cabinetos-remoteplay.service, off by default, started by the
 # switch. It gives Sunshine the capability to read the display itself, so the

@@ -1,5 +1,5 @@
 // GAMES ON SEVERAL DISCS (#162): one game, one save, a disc changed from
-// the pause menu. Built once for every libretro disc system.
+// the pause menu. Built once for every disc system the console plays itself.
 //
 // THE RULES, as agreed on #162 (2026-10-10/11):
 //   - A game's discs are one folder in RomM. Loose discs stay separate games.
@@ -19,7 +19,10 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "romm_types.h"
@@ -35,12 +38,13 @@ enum class Change {
     StartOver,   // no disk control in the core (3DO): Start over only
     Automatic,   // the game asks for its disc by name (GameCube): no menu,
                  // no remembered disc, no "Disc N of M" (Dolphin's port never
-                 // says which disc it put in)
+                 // says which disc it put in; discInMemory reads it for a
+                 // save state)
 };
 
 // HOW "START OVER ON DISC N" BOOTS DISC N.
 enum class Boot {
-    InitialImage,  // the core's own start-on-disc, before the load (PS1, Dreamcast)
+    InitialImage,  // the core's own start-on-disc, before the load (PS1, PS2, Dreamcast)
     ListFirst,     // the list written with disc N first (Sega CD, GameCube)
     SwapFirst,     // disc N put in before the first frame (Saturn)
     File,          // disc N's own file, no list (3DO: its core reads none)
@@ -109,6 +113,20 @@ std::vector<int> listOrder(const std::vector<Disc>& discs, int first);
 bool writeRecord(const std::string& entryDir, const std::vector<Disc>& discs);
 std::vector<Disc> readRecord(const std::string& entryDir);
 
+// THE DISCS OF A FOLDER WITH NO RECORD, for a start with no server, asked only
+// of a game that is several files in RomM (romm_types.h, multiFile): a game
+// downloaded before its system changed discs here (PlayStation 2, #871), or
+// whose download was cut short. `files` is the top of the folder, names and
+// sizes; `gameBytes` the whole game's size as RomM last gave it. `whole` is
+// false when a disc is not all here: one still a `.part`, a number missing, or
+// a lone "(Disc N)" far smaller than the game. No discs, and whole, for a
+// game on one disc.
+struct Folder {
+    std::vector<Disc> discs;
+    bool whole = true;
+};
+Folder inFolder(const std::vector<std::pair<std::string, int64_t>>& files, int64_t gameBytes);
+
 // THE DISC THIS PERSON WAS LAST ON (#162 item 8), and how many the game
 // has, for the game page when the server is away. 0 when not known.
 int lastDisc(const storage::User& u, int romId);
@@ -120,6 +138,12 @@ void remember(const storage::User& u, int romId, int disc, int count);
 // state and needs no record beside it. Only on games with several discs.
 std::string stateNamePart(int disc);
 int discInStateName(const std::string& name);
+
+// WHICH DISC A GAMECUBE GAME IS ON, from the start of the console's memory: a
+// disc's own first 32 bytes are kept there, the game's code first, the disc's
+// number counted from 0 at byte 6 and GameCube's mark at byte 28. 0 when they
+// are not there, or name a disc the game does not have.
+int discInMemory(const uint8_t* memory, size_t size, const std::vector<Disc>& discs);
 
 // "Disc 2 of 4".
 std::string ofText(int disc, int count);

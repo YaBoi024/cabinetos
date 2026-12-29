@@ -14,14 +14,27 @@
 //      no sooner than 10 ms, with the game's rumble and no acknowledgement
 //      asked; after another answer while the rumble is on, the rumble alone.
 //      Remote 2, a TechKen, sends a status report too and is sent nothing.
+//   4. A Balance Board (board.cpp): known by its name, and its Mii reads go to
+//      it, never answered with player 1's Miis. Whatever light the game asks
+//      for, its own stays on. Off, its stand-in stays while a game has it open
+//      and goes when none has; a Remote's stays either way. While a Wii game
+//      starts, a board that is on has none (gHoldBoards), and a Remote keeps its own.
+//      Then its button is pressed for it until the game takes it (offerBoard).
+//   5. A game lets a Remote and a board go (Dolphin's reset after the game's
+//      own report mode, then two seconds quiet): the Remote is switched off,
+//      the board is not (board.cpp, boardStaysOn). bluetoothctl is a stand-in
+//      on PATH that writes down what it was asked.
 // The times are the kernel's, taken as the bridge writes (SO_TIMESTAMPNS).
 // `make test` builds and runs it, in the builder; it exits 0 when all holds.
-// It includes bridge.cpp, whose loop is in an unnamed namespace.
+// It includes bridge.cpp, whose loop is in an unnamed namespace, and links
+// remote.cpp, board.cpp and mii.cpp.
 
 #include <sys/socket.h>
+#include <sys/wait.h>
 
 #include <atomic>
 #include <ctime>
+#include <tuple>
 #include <thread>
 
 #define main bridgeMain
@@ -235,6 +248,12 @@ int main() {
     const int64_t answered = wallNs();
     (void)::send(real1.test, driversAck, sizeof driversAck, 0);
     run(100);
+    const std::vector<uint8_t> light2 = r2.lastLed;   // before the board's own, below
+    r2.board = true;
+    const int64_t boardAsked = wallNs();
+    fromTheGame(uhid2.test, {0x17, 0x00, 0x00, 0x0f, 0xca, 0x00, 0x10});   // the Mii area again
+    fromTheGame(uhid2.test, {0x11, 0x80});   // a light the board does not have
+    run(100);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     stopCollecting = true;
     collector.join();
@@ -242,7 +261,7 @@ int main() {
     // 1. The replay.
     std::vector<const Got*> toRemote2;
     for (const Got& g : got)
-        if (g.end == kRemote2) toRemote2.push_back(&g);
+        if (g.end == kRemote2 && g.at < boardAsked) toRemote2.push_back(&g);
     check(toRemote2.size() == 42, "Remote 2 did not get its 40 setup commands, mode and light");
     int64_t closest = INT64_MAX, widest = 0;
     for (size_t i = 0; i < toRemote2.size() && i < 42; ++i) {
@@ -250,7 +269,7 @@ int main() {
         check(g.at != 0, "the kernel stamped no time");
         if (i < 40) check(g.report.size() == 22 && g.report[4] == static_cast<uint8_t>(i), "a setup command out of order");
         if (i == 40) check(g.report == r2.lastMode, "the report mode is not next");
-        if (i == 41) check(g.report == r2.lastLed, "the light is not last");
+        if (i == 41) check(g.report == light2, "the light is not last");
         if (i == 0 || i > 40) continue;
         const int64_t gap = g.at - toRemote2[i - 1]->at;
         closest = std::min(closest, gap);
@@ -313,12 +332,159 @@ int main() {
           "the rumble did not go back after the driver's answer");
     int toTechKen = 0;
     for (const Got& g : got)
-        if (g.end == kRemote2 && g.at > status2) ++toTechKen;
+        if (g.end == kRemote2 && g.at > status2 && g.at < boardAsked) ++toTechKen;
     check(toTechKen == 0, "the TechKen was sent something after its status report");
     std::printf("driver: mode back %.1f ms after the status, rumble back %.1f ms after an answer; "
                 "the TechKen sent %d\n",
                 modes.empty() ? -1.0 : double(modes.front()->at - status1) / kMs,
                 rumbles.empty() ? -1.0 : double(rumbles.front()->at - answered) / kMs, toTechKen);
+
+    // 4. The board.
+    check(isBoardName("Nintendo RVL-WBC-01") && !isBoardName("Nintendo RVL-CNT-01"),
+          "a board is not told from a Remote by its name");
+    int toBoard = 0, answeredForIt = 0, lit = 0;
+    for (const Got& g : got) {
+        if (g.at < boardAsked) continue;
+        if (g.end == kRemote2 && !g.report.empty() && g.report[0] == 0x17) ++toBoard;
+        if (g.end == kRemote2 && g.report == std::vector<uint8_t>{0x11, 0x10}) ++lit;
+        if (g.end == kGame2 && !g.report.empty() && g.report[0] == 0x21) ++answeredForIt;
+    }
+    check(toBoard == 1 && answeredForIt == 0, "a board's read was answered with a Remote's Miis");
+    check(lit == 1, "a board's light went out with the game's pattern");
+    std::printf("board: %d read(s) passed to it, %d answered for it, its light on %d time(s)\n", toBoard,
+                answeredForIt, lit);
+    const auto standIn = [&](uint32_t what) {   // the kernel's word that a program opened or closed it
+        uhid_event ev{};
+        ev.type = what;
+        (void)::send(uhid2.test, &ev, sizeof ev, 0);
+        run(50);
+    };
+    standIn(UHID_OPEN);
+    detach(r2);
+    run(50);
+    check(gRemotes.size() == 2, "a board's stand-in went while a game had it open");
+    gHoldBoards = 1;
+    run(50);
+    check(gRemotes.size() == 2, "a board's stand-in went as a game started while another had it open");
+    gHoldBoards = 0;
+    standIn(UHID_CLOSE);
+    check(gRemotes.size() == 1 && !gRemotes[0]->board, "an off board's stand-in stayed with no game holding it");
+    // A Wii game is starting: a board that is on has no stand-in, a Remote keeps its own.
+    const Pair realH = socketPair(), uhidH = socketPair();
+    auto waits = std::make_unique<Remote>();
+    waits->node = "null";
+    waits->board = true;
+    waits->real = realH.bridge;
+    waits->uhid = uhidH.bridge;
+    gRemotes.push_back(std::move(waits));
+    run(50);
+    check(gRemotes.size() == 2, "a board that is on lost its stand-in with no game starting");
+    gHoldBoards = 1;
+    run(50);
+    check(gRemotes.size() == 1 && !gRemotes[0]->board, "a starting game was shown a board, or no Remote");
+    gHoldBoards = 0;
+    detach(*gRemotes[0]);
+    run(50);
+    check(gRemotes.size() == 1, "an off Remote's stand-in went");
+
+    // A board is offered, its button pressed for it, until the game takes it.
+    const Pair realO = socketPair(), uhidO = socketPair();
+    auto offered = std::make_unique<Remote>();
+    offered->node = "null";
+    offered->board = offered->open = true;
+    offered->real = realO.bridge;
+    offered->uhid = uhidO.bridge;
+    Remote& o = *offered;
+    gRemotes.push_back(std::move(offered));
+    const auto presses = [&] {
+        uhid_event ev{};
+        int down = 0, up = 0;
+        while (::recv(uhidO.test, &ev, sizeof ev, MSG_DONTWAIT) > 0) ++(ev.u.input2.data[2] & 0x08 ? down : up);
+        return std::pair{down, up};
+    };
+    boardOpened(o);
+    run(50);
+    check(presses() == std::pair{0, 0}, "a board was offered as the game opened it");
+    o.offerAt = {};
+    run(1);
+    const uint8_t idle[3] = {0x30, 0, 0};
+    (void)::send(realO.test, idle, sizeof idle, 0);
+    run(300);
+    check(presses() == std::pair{2, 1}, "a board no game has taken was not offered once, pressed through its own report");
+    fromTheGame(uhidO.test, {0x17, 0x00, 0x00, 0x17, 0x70, 0x00, 0x01});   // a look, then refused
+    o.offerAt = {};
+    run(300);
+    check(presses().first == 1, "a board a game looked at and refused was not offered again");
+    fromTheGame(uhidO.test, {0x12, 0x04, 0x34});
+    run(20);
+    o.offerAt = {};
+    run(50);
+    check(presses() == std::pair{0, 0}, "a board the game had taken was offered again");
+    gRemotes.pop_back();
+
+    // The game's key, kept by the bridge, answered as late as a real board would.
+    const Pair realK = socketPair(), uhidK = socketPair();
+    auto keyed = std::make_unique<Remote>();
+    keyed->node = "null";
+    keyed->plain = true;
+    keyed->real = realK.bridge;
+    keyed->uhid = uhidK.bridge;
+    gRemotes.push_back(std::move(keyed));
+    const auto keyAnswers = [&] {
+        uhid_event ev{};
+        int n = 0;
+        while (::recv(uhidK.test, &ev, sizeof ev, MSG_DONTWAIT) > 0) n += ev.u.input2.data[0] == 0x22;
+        return n;
+    };
+    for (const auto& write : {std::vector<uint8_t>{0x16, 0x04, 0xa4, 0x00, 0xf0, 0x01, 0xaa},
+                              std::vector<uint8_t>{0x16, 0x04, 0xa4, 0x00, 0x40, 0x06, 1, 2, 3, 4, 5, 6}}) {
+        const int64_t written = wallNs();
+        fromTheGame(uhidK.test, write);
+        int came = 0;
+        while (!(came = keyAnswers()) && wallNs() - written < 500 * kMs) run(1);
+        check(wallNs() - written >= 12 * kMs - kSlew, "a key write was answered sooner than a real board answers one");
+        run(20);
+        check(came + keyAnswers() == 1, "a key write was not answered once");
+    }
+    uint8_t kept[64];
+    check(::recv(realK.test, kept, sizeof kept, MSG_DONTWAIT) < 0, "the game's key went to the Remote");
+    gRemotes.pop_back();
+
+    // 5. Let go.
+    char dir[] = "/tmp/wiibridge-test-XXXXXX";
+    check(::mkdtemp(dir) != nullptr, "no scratch folder");
+    const std::string calls = std::string(dir) + "/calls";
+    const std::string fake = std::string(dir) + "/bluetoothctl";
+    {
+        std::ofstream sh(fake);
+        sh << "#!/bin/sh\necho \"$@\" >> " << calls << "\n";
+    }
+    ::chmod(fake.c_str(), 0755);
+    const char* path = std::getenv("PATH");
+    ::setenv("PATH", (std::string(dir) + ":" + (path ? path : "/usr/bin:/bin")).c_str(), 1);
+    const Pair realR = socketPair(), uhidR = socketPair(), realB = socketPair(), uhidB = socketPair();
+    for (const auto& [address, board, real, uhid] : {std::tuple{"aa:00:00:00:00:01", false, realR, uhidR},
+                                                     std::tuple{"aa:00:00:00:00:02", true, realB, uhidB}}) {
+        auto r = std::make_unique<Remote>();
+        r->uniq = address;
+        r->node = "null";
+        r->board = board;
+        r->real = real.bridge;
+        r->uhid = uhid.bridge;
+        gRemotes.push_back(std::move(r));
+        fromTheGame(uhid.test, {0x12, 0x04, 0x32});   // the game's own report mode
+        fromTheGame(uhid.test, {0x12, 0x00, 0x30});   // then Dolphin's reset
+    }
+    run(2300);
+    for (int i = 0; i < 50 && ::waitpid(-1, nullptr, 0) > 0; ++i) {}   // bluetoothctl, done
+    const std::string asked = readFile(calls);
+    check(asked.find("disconnect AA:00:00:00:00:01") != std::string::npos,
+          "a Remote a game let go was not switched off");
+    check(asked.find("AA:00:00:00:00:02") == std::string::npos, "a board a game let go was switched off");
+    std::printf("let go: bluetoothctl asked: %s", asked.empty() ? "nothing\n" : asked.c_str());
+    std::remove(calls.c_str());
+    std::remove(fake.c_str());
+    ::rmdir(dir);
 
     // A loop that waits on nothing would pass millions of times a second.
     check(passes < seconds * 5000, "the loop spins");

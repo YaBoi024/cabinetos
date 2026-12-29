@@ -1,6 +1,7 @@
 # A real Wii Remote is the Wii bridge's alone (issue #200, wiibridge/): no seat
-# access grant on its raw node. With 99-cabinetos-wii-remote.rules.
-SUBSYSTEM=="hidraw", KERNELS=="0005:*", PROGRAM="/usr/bin/grep -q ^HID_NAME=Nintendo.RVL-CNT /sys%p/device/uevent", TAG-="uaccess"
+# access grant on its raw node. With 99-cabinetos-wii-remote.rules. A Balance
+# Board is too: RVL-CNT is a Remote's name and RVL-WBC a board's.
+SUBSYSTEM=="hidraw", KERNELS=="0005:*", PROGRAM="/usr/bin/grep -q ^HID_NAME=Nintendo.RVL-[CW][NB][TC] /sys%p/device/uevent", TAG-="uaccess"
 # A REMOTE WITH NINTENDO'S OWN ID (Nintendo's, and copies that carry it) is
 # taken by the kernel's Wii Remote driver too, hid-wiimote, which makes a
 # controller of its own: SDL seated it as a second player beside W1, and every
@@ -11,6 +12,13 @@ SUBSYSTEM=="hidraw", KERNELS=="0005:*", PROGRAM="/usr/bin/grep -q ^HID_NAME=Nint
 # nothing for libinput (its D-pad is the arrow keys). These are the ids
 # hid-wiimote takes, over Bluetooth only; the bridge's stand-ins are USB.
 SUBSYSTEM=="input", KERNELS=="0005:057E:0306.*|0005:057E:0330.*", TAG-="uaccess", ENV{ID_INPUT_JOYSTICK}="", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+# THE STAND-IN IS THE CONSOLE'S, given here (the hidraw node the bridge makes
+# for each Remote, the one the frontend, Dolphin and Cemu open). It is known by
+# the bridge's own HID_PHYS, so no other device is opened. It used to get its
+# access from the base's 92-viia.rules, which opened every hidraw node to
+# everyone; the Fedora 45 base no longer has it, and from 2026-12-03 the
+# frontend could not open any stand-in: no W1, no Remote in Wii games.
+SUBSYSTEM=="hidraw", PROGRAM="/usr/bin/grep -qx HID_PHYS=cabinetos-wii-bridge /sys%p/device/uevent", TAG+="uaccess"
 # The bridge makes its stand-ins through /dev/uhid. Bazzite grants it today, in
 # ublue-os-udev-rules (60-sunshine-ublue.rules, for Sunshine); said here too, so
 # real Wii Remotes do not depend on a streaming app's rule staying in the base.

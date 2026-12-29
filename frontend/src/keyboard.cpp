@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "design.h"
+#include "look.h"
 #include "platform.h"
 #include "sound.h"
 #include "text.h"
@@ -811,7 +812,7 @@ void Keyboard::draw(Renderer& r, TextRenderer& text, float scale) {
             const float dy = y - (dh - unit) * 0.5f;
 
             Rect cap{dx, dy, dw, dh, kKeyRadius * s,
-                     focused ? Color::white(0.30f) : Color::white(0.10f)};
+                     Color::white(look::sheen(focused ? 0.30f : 0.10f))};
             if (focused) {
                 cap.shadowBlur = 18.0f;
                 cap.shadowOffsetY = 8.0f;

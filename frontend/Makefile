@@ -78,6 +78,9 @@ $(SG_ZLIB)/%.o: SG_PART := -I$(SG_ZLIB)
 $(SG_LZMA)/%.o: SG_PART := -I$(SG_LZMA)/include -D_7ZIP_ST
 $(SG_AES)/%.o: SG_PART := -I$(SG_AES)
 CXXFLAGS += -I$(SG)/include
+# The home light-gun list reads a CD's tracks out of a CHD with Sigil's libchdr
+# (lightgun_games.cpp).
+src/lightgun_games.o: CXXFLAGS += -I$(SG_CHDR)/include
 OBJ      += $(SG_OBJ)
 
 DEP      := $(OBJ:.o=.d)

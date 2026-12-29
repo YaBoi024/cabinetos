@@ -11,26 +11,61 @@ using namespace design;   // NOLINT: the design system's names (design.h, motion
 
 void App::askPin(const std::string& title, const std::string& detail,
                  std::function<void()> then, bool always) {
+    if (pinUnlocked && !always) {
+        pinExpect.clear();
+        then();
+        return;
+    }
+    screens::PinScreen::Ask ask;
+    ask.title = title;
+    ask.detail = detail;
+    askPinOf(accounts::ownerId(), std::move(ask), std::move(then));
+}
+
+// Somebody's own PIN, the owner's or not. None set: it just goes.
+void App::askPinOf(int id, screens::PinScreen::Ask ask, std::function<void()> then, bool picked) {
     pinExpect.clear();
-    if (!accounts::pinIsSet() || (pinUnlocked && !always)) { then(); return; }
+    pinPicked = picked;
+    if (!accounts::pinIsSet(id)) { then(); return; }
+    pinWhose = id;
     pinThen = std::move(then);
-    pinScreen.open(screens::PinScreen::Mode::Check, title, detail);
-    std::fprintf(stderr, "[pin] asked: %s\n", title.c_str());
+    std::fprintf(stderr, "[pin] asked: %s (%d's)\n", ask.title.c_str(), id);
+    pinScreen.open(screens::PinScreen::Mode::Check, std::move(ask));
+}
+
+// Their PIN is gone: the code (accounts.h, kForgotPinCode) was typed in its
+// place, which lets them in as the PIN would have, so the next one is asked for
+// here rather than left to be found in Settings. Back, and Cancel on the pad,
+// go back to the names: with no PIN, choosing theirs again is all it takes.
+void App::askNewPin(int id, std::function<void()> then) {
+    askChoice("Set a new PIN?", "", {"Set a PIN", "Not now"}, 0,
+              [this, id, then = std::move(then)](int i) {
+                  if (i == 0) choosePin("Choose a PIN", "", then, id);
+                  else then();
+              });
+    choiceBack = [this]() { backToNames(); };
 }
 
 void App::askCode(const std::string& code, const std::string& title,
                   const std::string& detail, std::function<void()> then) {
     pinExpect = code;
+    pinPicked = false;
     pinThen = std::move(then);
     pinScreen.open(screens::PinScreen::Mode::Check, title, detail);
     std::fprintf(stderr, "[pin] code asked: %s\n", title.c_str());
 }
 
 void App::choosePin(const std::string& title, const std::string& detail,
-                    std::function<void()> then) {
+                    std::function<void()> then, int id) {
     pinExpect.clear();
+    pinPicked = false;
+    pinWhose = id ? id : accounts::activeId();
     pinThen = std::move(then);
-    pinScreen.open(screens::PinScreen::Mode::Choose, title, detail);
+    screens::PinScreen::Ask ask;
+    ask.title = title;
+    ask.detail = detail;
+    ask.beside = whoScreen.isOpen();
+    pinScreen.open(screens::PinScreen::Mode::Choose, std::move(ask));
 }
 
 // DEVELOPER ACCESS NEEDS A PIN TO EXIST (MMagTech, 2026-10-07). It hands
@@ -40,18 +75,15 @@ void App::choosePin(const std::string& title, const std::string& detail,
 // and see the password; the network still needs the password. NOT File
 // access: the PIN is one lock for the whole console, and requiring it
 // there would put every family that only copies saves behind PIN prompts
-// for Wi-Fi, accounts and updates too. Only the owner can set a PIN, so
-// another account on a console without one is told who can.
+// for Wi-Fi, accounts and updates too. It is the owner's, which only the owner
+// can set, so anybody else on a console without one is told who can.
 void App::askPinToOpen(const std::string& detail, std::function<void()> then) {
     if (accounts::pinIsSet()) {
         askPin("Enter the PIN", detail, std::move(then));
         return;
     }
     if (accounts::activeId() != accounts::ownerId()) {
-        const std::vector<accounts::Account> list = accounts::all();
-        const accounts::Account* owner = accounts::find(list, accounts::ownerId());
-        menuNotice.say("Needs a PIN from " + (owner ? owner->name : std::string("the owner")),
-                       Tone::Problem);
+        menuNotice.say("Needs a PIN from " + accountName(accounts::ownerId()), Tone::Problem);
         sound::play(sound::Cue::Edge);
         return;
     }
@@ -84,6 +116,7 @@ void App::pinOutcome(screens::PinScreen::Outcome o) {
         pinThen = nullptr;
         pinExpect.clear();
         std::fprintf(stderr, "[pin] left without one\n");
+        backToNames();
         return;
     }
     if (!pinExpect.empty()) {
@@ -94,11 +127,21 @@ void App::pinOutcome(screens::PinScreen::Outcome o) {
         }
         pinExpect.clear();
     } else if (pinScreen.mode() == screens::PinScreen::Mode::Check) {
-        if (!accounts::checkPin(pinScreen.pin())) {
+        if (!accounts::checkPin(pinScreen.pin(), pinWhose)) {
+            if (pinPicked && accounts::forgotPin(pinScreen.pin(), pinWhose)) {
+                std::fprintf(stderr, "[pin] the code cleared %d's\n", pinWhose);
+                pinFails = 0;
+                pinScreen.close();
+                sound::play(sound::Cue::Activate);
+                askNewPin(pinWhose, std::move(pinThen));
+                pinThen = nullptr;
+                return;
+            }
             ++pinFails;
             sound::play(sound::Cue::Edge);
             std::fprintf(stderr, "[pin] wrong, %d of %d\n", pinFails, kPinTries);
-            pinScreen.reject("Wrong PIN");
+            pinScreen.reject(pinPicked && pinFails >= kPinHintTries ? "Forgot it? See the wiki."
+                                                                    : "Wrong PIN");
             if (pinFails >= kPinTries) {
                 pinFails = 0;
                 pinScreen.lockFor(kPinLockSeconds);
@@ -106,11 +149,12 @@ void App::pinOutcome(screens::PinScreen::Outcome o) {
             return;
         }
         pinFails = 0;
-        pinUnlocked = true;
+        // Settings' lock is the owner's PIN, and nobody else's opens it.
+        if (pinWhose == accounts::ownerId()) pinUnlocked = true;
         std::fprintf(stderr, "[pin] accepted\n");
     } else {
         std::string err;
-        if (!accounts::setPin(pinScreen.pin(), &err)) {
+        if (!accounts::setPin(pinScreen.pin(), &err, pinWhose)) {
             pinScreen.reject("The PIN could not be saved");
             std::fprintf(stderr, "[pin] could not save: %s\n", err.c_str());
             return;
@@ -132,12 +176,16 @@ void App::lockPinOffSettings() {
 }
 
 void App::pressPinOff() {
-    askPin("Enter the PIN", "To turn it off", [&]() {
+    const int me = accounts::activeId();
+    screens::PinScreen::Ask ask;
+    ask.title = "Enter the PIN";
+    ask.detail = "To turn it off";
+    askPinOf(me, std::move(ask), [this, me]() {
         std::string err;
-        if (accounts::setPin("", &err))
+        if (accounts::setPin("", &err, me))
             std::fprintf(stderr, "[pin] turned off\n");
         buildSettings();
-    }, true);
+    });
     sound::play(sound::Cue::Activate);
 }
 
@@ -145,10 +193,12 @@ void App::pressPinChange() {
     // ALWAYS ASKS (#237), even after the PIN was entered once
     // this visit: the once-per-visit rule is for Downloads, and
     // changing or removing the PIN itself must prove you know it.
-    askPin("Enter your current PIN", "", [&]() {
+    screens::PinScreen::Ask ask;
+    ask.title = "Enter your current PIN";
+    askPinOf(accounts::activeId(), std::move(ask), [this]() {
         choosePin("Choose a new PIN", "",
                   [&]() { buildSettings(); });
-    }, true);
+    });
     sound::play(sound::Cue::Activate);
 }
 

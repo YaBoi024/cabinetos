@@ -27,7 +27,7 @@
 #      the pull request and in the run's summary.
 #   5. Checks the builders still start from the base's Fedora release: the
 #      frontend's and the PCSX2, Cemu and Sunshine builders' `FROM
-#      fedora:NN`, and Sunshine's fc44 package name. A base on a newer Fedora
+#      fedora:NN`, and Sunshine's fcNN package name. A base on a newer Fedora
 #      makes the update RELEVANT and names the files that must move with it.
 #
 # The pull request ends with the steps after the merge: the downloads on R2
@@ -38,7 +38,7 @@
 #
 # Writes to the working directory:
 #   base-manifest.txt   the new base's package list (committed with the bump)
-#   /tmp/pr-body.md     the pull request body
+#   /tmp/pr-body.md     the pull request body, kept under GitHub's limit
 #   /tmp/base-notes.md  the update notes alone (the bump's commit message)
 #
 # Sets these outputs when running under GitHub Actions:
@@ -296,6 +296,9 @@ emit summary "${summary}"
 # ---------------------------------------------------------------------------
 # 7. Write the pull request body.
 # ---------------------------------------------------------------------------
+#
+# Written in three parts (the report, the package diff, the steps after the
+# merge), so the body can be made to fit GitHub's limit below.
 
 {
     echo "## Bazzite base update: \`${old_tag}\` → \`${new_version}\`"
@@ -377,7 +380,9 @@ emit summary "${summary}"
         echo '```'; cat /tmp/drift.txt; echo '```'
         echo
     fi
+} > /tmp/pr-report.md
 
+{
     echo "### Full package diff"
     echo
     for f in changed added removed; do
@@ -391,7 +396,9 @@ emit summary "${summary}"
         (( n > 500 )) && echo "... $(( n - 500 )) more"
         echo '```'; echo "</details>"; echo
     done
+} > /tmp/pr-diff.md
 
+{
     echo "---"
     echo
     echo "**Do not merge on a green build alone.** A CabinetOS image that builds"
@@ -408,7 +415,55 @@ emit summary "${summary}"
     echo "  \`org.opencontainers.image.revision\` label, with the last page's text and"
     echo "  what is new since it, linking the SHA-256 file, never typing it"
     echo "  (\`docs/decisions/2026-11-13-a-release-page-per-download.md\`)."
-} > "${PR_BODY}"
+} > /tmp/pr-steps.md
+
+# GitHub refuses a pull request body over 65536 characters, and the refusal
+# comes after the branch is pushed (base-update.yml), leaving it unwatched:
+# 45.20261125 did, on 2026-12-02 (#777). Bytes are counted, never fewer than
+# characters, with room to spare. An update too big to describe in full
+# keeps the report and the steps after the merge; the package diff, which
+# the pull request's Files tab also shows, goes to the run's summary, which
+# has no such limit. Should the report alone be too big, the body is cut at
+# a line and the whole of it goes to the summary.
+BODY_LIMIT=65000
+cat /tmp/pr-report.md /tmp/pr-diff.md /tmp/pr-steps.md > "${PR_BODY}"
+if (( $(wc -c < "${PR_BODY}") > BODY_LIMIT )); then
+    where="the run's summary"
+    if [[ -n "${GITHUB_RUN_ID:-}" ]]; then
+        where="[the run's summary](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+    fi
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        { echo "## The whole pull request body"; echo
+          cat "${PR_BODY}"; echo; } >> "${GITHUB_STEP_SUMMARY}"
+    fi
+    say "the body is over ${BODY_LIMIT} bytes; the package diff goes to the run's summary"
+    {
+        echo "### Full package diff"
+        echo
+        echo "Too long for this description: it is in ${where}, and the"
+        echo "Files tab shows \`base-manifest.txt\` changing."
+        echo
+    } > /tmp/pr-diff.md
+    cat /tmp/pr-report.md /tmp/pr-diff.md /tmp/pr-steps.md > "${PR_BODY}"
+    if (( $(wc -c < "${PR_BODY}") > BODY_LIMIT )); then
+        say "the report alone is over ${BODY_LIMIT} bytes; the body is cut"
+        {
+            echo "**This description is cut: the whole of it is in ${where}.**"
+            echo
+            cat /tmp/pr-steps.md
+            echo
+            echo "---"
+            echo
+        } > /tmp/pr-top.md
+        room=$(( BODY_LIMIT - $(wc -c < /tmp/pr-top.md) - 200 ))
+        head -c "${room}" /tmp/pr-report.md | sed '$d' > /tmp/pr-cut.md
+        { cat /tmp/pr-top.md /tmp/pr-cut.md
+          # A cut inside a code block closes it, or the line below is code.
+          if (( $(grep -c '^```' /tmp/pr-cut.md) % 2 )); then echo '```'; fi
+          echo
+          echo "**Cut here.** The rest is in ${where}."; } > "${PR_BODY}"
+    fi
+fi
 
 # ---------------------------------------------------------------------------
 # 8. Apply the bump.

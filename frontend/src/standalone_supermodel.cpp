@@ -29,9 +29,9 @@ namespace cab::standalone::detail {
 // empty network ever sees (MMagTech, 2026-10-29,
 // docs/decisions/2026-10-29-model-3-net-board-linked-to-itself.md). No save
 // states, as for every program of its own (docs/PROJECT.md question 25): its
-// state keys are off below, and the pause menu is Resume, Screenshot and Exit
-// to Home. Its own settings window shows only when it is started with no game,
-// which the console never does.
+// state keys are off below, and the pause menu has no Save state or Load
+// latest state. Its own settings window shows only when it is started with no
+// game, which the console never does.
 //
 // WHERE THINGS ARE. Supermodel keeps everything beside a `Config` folder in
 // the folder it is started in (Src/OSD/Unix/FileSystemPath.cpp), so it runs in
@@ -132,8 +132,32 @@ struct Setting {
 
 }  // namespace
 
+// WHERE IT DRAWS THE GAME, for a light gun on a stick (#575): the board's own
+// shape, 496 by 384, as large as fits its window and centred
+// (Src/OSD/SDL/Main.cpp, SetGLGeometry, with Stretch off), in whole pixels;
+// the window is in the screen's shape (pictureFor), so its shares are the
+// screen's. The Lost World reloads by its own button, not off the screen.
+GunPicture supermodelGunPictureIn(int winW, int winH) {
+    float w = static_cast<float>(winW), h = static_cast<float>(winH);
+    constexpr float kRatio = 496.0f / 384.0f;
+    if (h < w / kRatio) w = h * kRatio;
+    if (w < h * kRatio) h = w / kRatio;
+    const unsigned pw = static_cast<unsigned>(w), ph = static_cast<unsigned>(h);
+    GunPicture g;
+    g.x = static_cast<float>((static_cast<unsigned>(winW) - pw) / 2) / static_cast<float>(winW);
+    g.y = static_cast<float>((static_cast<unsigned>(winH) - ph) / 2) / static_cast<float>(winH);
+    g.w = static_cast<float>(pw) / static_cast<float>(winW);
+    g.h = static_cast<float>(ph) / static_cast<float>(winH);
+    return g;
+}
+
+GunPicture supermodelGunPicture(quality::Level level) {
+    const Picture pic = pictureFor(level);
+    return supermodelGunPictureIn(pic.w, pic.h);
+}
+
 bool prepareSupermodel(const Emulator& e, const std::string& romPath, const std::string& saveDir,
-                       int players, quality::Level level, std::string* err) {
+                       int players, quality::Level level, bool guns, std::string* err) {
     const std::string dir = home(e);
     storage::makeDirs(dir + "/Config");
     storage::makeDirs(supermodelNvram(saveDir));
@@ -147,6 +171,15 @@ bool prepareSupermodel(const Emulator& e, const std::string& romPath, const std:
     const std::vector<std::string> p2 = buttonsOf(1, players);
     auto j1 = [](const char* part) { return std::string("JOY1_") + part; };
     auto j2 = [](const char* part) { return std::string("JOY2_") + part; };
+    // A LIGHT-GUN GAME'S AIM (#575; The Lost World, the one Model 3 light-gun
+    // game by the lists, arcadematch.h): each player's gun on their virtual
+    // controller's right stick, where the console lays it onto the picture
+    // (App::gunsOnPads), before the left stick, so a pad on that player
+    // still aims while the gun is let be (Supermodel takes the first of a
+    // mapping's sources that is off its centre, Src/Inputs/MultiInputSource.cpp).
+    auto aim = [guns](const std::string& joy, const char* axis) {
+        return guns ? joy + "R" + axis + "AXIS," + joy + axis + "AXIS" : joy + axis + "AXIS";
+    };
     // THE CONSOLE'S SETTINGS, written whole before every start, so nothing
     // Supermodel kept can differ; a key left out is its own default. Names
     // from Src/OSD/SDL/Main.cpp at the pin.
@@ -173,7 +206,7 @@ bool prepareSupermodel(const Emulator& e, const std::string& romPath, const std:
         {"Throttle", "true"},
         {"RefreshRate", "60.000"},
         {"ShowFrameRate", "false"},
-        // Light-gun games are greyed until #575 (arcadematch.h).
+        // No crosshair (docs/decisions/2026-11-28-no-crosshair-in-light-gun-games.md).
         {"Crosshairs", "0"},
         // SOUND IN TWO CHANNELS: the board's four are mixed down by
         // Supermodel itself (Src/OSD/SDL/Audio.cpp), as it does for any
@@ -333,7 +366,8 @@ bool prepareSupermodel(const Emulator& e, const std::string& romPath, const std:
         {"InputAnalogJoyEvent", j1("BUTTON2")},
         {"InputAnalogJoyTrigger2", j1("BUTTON3")},
         {"InputAnalogJoyEvent2", j1("BUTTON4")},
-        // Light guns: none in Supermodel's list; nothing.
+        // ITS DIGITAL LIGHT GUN, which no game in its list (Config/Games.xml,
+        // analog_gun1 and analog_gun2 only) takes: nothing.
         {"InputGunLeft", "NONE"},
         {"InputGunRight", "NONE"},
         {"InputGunUp", "NONE"},
@@ -350,23 +384,26 @@ bool prepareSupermodel(const Emulator& e, const std::string& romPath, const std:
         {"InputGunY2", "NONE"},
         {"InputTrigger2", "NONE"},
         {"InputOffscreen2", "NONE"},
-        // MOUNTED GUNS (L.A. Machineguns, The Ocean Hunter; The Lost World is
-        // greyed as a light gun, arcadematch.h): aimed with the left stick or
-        // the d-pad, fired with the right trigger or button 1.
+        // MOUNTED GUNS (L.A. Machineguns, The Ocean Hunter): aimed with the
+        // left stick or the d-pad, fired with the right trigger or button 1.
+        // The Lost World, a light-gun game that plays only while a gun is
+        // plugged in (arcadematch.h), the same for a player on a pad, and for
+        // one with a gun its aim first (above), its trigger button 1 and its
+        // pump button 2 (App::gunsOnPads).
         {"InputAnalogGunLeft", j1("POV1_LEFT")},
         {"InputAnalogGunRight", j1("POV1_RIGHT")},
         {"InputAnalogGunUp", j1("POV1_UP")},
         {"InputAnalogGunDown", j1("POV1_DOWN")},
-        {"InputAnalogGunX", j1("XAXIS")},
-        {"InputAnalogGunY", j1("YAXIS")},
+        {"InputAnalogGunX", aim("JOY1_", "X")},
+        {"InputAnalogGunY", aim("JOY1_", "Y")},
         {"InputAnalogTriggerLeft", j1("RZAXIS_POS") + "," + j1("BUTTON1")},
         {"InputAnalogTriggerRight", j1("BUTTON2")},
         {"InputAnalogGunLeft2", j2("POV1_LEFT")},
         {"InputAnalogGunRight2", j2("POV1_RIGHT")},
         {"InputAnalogGunUp2", j2("POV1_UP")},
         {"InputAnalogGunDown2", j2("POV1_DOWN")},
-        {"InputAnalogGunX2", j2("XAXIS")},
-        {"InputAnalogGunY2", j2("YAXIS")},
+        {"InputAnalogGunX2", aim("JOY2_", "X")},
+        {"InputAnalogGunY2", aim("JOY2_", "Y")},
         {"InputAnalogTriggerLeft2", j2("RZAXIS_POS") + "," + j2("BUTTON1")},
         {"InputAnalogTriggerRight2", j2("BUTTON2")},
         // Ski Champ: the skis on the left stick, the poles on the shoulders.
@@ -414,7 +451,18 @@ bool prepareSupermodel(const Emulator& e, const std::string& romPath, const std:
     std::string x = ";; Written by CabinetOS before every start (standalone_supermodel.cpp).\n";
     x += "[ Global ]\n";
     // Its own file's form: settings bare, every input's mapping in quotes.
+    // THE GUN'S STICK READ AS IT IS (#575): no dead zone, whose 3% (its
+    // default, Src/Inputs/InputSystem.h) would hold an aim near the middle
+    // on the middle and stretch the rest.
+    const std::vector<Setting> gunSettings = {
+        {"InputJoy1RXDeadZone", "0"},
+        {"InputJoy1RYDeadZone", "0"},
+        {"InputJoy2RXDeadZone", "0"},
+        {"InputJoy2RYDeadZone", "0"},
+    };
     for (const Setting& s : settings) x += std::string(s.key) + " = " + s.value + "\n";
+    if (guns)
+        for (const Setting& s : gunSettings) x += std::string(s.key) + " = " + s.value + "\n";
     for (const Setting& s : inputs) x += std::string(s.key) + " = \"" + s.value + "\"\n";
     if (!writeFile(dir + "/Config/Supermodel.ini", x)) {
         *err = "could not write Supermodel's settings in " + dir + "/Config";

@@ -69,7 +69,7 @@ fi
 cxxflags="${cxxflags/-O2/-O0} -ffunction-sections -fdata-sections"
 cflags="${cflags/-O2/-O0} -ffunction-sections -fdata-sections"
 
-git archive HEAD frontend/Makefile frontend/src frontend/third_party | tar -x -C "$WORK"
+git archive HEAD frontend/Makefile frontend/src frontend/third_party frontend/ps2 | tar -x -C "$WORK"
 SECONDS=0
 if ! podman run --rm -v "$WORK/frontend":/src:Z -w /src \
         -e CXXFLAGS="$cxxflags" -e CFLAGS="$cflags" cabinetos-builder \

@@ -1,7 +1,7 @@
 // System update, the session's half. docs/SETTINGS.md, System; issue #70.
 //
-// The work is root's: /usr/libexec/cabinetos-update, run by two oneshot units
-// the session may start and nothing else (61-cabinetos-update.rules). This
+// The work is root's: /usr/libexec/cabinetos-update, run by three oneshot
+// units the session may start (61-cabinetos-update.rules). This
 // side starts them, reads the one status file they write, and knows which
 // version it is running. What any of that MEANS on screen, and when a check
 // may run, is the app's (updateflow.cpp), the same division every module here
@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace update {
@@ -19,15 +20,20 @@ enum class State {
     Checking,
     UpToDate,
     Available,
+    Skipped,      // the newest is the version rolled back from (rollback.h)
     Downloading,
     Installing,
     Ready,        // staged; the next restart or power off applies it
+    RolledBack,   // the version before this one starts next
     Failed,
 };
 
+// What root was asked to do, and which of them wrote the status.
+enum class Op { Check, Download, Rollback };
+
 struct Status {
     State state = State::None;
-    bool download = false;     // written by the download, not the check
+    Op op = Op::Check;
     std::string version;       // 2026.09.28
     int64_t size = 0;          // Available: bytes a download will fetch
     std::string romm;          // Available: the RomM it needs, "5.5"; empty, none named
@@ -50,10 +56,10 @@ void setDir(const std::string& dir);
 
 Status read();
 
-// Starts the check or the download, over D-Bus with no password prompt.
+// Starts one of the three, over D-Bus with no password prompt.
 // Returns at once; the status file says how it goes. False, with why, if
 // systemd refused it (no unit, or polkit said no).
-bool start(bool download, std::string* why);
+bool start(Op op, std::string* why);
 
 // The version this boot is running, from /usr/share/cabinetos/version. Empty
 // on an image built before there was one.
@@ -79,6 +85,10 @@ std::string baseVersion();
 // source says.
 enum class Romm { NewEnough, TooOld, Unknown };
 Romm rommFor(const std::string& server, const std::string& needed);
+
+// Two versions compared that way: below 0 when `a` is the lower, 0 the same, above
+// it the higher; nothing when either is no version.
+std::optional<int> compareVersions(const std::string& a, const std::string& b);
 
 // --update-romm-test: rommFor on RomM's versions, and the status file's
 // romm= line.

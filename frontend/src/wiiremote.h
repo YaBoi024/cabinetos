@@ -45,6 +45,7 @@ struct Paired {
     std::string name;
     bool connected = false;
     int light = 0;   // 1-4 while connected out of a Wii game, else 0
+    bool board = false;   // a Balance Board (wiiboard.h), never in known()
 };
 // Every paired Wii Remote, as refresh() last read them, with whether each is
 // connected now. Cheap: for drawing Settings.
@@ -53,7 +54,8 @@ std::vector<Paired> known();
 // --- Whether Remote games are playable ---------------------------------------
 
 // True while any Wii Remote is paired. Cheap: answered from what refresh()
-// last read. Remote games un-grey on it (PROJECT.md question 35).
+// last read. A greyed Remote game says which it needs on it: "Needs a Wii
+// Remote" with none paired, "Turn on a Wii Remote" with one paired (#781).
 bool anyPaired();
 // True while a Remote whose MotionPlus works here is paired: any but
 // Nintendo's own, by the id bluetoothd read off it. The kernel's driver takes
@@ -61,7 +63,18 @@ bool anyPaired();
 // turns it on, so a game that requires MotionPlus un-greys only on another
 // (MMagTech, 2026-10-22: the TechKens; PROJECT.md question 35). Cheap.
 bool anyWithMotionPlus();
-// Reads both again from bluetoothd. Slow; run at start and after pair/remove.
+// True while any paired Remote is on now: Remote games un-grey on it, and grey
+// again when the last one goes off (#781, docs/decisions/
+// 2026-12-04-wii-remote-games-grey-while-off.md). And the same for a Remote
+// whose MotionPlus works here, as anyWithMotionPlus. Cheap: set by the thread
+// start() runs, kept as it was while a Wii game runs.
+bool anyOn();
+bool anyOnWithMotionPlus();
+// True while a Remote used since the console started is off. Its stand-in stays
+// (wiibridge/remote.cpp, detach) and Dolphin seats it like any other, so a Wii
+// game's first place could be its, with nobody on it (#873). Set as anyOn is.
+bool anyAsleep();
+// Reads both again from bluetoothd, and the paired Balance Boards. Slow; run at start and after pair/remove.
 void refresh();
 
 // --- The running Remotes ------------------------------------------------------
@@ -80,13 +93,24 @@ void setGameRunning(bool running);
 // While any game runs, a Wii game or not, an emulator of its own included.
 // HOME held counts only then.
 void setInGame(bool inGame);
+// Whether a Wii game runs, as setGameRunning last said.
+bool gameRunning();
+
+// THE BALANCE BOARD WAITS while a Wii game starts (#866; why is in
+// wiibridge/board.cpp): from true to false the bridge shows Dolphin no board.
+// Told only when it changes.
+void holdBoards(bool hold);
+bool boardsHeld();
 
 // True once per hold: HOME held about a second on any Remote while any game
 // runs. In a Wii game a press of HOME is the game's own HOME menu, as on a
 // Wii. In any other game the Remote plays nothing, and the hold is its way to
 // the pause menu and out: a Remote that started a game with no pad on was
-// stuck in it (a Discord report, 2026-10-23).
+// stuck in it (a Discord report, 2026-10-23). A hold while a device streams is
+// dropped: the Remotes are set aside (players.h, setStreaming).
 bool takeHomeHold();
+// A hold as the reader tells it, with no Remote, for --players-test.
+void pretendHomeHold();
 
 // True for a press made by a Wii Remote: its buttons reach the menus as
 // presses from a pad id no real pad has (start). A Remote starts only Wii

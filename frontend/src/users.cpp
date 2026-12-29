@@ -15,6 +15,7 @@
 #include <json-c/json.h>
 
 #include "fileio.h"
+#include "guest.h"
 #include "romm.h"
 #include "storage.h"
 #include "storage_internal.h"
@@ -36,6 +37,8 @@ std::string userCachePath() { return configDir() + "/user.json"; }
 // existing `<id> - <any name>` folder is used as it is, and only a person with
 // none gets one under their current name. Looked up once per id.
 std::string User::dirName() const {
+    // No number, so an older build's walk of these folders takes it for nobody's.
+    if (guest()) return "Guest";
     const std::string fresh = std::to_string(id) + " - " + safeSegment(name);
     if (id <= 0) return fresh;
     static std::mutex m;
@@ -67,6 +70,11 @@ const User& currentUser() { return gUser; }
 
 void setCurrentUser(const User& u) {
     gUser = u;
+    if (u.guest()) {
+        // Nobody RomM would name, so nobody to act as when it does not answer.
+        cab::removeFile(userCachePath());
+        makeDirs(userDir(u));
+    }
     if (!u.valid()) return;
     makeDirs(configDir());
     // Cached so a console with no network still knows whose saves it holds.
@@ -137,6 +145,10 @@ std::vector<User> knownUsers() {
         if (e->d_name[0] == '.') continue;
         if (!isDir(dir + "/" + e->d_name)) continue;
         const std::string name = e->d_name;
+        if (const User g = guest::user(); name == g.dirName()) {
+            out.push_back(g);
+            continue;
+        }
         const int id = romIdFromEntry(name);   // the same convention, both times
         if (id <= 0) continue;
         User u;

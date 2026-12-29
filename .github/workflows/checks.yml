@@ -196,3 +196,51 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 -I ci/check-code-and-docs-agree.py "${BASE}" "${HEAD}"
+
+  # NO FACE LEAVES THE CONSOLE (#890): the emulator for Kinect games keeps the
+  # faces it has saved in one folder, and the diagnostic report, which a person
+  # attaches to a public issue, reads the emulators' folders for logs. A log
+  # put among the faces must not be in it, and one beside them must.
+  faces-in-no-report:
+    name: Faces in no report
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - name: The report leaves the folder of faces out
+        run: |
+          python3 -I - <<'EOF'
+          import os, runpy, tempfile
+          report = runpy.run_path("system_files/usr/libexec/cabinetos-report")
+          home = tempfile.mkdtemp() + "/emulators/xenia-kinect"
+          os.makedirs(home + "/nui")
+          for name in ("nui/face.log", "beside.log"):
+              with open(f"{home}/{name}", "w") as f:
+                  f.write("a line\n")
+          out = str(report["section_emulator_logs"](os.path.dirname(os.path.dirname(home))))
+          assert "beside.log" in out, "the emulator's own log is missing from the report"
+          assert "face" not in out, "the folder of faces is in the report"
+          EOF
+
+  # WINDOWS ARCADE'S FILES LIST (#762): the admin's script reads the tracked
+  # cores/windows-arcade-files.txt, the console the one the image's pins make
+  # (cores/arcade-sets.sh windowsarcadeloader, from the loader's own
+  # installer code). The two must be the same list. It fetches the loader's
+  # source from GitHub, as the image build does.
+  windows-arcade-files:
+    name: Windows Arcade files list
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - name: The tracked files list is the one the pins make
+        run: |
+          set -euo pipefail
+          out=$(mktemp -d)
+          cores/arcade-sets.sh windowsarcadeloader "${out}"
+          if ! diff -u cores/windows-arcade-files.txt "${out}/windowsarcadeloader.files"; then
+            echo "::error::cores/windows-arcade-files.txt is not the list the pins make: copy windowsarcadeloader.files over it (cores/arcade-sets.sh windowsarcadeloader <dir>)"
+            exit 1
+          fi

@@ -10,8 +10,10 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "libretro.h"
+#include "ps2.h"
 
 namespace cab {
 namespace corestate {
@@ -27,6 +29,8 @@ bool gDiskSet = false;
 // will build for it (RetroArch hands back what get_image_path said).
 int gInitialDisc = -1;
 std::string gInitialDiscPath;
+std::vector<std::string> gPs2Discs;
+int gPs2Disc = 0;
 
 // The disc calls of the environment callback. core.cpp's environment asks
 // here before its own switch; nothing for any other call.
@@ -70,13 +74,16 @@ std::optional<bool> environmentDiscs(unsigned cmd, void* data) {
 using namespace corestate;
 
 bool Core::hasDiscControl() const {
-    return !gIsPs2 && gDiskSet && gDisk.get_num_images && gDisk.set_image_index &&
-           gDisk.set_eject_state;
+    if (gIsPs2) return !gPs2Discs.empty();
+    return gDiskSet && gDisk.get_num_images && gDisk.set_image_index && gDisk.set_eject_state;
 }
+bool Core::worksOwnTray() const { return gIsPs2; }
 int Core::discCount() const {
+    if (gIsPs2) return gameLoaded_ ? static_cast<int>(gPs2Discs.size()) : 0;
     return hasDiscControl() && gameLoaded_ ? static_cast<int>(gDisk.get_num_images()) : 0;
 }
 int Core::discIndex() const {
+    if (gIsPs2) return gameLoaded_ && !gPs2Discs.empty() ? gPs2Disc : -1;
     return gDiskSet && gDisk.get_image_index && gameLoaded_
                ? static_cast<int>(gDisk.get_image_index())
                : -1;
@@ -86,13 +93,24 @@ bool Core::discEjected() const {
 }
 bool Core::setDiscEjected(bool ejected) {
     if (!hasDiscControl() || !gameLoaded_) return false;
+    if (gIsPs2) return true;
     return gDisk.set_eject_state(ejected);
 }
 bool Core::setDiscIndex(int index) {
     if (!hasDiscControl() || !gameLoaded_ || index < 0) return false;
+    if (gIsPs2) {
+        const std::string path = discPath(index);
+        if (path.empty() || !ps2::changeDisc(path)) return false;
+        gPs2Disc = index;
+        return true;
+    }
     return gDisk.set_image_index(static_cast<unsigned>(index));
 }
 std::string Core::discPath(int index) const {
+    if (gIsPs2)
+        return index >= 0 && index < static_cast<int>(gPs2Discs.size())
+                   ? gPs2Discs[static_cast<size_t>(index)]
+                   : std::string();
     if (!gDiskSet || !gDisk.get_image_path || index < 0) return {};
     char buf[4096] = {};
     if (!gDisk.get_image_path(static_cast<unsigned>(index), buf, sizeof buf)) return {};

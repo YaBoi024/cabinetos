@@ -56,13 +56,15 @@ SRC = ROOT / "frontend/src"
 CLIENT = ["romm.h", "romm_internal.h", "romm_http.cpp", "romm_library.cpp", "romm_pairing.cpp",
           "romm_playdata.cpp", "romm_snapshots.cpp", "romm_codes.cpp"]
 ADDRESSES_ONLY = ["saves.cpp", "library.cpp", "search.cpp", "gridfill.cpp", "wiimii.cpp", "launch_routes.cpp",
-                  "probes.cpp", "startup.cpp"]
+                  "probes.cpp", "startup.cpp", "convert.cpp"]
 
 # Names the client reads or writes that are not RomM's.
 OWN = {
     "product_code": "the console's own record of a game (romm_library.cpp, gameFromJson)",
     "file": "the console's own record of an archive's members",
     "members": "the console's own record of an archive's members",
+    "converted_files": "the console's own record of the files RomM converted (convert.cpp)",
+    "from": "the console's own record of the files RomM converted",
     "platform_name": "the console's own record of a game, read back by parseGame",
 }
 

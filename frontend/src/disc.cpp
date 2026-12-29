@@ -20,8 +20,14 @@ System systemFor(const std::string& slug) {
     // beetle_saturn registers its interface during the load, too late for it;
     // genesis_plus_gx has no start-on-disc at all; Opera (3DO) has no disk
     // control and reads no list. Dolphin changes the disc itself when the
-    // game asks (AutoDiscChange), given the whole list.
+    // game asks (AutoDiscChange), given the whole list. OpenCDi (CD-i) has
+    // the interface, set_initial_image and lists through the console's patch
+    // (cores/build-core.sh, its opencdi block), registered before the load.
+    // PCSX2 (PS2) reads no list: Core reads it, starts PCSX2 on the asked
+    // disc's own file and changes it through the bridge (core_ps2.cpp, #871).
     if (slug == "psx") return {Change::Insert, Boot::InitialImage};
+    if (slug == "ps2") return {Change::Insert, Boot::InitialImage};
+    if (slug == "philips-cd-i") return {Change::Insert, Boot::InitialImage};
     if (slug == "dc") return {Change::Insert, Boot::InitialImage};
     if (slug == "saturn") return {Change::Insert, Boot::SwapFirst};
     if (slug == "segacd") return {Change::Insert, Boot::ListFirst};
@@ -372,6 +378,35 @@ std::vector<Disc> readRecord(const std::string& entryDir) {
     return fromNames(names, names);
 }
 
+Folder inFolder(const std::vector<std::pair<std::string, int64_t>>& files, int64_t gameBytes) {
+    // "(Disc 2)" and nothing looser: a title can end in "Part 2".
+    auto numbered = [](const std::string& name) { return discInStateName(stemOf(name)); };
+    Folder out;
+    std::vector<romm::RomFile> here;
+    int64_t bytes = 0;
+    for (const auto& [name, size] : files) {
+        bytes += size;
+        if (extOf(name) == "part") {
+            if (numbered(stemOf(name)) > 0) out.whole = false;
+            continue;
+        }
+        romm::RomFile f;
+        f.fileName = name;
+        f.sizeBytes = size;
+        f.topLevel = true;
+        here.push_back(f);
+    }
+    const std::vector<std::string> names = plan(here).discNames;
+    if (names.size() >= 2) {
+        out.discs = fromNames(names);
+        if (!missing(names).empty()) out.whole = false;
+    } else if (names.size() == 1 && numbered(names[0]) > 0) {
+        // Another disc is a good part of the game; a manual is not.
+        if (numbered(names[0]) > 1 || bytes + bytes / 2 < gameBytes) out.whole = false;
+    }
+    return out;
+}
+
 namespace {
 
 std::mutex gLock;
@@ -403,7 +438,7 @@ std::map<int, Known> load(const storage::User& u) {
 }  // namespace
 
 int lastDisc(const storage::User& u, int romId) {
-    if (!u.valid()) return 0;
+    if (!u.hasFolder()) return 0;
     std::lock_guard<std::mutex> lk(gLock);
     const auto m = load(u);
     const auto it = m.find(romId);
@@ -411,7 +446,7 @@ int lastDisc(const storage::User& u, int romId) {
 }
 
 int knownCount(const storage::User& u, int romId) {
-    if (!u.valid()) return 0;
+    if (!u.hasFolder()) return 0;
     std::lock_guard<std::mutex> lk(gLock);
     const auto m = load(u);
     const auto it = m.find(romId);
@@ -419,7 +454,7 @@ int knownCount(const storage::User& u, int romId) {
 }
 
 void remember(const storage::User& u, int romId, int disc, int count) {
-    if (!u.valid() || romId <= 0 || disc <= 0) return;
+    if (!u.hasFolder() || romId <= 0 || disc <= 0) return;
     std::lock_guard<std::mutex> lk(gLock);
     auto m = load(u);
     if (auto it = m.find(romId); it != m.end() && it->second.disc == disc &&
@@ -452,6 +487,13 @@ int discInStateName(const std::string& name) {
     while (e < head.size() && std::isdigit(static_cast<unsigned char>(head[e]))) ++e;
     if (e == num || e >= head.size() || head[e] != ')') return 0;
     return std::atoi(head.substr(num, e - num).c_str());
+}
+
+int discInMemory(const uint8_t* memory, size_t size, const std::vector<Disc>& discs) {
+    static const uint8_t kMark[4] = {0xC2, 0x33, 0x9F, 0x3D};
+    if (!memory || size < 32 || std::memcmp(memory + 28, kMark, sizeof kMark) != 0) return 0;
+    const int n = memory[6] + 1;
+    return byNumber(discs, n) ? n : 0;
 }
 
 std::string ofText(int disc, int count) {
@@ -589,6 +631,52 @@ int test() {
               "a state with no disc");
         check(discInStateName("Game (Disc 1) (Disc 3) [x].state") == 3, "the last one");
         check(ofText(2, 4) == "Disc 2 of 4", "Disc 2 of 4");
+    }
+    {   // PlayStation 2 (#871): the menu PlayStation has, one card, one list.
+        const System s = systemFor("ps2"), psx = systemFor("psx");
+        check(s.change == Change::Insert && s.boot == Boot::InitialImage &&
+                  s.change == psx.change && s.boot == psx.boot,
+              "PS2 changes discs as PlayStation does");
+        std::vector<romm::RomFile> f = {
+            {2, "Star Ocean (USA) (Disc 2).iso", 4, "game", true, {}},
+            {1, "Star Ocean (USA) (Disc 1).iso", 3, "game", true, {}}};
+        const Plan p = plan(f);
+        const auto d = fromNames(p.discNames);
+        check(p.fetch.size() == 2 && labels(d) == "Disc 1 | Disc 2",
+              "both discs fetched, disc 1 first: " + labels(d));
+        check(listFileName("Star Ocean") == "Star Ocean.m3u",
+              "the card is named after the game, not a disc");
+        f.pop_back();
+        check(plan(f).discNames.size() == 1, "a PS2 game on one disc has no list");
+        // What a PS2 state made before #871 was called.
+        check(discInStateName("Star Ocean (Disc 2) [2026-12-23 03-12-45-120].state") == 2,
+              "a state from before says its disc");
+    }
+    {   // A folder with no record, and no server to ask (#871).
+        const Folder both = inFolder({{"SO (Disc 2).iso", 40}, {"SO (Disc 1).iso", 30}}, 70);
+        check(both.whole && labels(both.discs) == "Disc 1 | Disc 2", "both discs here");
+        check(!inFolder({{"SO (Disc 2).iso", 40}}, 70).whole, "disc 2 alone");
+        check(!inFolder({{"SO (Disc 1).iso", 30}}, 70).whole, "disc 1 alone, the game bigger");
+        check(!inFolder({{"SO (Disc 1).iso", 30}, {"SO (Disc 2).iso.part", 9}}, 0).whole,
+              "disc 2 cut short");
+        const Folder one = inFolder({{"Kessen Part 2.iso", 30}, {"notes.txt", 1}}, 90);
+        check(one.whole && one.discs.empty(), "a game on one disc");
+        check(inFolder({{"SO (Disc 1).iso", 30}}, 33).whole, "RomM has disc 1 alone, and a manual");
+    }
+    {   // GameCube's disc, from the console's memory (#872).
+        const auto d = fromNames({"RE4 (Disc 1).rvz", "RE4 (Disc 2).rvz"});
+        std::vector<uint8_t> m(64, 0);
+        const char code[] = "G4BE08";
+        std::copy(code, code + 6, m.begin());
+        check(discInMemory(m.data(), m.size(), d) == 0, "no GameCube mark, no disc");
+        m[28] = 0xC2; m[29] = 0x33; m[30] = 0x9F; m[31] = 0x3D;
+        check(discInMemory(m.data(), m.size(), d) == 1, "number 0 is disc 1");
+        m[6] = 1;
+        check(discInMemory(m.data(), m.size(), d) == 2, "number 1 is disc 2");
+        m[6] = 2;
+        check(discInMemory(m.data(), m.size(), d) == 0, "a disc the game does not have");
+        check(discInMemory(m.data(), 16, d) == 0 && discInMemory(nullptr, 0, d) == 0,
+              "too little memory, or none");
     }
     std::printf("%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;

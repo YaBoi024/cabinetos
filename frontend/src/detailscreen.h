@@ -43,6 +43,8 @@ struct GameDetail {
     // ONE OF THIS PERSON'S FAVOURITES (#267): the mark beside the title is
     // filled. It is theirs, so it follows the account, not the console.
     bool favorite = false;
+    // False for Guest, who has none (guest.h): no mark at all.
+    bool canFavorite = true;
     // THE GAME HAS A MANUAL (#364): RomM has one, or one is on the drive.
     // A small book on the cover says so; R1 opens it.
     bool hasManual = false;
@@ -110,6 +112,19 @@ public:
         if (slot_ >= static_cast<int>(rows_.size())) slot_ = rows_.empty() ? 0 : static_cast<int>(rows_.size()) - 1;
     }
 
+    // PLAY COMES AND GOES WITH WHAT THE GAME NEEDS (#575 rule 8: an arcade
+    // light-gun game's page as its guns are plugged in and out). The rows
+    // are rebuilt, Play and Download or the reason where they were. Focus on
+    // a row or a state is put where a page opened that way has it: on Play,
+    // or on nothing; on the heart or the cup it stays.
+    void setPlayable(bool playable, std::string reason) {
+        game_.playable = playable;
+        game_.reason = std::move(reason);
+        rebuildRows();
+        inStates_ = false;
+        slot_ = 0;
+    }
+
     // THE PAGE SLIDING ASIDE FOR THE MANUAL (#364), in design points, 0 at
     // rest and minus the canvas's width with the manual over it. Everything
     // on the page moves; the game's art behind it stays, as the ground does
@@ -147,6 +162,13 @@ public:
         bool unpacking = false;
         // A PS3 game going into the emulator after its download (#171).
         bool installing = false;
+        // A Windows arcade game's Windows setup being built (#762).
+        bool settingUpWindows = false;
+        // RomM making a file this console can play, before any of it comes
+        // down; and, for the whole of such a job, that it was asked to
+        // (convert.h, #877).
+        bool converting = false;
+        bool converts = false;
     };
     void setProgress(const Progress& p) { progress_ = p; }
 
@@ -166,6 +188,26 @@ private:
     void rebuildRows();
     // Whether row `i` is the one showing the download's progress.
     bool rowBusy(int i) const;
+    // What that row says in place of its label.
+    std::string progressWords() const;
+
+    // THE ROW OF A GAME THAT COMES CONVERTED (#877). NOTHING ON IT IS CUT, in
+    // either direction (MMagTech, 2026-12-23): the glow comes up, crosses the
+    // row until the file is on its way, and runs on out as the download's fill
+    // comes in; a Stop, or the end, fades out whatever is there; and its words
+    // cross-fade each time they become other words. Any other row is as it was.
+    struct Conversion {
+        int row = -1;             // which row, -1 when none has been
+        float sweep = 0.0f;       // how far across the glow is, 0 to 1
+        design::Animated glow, fill, words;
+        float frac = 0.0f;        // the fill's last width, for its way out
+        bool bright = false;      // whether the words were a busy row's
+        int kind = 0;             // which words: only another kind cross-fades
+        std::string now, was;
+        bool wasBright = false;
+    };
+    Conversion conversion_;
+    void tickConversion(float dt);
 
     GameDetail game_;
     std::vector<Row> rows_;
@@ -205,6 +247,12 @@ private:
     float rowsX_ = 0, rowsY_ = 0, rowsW_ = 0;
     int slot_ = 0;
     design::Animated focus_;
+    // What focus just left: the heart 0, the cup 1, a row 100 + its index,
+    // a saved state 1000 + its index (focusKey()).
+    design::LeftFocus left_;
+    int focusKey() const {
+        return onFav_ ? 0 : onTrophy_ ? 1 : inStates_ ? 1000 + stateSlot_ : 100 + slot_;
+    }
     design::Animated appear_;
     // RomM's parts of the page (the facts line, the save on Play, Continue
     // from) share one fade, started when they arrive or after kDetailsWait.

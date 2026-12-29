@@ -32,6 +32,10 @@
 namespace cab {
 
 std::vector<uint8_t> readBytes(const std::string& path);
+// A file whole, read to its end rather than to the size it gives: a sysfs
+// file says it is bigger than what it holds (4096 bytes, or 65553 for a USB
+// device's `descriptors`), so readBytes would pad it. Empty when unreadable.
+std::vector<uint8_t> readToEnd(const std::string& path);
 
 // Writes `<path>.placing`, checks and syncs it, renames it over `path`, then
 // syncs the folder, so the name is on the drive too when it returns: a power
@@ -45,6 +49,9 @@ bool writeBytes(const std::string& path, const void* data, size_t size, mode_t m
 bool writeBytes(const std::string& path, const std::vector<uint8_t>& data, mode_t mode = 0666);
 bool writeBytes(const std::string& path, const std::string& text, mode_t mode = 0666);
 
+// The names in a folder, without . and .., in order; none when it is no folder.
+std::vector<std::string> listNames(const std::string& dir);
+
 // When the file was last written, nanoseconds since 1970; 0 when there is
 // none.
 int64_t modifiedNs(const std::string& path);
@@ -57,6 +64,13 @@ bool removeFile(const std::string& path);
 // folder) is on it: syncfs, the one drive rather than every one. False when
 // `path` cannot be opened or the drive reports a write that failed.
 bool syncDrive(const std::string& path);
+
+// Whether a write that failed with `errnum` failed for want of room: ENOSPC,
+// no space left on the drive, or EDQUOT, over a quota. Nothing else is, not
+// EFBIG, a file too big for the drive's own format (FAT32's 4 GB), which no
+// amount of room cures. What romfile::prepareFile and Client::fetchToFile
+// report, from the error their own write got, never from free space after.
+bool noRoom(int errnum);
 
 // Whether the drive holding `path` puts a file's size on it only together
 // with the file's bytes: true on btrfs and ext4, false on exFAT, NTFS and

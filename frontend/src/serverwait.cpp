@@ -126,7 +126,7 @@ std::optional<int> App::waitForServer(char** argv) {
             job->running = false;
         });
     };
-    // What the pad's answer means, from a press or from a typed digit.
+    // What the pad's answer means: Cancel's press, or four digits once shown.
     auto pinOutcome = [&](screens::PinScreen::Outcome o) {
         if (o == screens::PinScreen::Outcome::Cancelled) pad.close();
         if (o != screens::PinScreen::Outcome::Entered) return;
@@ -388,7 +388,7 @@ std::optional<int> App::waitForServer(char** argv) {
         if (pad.isOpen() || question.isOpen()) addrKeyboard.letGoOfHeld();
         else addrKeyboard.repeatHeld(dt);
         question.tick(dt);
-        pad.tick(dt);
+        pinOutcome(pad.tick(dt));
         idleFrame(dt, /*playingNow=*/false, blankAfter);
 
         int dw = 0, dh = 0;

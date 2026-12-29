@@ -78,6 +78,12 @@ for expected in \
     /usr/lib/systemd/system/cabinetos-update-source.service \
     /usr/lib/systemd/system/cabinetos-update-check.service \
     /usr/lib/systemd/system/cabinetos-update-download.service \
+    /usr/lib/systemd/system/cabinetos-update-rollback.service \
+    /usr/libexec/cabinetos-boot-menu \
+    /usr/lib/systemd/system/cabinetos-boot-menu.service \
+    /usr/lib/systemd/system/cabinetos-boot-good.service \
+    /usr/lib/systemd/system/cabinetos-boot-names.service \
+    /usr/share/cabinetos/boot-menu.cfg \
     /usr/share/polkit-1/rules.d/61-cabinetos-update.rules \
     /usr/libexec/cabinetos-files \
     /usr/lib/systemd/system/cabinetos-files.service \
@@ -121,6 +127,13 @@ for expected in \
     /usr/lib/udev/rules.d/71-cabinetos-motion-devices.rules \
     /usr/lib/udev/rules.d/72-cabinetos-wii-remote.rules \
     /usr/lib/udev/rules.d/99-cabinetos-wii-remote.rules \
+    /usr/lib/udev/rules.d/72-cabinetos-light-gun.rules \
+    /usr/lib/udev/rules.d/72-cabinetos-kinect.rules \
+    /usr/lib/systemd/system/cabinetos-sinden@.service \
+    /usr/share/polkit-1/rules.d/70-cabinetos-sinden.rules \
+    /usr/lib/sysusers.d/cabinetos-sinden.conf \
+    /usr/libexec/cabinetos-sinden \
+    /usr/lib/cabinetos/sinden/LightgunMono.exe \
     /etc/ssh/sshd_config.d/30-cabinetos.conf \
     /usr/lib/NetworkManager/dispatcher.d/50-cabinetos-wifi-scans \
     /usr/lib/NetworkManager/conf.d/50-cabinetos-wifi.conf
@@ -132,15 +145,17 @@ do
         exit 1
     fi
 done
-# A portable install fills its drive (cabinetos-grow-root); the one unit here
-# that is on at every start of every console, and does nothing off a USB drive.
-systemctl enable cabinetos-grow-root.service
+# Three units here are on at every start of every console: a portable install
+# fills its drive (cabinetos-grow-root, which does nothing off a USB drive),
+# and the boot menu hides on a normal start and names its versions rightly
+# (cabinetos-boot-menu, cabinetos-boot-names).
+systemctl enable cabinetos-grow-root.service cabinetos-boot-menu.service cabinetos-boot-names.service
 
 # ---------------------------------------------------------------------------
 # The licences, INSIDE the image.
 # ---------------------------------------------------------------------------
 #
-# This image contains twenty-three emulator cores. Most are GPL and six are free
+# This image contains twenty-five emulator cores. Most are GPL and seven are free
 # for non-commercial use only, and the person most likely to redistribute it is
 # the one who does `docker pull` and never sees this repository at all. Terms
 # that live only beside the binaries are terms that do not travel with them.
@@ -247,6 +262,19 @@ bash /ctx/install-steam-session.sh
 
 # What LinkUp needs (#654), for the same reason.
 /ctx/install-linkup.sh
+
+# What Sinden's light-gun software needs (#575), Mono, for the same reason;
+# and a check that Sinden's files, its launcher, unit and rule all landed.
+/ctx/install-sinden.sh
+
+# The 32-bit packages Linux Loader uses for Lindbergh (#620), named so they
+# stay whatever brought them, and the 32-bit half of pipewire-alsa. The loader
+# itself is a layer of its own (Containerfile).
+/ctx/install-linuxloader.sh packages
+
+# The package xemu-chihiro uses for Chihiro that the base lacks, libslirp.
+# The emulator itself is a layer of its own (Containerfile).
+/ctx/install-xemu-chihiro.sh packages
 
 # ---------------------------------------------------------------------------
 # Enable SSH.
@@ -565,22 +593,32 @@ fi
 # these; every one is in the base today and none is something we install, so
 # a strip pass or a base bump that took one away would ship a console whose
 # update row says "Couldn't check" for a reason nobody would connect to it.
-for needed in bootc skopeo jq ostree flock chpasswd mountpoint semanage; do
+for needed in bootc skopeo jq ostree flock chpasswd mountpoint semanage grub2-editenv fsfreeze; do
     if command -v "${needed}" >/dev/null 2>&1; then
         log "  ok: ${needed} ($(command -v "${needed}"))"
     else
-        log "  MISSING: ${needed}, which cabinetos-update, cabinetos-files or the dev shell runs"
+        log "  MISSING: ${needed}, which cabinetos-update, cabinetos-boot-menu, cabinetos-files or the dev shell runs"
         failed=1
     fi
 done
 # The rule has to name the units that exist, or the session's start is
 # refused and the row can only ever say it could not.
-for unit in cabinetos-update-check.service cabinetos-update-download.service; do
+for unit in cabinetos-update-check.service cabinetos-update-download.service \
+    cabinetos-update-rollback.service cabinetos-boot-good.service; do
     grep -q "${unit}" /usr/share/polkit-1/rules.d/61-cabinetos-update.rules || {
         log "  MISSING: 61-cabinetos-update.rules no longer names ${unit}"
         failed=1
     }
 done
+
+# Our lines in the boot menu parse as GRUB's script (cabinetos-boot-menu):
+# GRUB skips a block it cannot read and says nothing.
+if grub2-script-check /usr/share/cabinetos/boot-menu.cfg; then
+    log "  ok: boot-menu.cfg parses"
+else
+    log "  WRONG: GRUB cannot read /usr/share/cabinetos/boot-menu.cfg"
+    failed=1
+fi
 
 # THE CONSOLE ITSELF IS CHECKED IN install-frontend.sh's LAST CALL, not here.
 # The frontend, the cores and their files are installed in later layers, after

@@ -1,0 +1,23 @@
+[Unit]
+Description=CabinetOS system update: start the version before this one next
+Documentation=https://github.com/MMagTech/cabinetos/blob/main/docs/SETTINGS.md
+# Started by the session through 61-cabinetos-update.rules, after the PIN and
+# "Roll back to ...?" (#862). It changes only which version starts next; the
+# session then restarts the console, as the Power menu does.
+#
+# THIS FILE IS ALSO THE SIGN THAT A VERSION CAN SKIP THE ONE ROLLED BACK FROM:
+# the console offers to roll back only to a version that holds it
+# (/usr/libexec/cabinetos-update, frontend/src/rollback.cpp). Keep its name.
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/cabinetos-update rollback
+# Unconfined, as the check and the download run
+# (cabinetos-update-download.service says why).
+SELinuxContext=system_u:unconfined_r:unconfined_t:s0
+# bootc swaps the two versions in a second, then goes through every file it
+# stores: 34 s on a slow virtual disk. Stopping it there would call a rollback
+# that has happened a failed one, so the limit is far off. The session waits a
+# little longer than this (rollbackflow.cpp).
+TimeoutStartSec=300

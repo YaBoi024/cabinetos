@@ -32,8 +32,6 @@
 
 #pragma once
 
-#include <locale.h>
-
 #include <cstdint>
 #include <map>
 #include <string>
@@ -115,27 +113,6 @@ bool zipNameMarks(const std::vector<uint8_t>& zip, std::map<std::string, bool>* 
 // archive (romfile.cpp, prepareFile) both go by it.
 bool safeRelPath(const std::string& p);
 
-// A ZIP'S NAMES READ AS THEIR BYTES, FOR THIS THREAD WHILE ONE OF THESE
-// STANDS. The program runs in the C locale (it never calls setlocale), where
-// libarchive cannot give a name a zip marks as UTF-8, the mark Python's
-// zipfile and so RomM reads names by. With glibc's own C.UTF-8 it gives a
-// name the zip marks rightly, and one it leaves unmarked, as the bytes the
-// zip holds: readZip and unzipTree read
-// under one, and RomM's content hash of a zip is read under one
-// (romm_snapshots.cpp). zipTree and zipFiles choose the locale for each name
-// they write, which is what decides the mark (dirsave.cpp).
-class Utf8Names {
-public:
-    Utf8Names();
-    ~Utf8Names();
-    Utf8Names(const Utf8Names&) = delete;
-    Utf8Names& operator=(const Utf8Names&) = delete;
-
-private:
-    locale_t utf8_;
-    locale_t was_;
-};
-
 // Whether these bytes are a zip. Sniffed, never inferred from the name: the
 // reference implementation's PSP saves are an Apple archive wearing an `.srm`
 // extension, so the name says nothing at all about what is inside.
@@ -153,22 +130,22 @@ bool looksLikeZip(const std::vector<uint8_t>& data);
 //   Switch (the Switch step): `<title>/...` for the profile's own saves and
 //   `device/<title>/...` for the device's, which every profile shares,
 //   without Eden's `<profile>/` and all-zero folder above them.
-// A Wii or 3DS save holding any file that has no place in it travels in the
-// folder's own shape, so nothing is ever left out. A Switch save is only
-// what Sigil's unit holds: the profile's and the device's folders, without
-// the size file each Switch emulator keeps beside a save
-// (`.yuzu_save_size`), which Sigil never moves (inSwitchUnit). The zips
-// already on RomM keep the folder's shape, which a start still reads
-// (MMagTech's rule of 2026-10-28: no update breaks a save); a Switch zip
-// from before was rooted in the profile's folder, `<title>/...`, the unit's
-// own shape, and goes there whole.
+// A Wii or 3DS save holding any file that has no place in it, or a Wii save
+// that would name a file twice, travels in the folder's own shape, so nothing
+// is ever left out. A Switch save is only what Sigil's unit holds: the
+// profile's and the device's folders, without the size file each Switch
+// emulator keeps beside a save (`.yuzu_save_size`), which Sigil never moves
+// (inSwitchUnit). The zips already on RomM keep the folder's shape, which a
+// start still reads (MMagTech's rule of 2026-10-28: no update breaks a save);
+// a Switch zip from before was rooted in the profile's folder, `<title>/...`,
+// the unit's own shape, and goes there whole.
 enum class ZipShape { Folder, Wii, ThreeDS, Switch };
 // `place`: Switch's profile folder (standalone::saveProfile); the other
 // shapes take none.
 std::vector<ZipFile> toZipShape(ZipShape shape, std::vector<ZipFile> files,
                                 const std::string& place = std::string());
 // Back to the folder's own paths; a zip in the folder's shape comes back as
-// it is. `place`: the Wii title's kind folder, `00010000` for a disc; Switch's
+// it is. `place`: the Wii title's kind folder (wii::saveKind); Switch's
 // profile folder.
 std::vector<ZipFile> fromZipShape(ZipShape shape, const std::string& place,
                                   std::vector<ZipFile> files);

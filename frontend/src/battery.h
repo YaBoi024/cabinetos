@@ -1,14 +1,22 @@
 // Each controller's battery, for the row on Home and the low-battery notice
-// (issue #293, decided with MMagTech 2026-10-08; docs/PROJECT.md question 40).
+// (issue #293, decided with MMagTech 2026-10-08; which reading a pad shows,
+// docs/decisions/2026-12-12-a-pads-battery-from-the-first-place-that-knows.md).
 //
 // ONE RULE FOR EVERY PAD, first answer wins:
 //   1. The kernel's battery entry for the pad (/sys/class/power_supply, scope
 //      Device, whose device is the pad's HID device). Every Linux driver that
-//      knows a pad's battery fills one in: Xbox, Switch-type, PlayStation,
-//      Steam and the rest. A percentage or a level word, and charging.
+//      knows a pad's battery fills one in: Xbox over classic Bluetooth,
+//      Switch-type, PlayStation, Steam and the rest. A percentage or a level
+//      word, and charging.
 //   2. SDL's own reading, for a pad the kernel has nothing for and one of
 //      SDL's own drivers does (some 8BitDo models in their own mode).
-//   3. Nothing: the pad shows its label only.
+//   3. Bluetooth's own reading, for a Bluetooth LE pad that sends its battery
+//      on the Battery Service, which bluez keeps and the kernel never sees
+//      (#815; an Xbox Series pad, 045e:0b13). Asked of bluez once a minute
+//      on the worker, only for a pad the two above have nothing for, and
+//      never again for one that has no Battery Service (bluetooth.h).
+//      bluez says no charging, so such a pad never shows the bolt.
+//   4. Nothing: the pad shows its label only.
 // Measured on the A9: an Xbox One S read 52% from the kernel and nothing from
 // SDL in twenty minutes; an 8BitDo in Switch mode read a level and charging
 // from the kernel and nothing from SDL. SDL's Linux path for pads the kernel
@@ -38,10 +46,12 @@ struct Reading {
     bool low() const { return segments == 1; }
 };
 
-// Starts the thread that keeps the kernel's readings: one look at start, then
-// again whenever the kernel says a battery changed (a uevent), never on a
-// timer. Reading a HID battery can ask the pad over the air, so it is never
-// done on the frame thread. Idempotent.
+// Starts the thread that keeps the readings: the kernel's, one look at start,
+// then again whenever the kernel says a battery changed (a uevent), never on
+// a timer; and bluez's for rule 3, which tells nobody, once a minute while a
+// pad wants it. Reading a HID battery can ask the pad over the air, and
+// asking bluez is a process, so neither is ever done on the frame thread.
+// Idempotent.
 void start();
 
 // The HID device a pad's SDL path belongs to ("/dev/hidraw0" or
@@ -52,11 +62,18 @@ std::string deviceDir(const char* sdlPath);
 // answer for a handheld's built-in controls. Empty reading when there is none.
 std::string systemDir();
 
-// The latest kernel reading for that device. Never blocks on the pad.
-Reading kernel(const std::string& dir);
+// A pad's battery by the rules above: its HID device (deviceDir), the pad,
+// and its Bluetooth address ("AA:BB:...", empty for a wired pad). The top
+// bar and the low-battery notice both ask this, every frame if they like:
+// it reads only what the worker last found, and never blocks.
+Reading pad(const std::string& dir, SDL_Gamepad* gp, const std::string& address);
 
-// SDL's reading, for rule 2.
-Reading sdl(SDL_Gamepad* gp);
+// A Wii Balance Board's, by its Bluetooth address (wiiboard.h): what Linux's
+// Wii driver last read of it, or no reading. That driver's battery entry is
+// the one never read for a Remote (#548): each read asks the board for a status
+// report, which a Wii game would get too, so it is read only while no Wii game
+// runs (wiiremote::gameRunning), as it comes on and once a minute after.
+Reading board(const std::string& address);
 
 // --- The rules, pure, for --battery-test ----------------------------------------
 
@@ -69,6 +86,11 @@ int segmentsOfLevel(const std::string& level);
 // A Wii Remote's battery byte, on the Wii's own scale (RVL SDK, WPADHIDParser.c,
 // __a1_20_status_report): 0x55 and up 4, 0x44 3, 0x33 2, else 1.
 int segmentsOfWii(uint8_t byte);
+
+// A board's, from the percentage Linux's driver gives (its byte * 100 / 255),
+// on the Wii's own scale for the board (WiiBrew, "Wii Balance Board"): 0x82
+// and up 4, 0x7D 3, 0x78 2, else 1. A fresh set reads about 70%.
+int segmentsOfBoard(int percent);
 
 // --battery-test: every rule above. 0 when all pass.
 int test();

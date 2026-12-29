@@ -10,7 +10,7 @@
 # What it asserts: the source is at the pinned commit, Vulkan is built and
 # libcurl is not, every flag and settings key the console uses is in the
 # source, and every library the program still asks the system for is in
-# Fedora 44, the image's base. With it, its catalogue (cores/arcade-sets.sh),
+# Fedora 45, the image's base. With it, its catalogue (cores/arcade-sets.sh),
 # which the arcade match reads beside the cores. What it cannot: that a game
 # runs. That is judged on the A9.
 

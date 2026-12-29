@@ -134,7 +134,7 @@ jobs:
             echo "$image is already published; nothing to build"
             exit 0
           fi
-          # Fedora 44 because Bazzite 44 is. The same container the frontend is
+          # Fedora 45 because Bazzite 45 is. The same container the frontend is
           # built in and the same one the test VM uses, so CI and the
           # development loop are not two different builds wearing one name.
           podman build -t "$image" -f frontend/Containerfile frontend
@@ -182,6 +182,10 @@ jobs:
           - dolphin
           # Nintendo 3DS, Azahar's own core (docs/PROJECT.md question 50).
           - azahar
+          # OpenBOR games, AnyBOR (#819).
+          - anybor
+          # Philips CD-i, OpenCDi (#821), built with cargo.
+          - opencdi
 
     steps:
       - name: Checkout
@@ -302,6 +306,11 @@ jobs:
           # artifact without them is a core that boots a game with no fonts.
           if [ -n "$(ls -A cores/system 2>/dev/null)" ]; then
             cp -R cores/system/. artifact/system/
+          fi
+          # FinalBurn Neo's list of where each game keeps its high scores,
+          # out of the core's own checkout (#608). No other core has one.
+          if [ -d cores/build/fbneo ]; then
+            cp -R cores/build/fbneo artifact/cores/
           fi
           # An arcade emulator's catalogue, from its own list at the pinned
           # commit (frontend/src/arcadematch.h). Every other core writes

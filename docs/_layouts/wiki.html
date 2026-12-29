@@ -44,12 +44,13 @@
 
 {%- capture sidelist -%}
   {%- for s in site.data.wiki -%}
-    {%- if s.section -%}<h5>{{ s.section }}</h5>{%- endif -%}
+    {%- if s.section -%}<details class="group" open><summary>{{ s.section }}</summary>{%- endif -%}
     {%- for p in s.pages -%}
       {%- assign here = 'wiki/' | append: p.file -%}
       {%- if p.file == 'README.md' -%}{%- assign href = '/wiki/' -%}{%- else -%}{%- assign href = '/wiki/' | append: p.file | replace: '.md', '.html' -%}{%- endif -%}
       <a href="{{ href | relative_url }}"{% if here == page.path %} class="on"{% endif %}>{{ p.title }}</a>
     {%- endfor -%}
+    {%- if s.section -%}</details>{%- endif -%}
   {%- endfor -%}
 {%- endcapture -%}
 
@@ -80,5 +81,24 @@
     <span><a href="https://github.com/MMagTech/cabinetos">Source on GitHub</a></span>
   </div>
 </footer>
+<script>
+// The side list is longer than most screens: it opens with this page's own
+// line in view, and its last lines fade while there is more below.
+(function () {
+  var side = document.querySelector(".side");
+  var here = side.querySelector(".list a.on");
+  if (here) {
+    var end = here.getBoundingClientRect().bottom - side.getBoundingClientRect().top;
+    if (end > side.clientHeight - 90) side.scrollTop = end - side.clientHeight / 2;
+  }
+  function fade() {
+    side.classList.toggle("more", side.scrollTop + side.clientHeight < side.scrollHeight - 4);
+  }
+  side.addEventListener("scroll", fade);
+  side.addEventListener("toggle", fade, true);
+  window.addEventListener("resize", fade);
+  fade();
+})();
+</script>
 </body>
 </html>

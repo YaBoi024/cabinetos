@@ -1,0 +1,7 @@
+# Dark turns every surface down
+
+- **Decided:** in Dark, every white surface drawn over the background (glass tints, row and pill grounds, panel rims and edge lights, on every screen) is drawn at 55% of its Standard strength by one rule, `look::sheen` in look.cpp, eased with the switch. A platform tile's blurred cover goes down with the game-art glow. Text, covers, the focus rim and anything a person reads or aims at (a button's disc, a tick, a QR code, the light-gun screens) keep their strength. So does every box that marks a button or row on a panel (the PIN pad, the pause and Power menus, the question panel, Downloads, the account list, the achievements list; `menuButton` in panels.h): at 4 to 6% white, turned down they were gone, and a PIN pad read as loose numbers (MMagTech on the TV, later on 2026-12-04).
+- **Date:** 2026-12-04
+- **Why:** Dark turned down only the background, so everything on it kept its light-mode brightness. MMagTech, in Dark with Pink, on Settings and then the Library's platform tiles: it did not feel truly dark. One number for every surface keeps focus, selection and rest in the same order and leaves nothing to tune box by box; tuning each surface was the other option. Judged on the A9 in Dark with Pink: 55% kept, 70% thought too bright. Text softened to 85% as well was tried and dropped: it read as the screen dimming to sleep.
+- **Numbers:** none, decided at the TV.
+- **Replaces:** none; it adds to Dark's rule in look.h ("Dark is one rule over any colour").

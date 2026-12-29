@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <tuple>
 
+#include "look.h"
 #include "screenparts.h"
 #include "sound.h"
 
@@ -32,8 +33,10 @@ void DetailScreen::open(GameDetail d) {
     onTrophy_ = false;
     ach_ = {};
     stateSlot_ = 0;
+    conversion_ = {};
     rebuildRows();
     focus_.settle(1.0f);
+    left_.reset(focusKey());
     // NOT FADED IN YET: see draw(), which starts it once everything is here.
     appear_.smooth = true;
     appear_.settle(0.0f);
@@ -107,9 +110,11 @@ void DetailScreen::setStates(std::vector<StateChoice> states) {
 
 void DetailScreen::tick(float dt) {
     focus_.tick(dt);
+    left_.track(focusKey(), dt);
     appear_.tick(dt);
     details_.tick(dt);
     waited_ += dt;
+    tickConversion(dt);
 }
 
 // THE PAGE SOUNDS LIKE EVERY OTHER SCREEN (#389). It moved in silence: the
@@ -161,6 +166,7 @@ Result DetailScreen::step(Nav n) {
         refocus();
         return {};
     }
+    if (rows_.empty() && !game_.canFavorite) return {};
     if (onFav_ || rows_.empty()) {
         if (n == Nav::Activate) return {Action::ToggleFavorite, game_.romId};
         if (n == Nav::Down && !rows_.empty()) {
@@ -174,6 +180,7 @@ Result DetailScreen::step(Nav n) {
         return {};
     }
     if (n == Nav::Up && slot_ == 0 && !inStates_) {
+        if (!game_.canFavorite) return {};
         onFav_ = true;
         refocus();
         return {};
@@ -225,6 +232,72 @@ bool DetailScreen::rowBusy(int i) const {
     // first byte moves, so a page opened mid-download is built as kept and
     // has Remove download where Download was. The progress goes on that row.
     return progress_.action == Action::Download && rows_[i].action == Action::RemoveDownload;
+}
+
+static constexpr const char* kConverting = "Converting\xE2\x80\xA6";
+
+std::string DetailScreen::progressWords() const {
+    if (progress_.converting) return kConverting;
+    if (progress_.settingUpWindows) return "Setting up Windows\xE2\x80\xA6";
+    if (progress_.installing) return "Installing\xE2\x80\xA6";
+    if (progress_.unpacking) return "Unpacking\xE2\x80\xA6";
+    char buf[96];
+    const double g = static_cast<double>(progress_.got);
+    const double t = static_cast<double>(progress_.total);
+    if (progress_.total > 0) std::snprintf(buf, sizeof buf, "%.0f of %.0f MB", g / 1e6, t / 1e6);
+    else std::snprintf(buf, sizeof buf, "%.0f MB", g / 1e6);
+    return buf;
+}
+
+void DetailScreen::tickConversion(float dt) {
+    Conversion& v = conversion_;
+    const bool busy = progress_.active && progress_.converts;
+    if (busy)
+        for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
+            if (!rowBusy(i) || i == v.row) continue;
+            v = {};
+            v.row = i;
+            v.now = rows_[i].label;
+            v.words.settle(1.0f);
+        }
+    if (v.row < 0) return;
+    if (v.row >= static_cast<int>(rows_.size())) {
+        v = {};
+        return;
+    }
+    const bool glows = busy && progress_.converting;
+    const bool fills = busy && !progress_.converting && progress_.total > 0;
+    if (glows && v.glow.value() <= 0.0f) v.sweep = 0.0f;
+    v.glow.retarget(glows ? 1.0f : 0.0f, design::kConvertFade);
+    v.fill.retarget(fills ? 1.0f : 0.0f, design::kConvertFade);
+    if (fills)
+        v.frac = std::clamp(static_cast<float>(progress_.got) /
+                                static_cast<float>(progress_.total), 0.0f, 1.0f);
+    // The words. A download's count going up is the same words. A change that
+    // comes in the middle of a cross-fade waits for its end, as cutting in
+    // would jump. Unpacking says nothing here: a converted game has nothing to
+    // unpack, and the worker passes through it in a blink.
+    const int kind = !busy ? 0 : progress_.converting ? 1 : 2;
+    const bool changing = v.words.value() < 1.0f;
+    if (kind != v.kind && !changing) {
+        v.was = v.now;
+        v.wasBright = v.bright;
+        v.kind = kind;
+        v.words.settle(0.0f);
+        v.words.retarget(1.0f, design::kConvertFade);
+    }
+    if (kind == v.kind && !(busy && progress_.unpacking)) {
+        v.now = busy ? progressWords() : rows_[v.row].label;
+        v.bright = busy;
+    }
+    v.glow.tick(dt);
+    v.fill.tick(dt);
+    v.words.tick(dt);
+    if (v.glow.value() > 0.0f) {
+        v.sweep += dt / design::kConvertSweep;
+        // It runs on out of the row as it goes, and starts no other crossing.
+        if (v.sweep >= 1.0f) v.sweep = glows ? v.sweep - 1.0f : 1.0f;
+    }
 }
 
 void DetailScreen::draw(Ctx& c) {
@@ -405,7 +478,8 @@ void DetailScreen::draw(Ctx& c) {
     if (c.cards && game_.cardIndex >= 0 &&
         game_.cardIndex < static_cast<int>(c.cards->size())) {
         drawCover(c, (*c.cards)[game_.cardIndex], coverX, coverY, coverW, coverH,
-                  design::kDetailRadius, /*f=*/1.0f, /*rim=*/false, /*large=*/true);
+                  design::kDetailRadius, /*f=*/1.0f, /*zoom=*/1.0f, /*rim=*/false,
+                  /*large=*/true);
     } else {
         c.r.draw(ui::Rect{coverX, coverY, coverW, coverH, design::kDetailRadius, game_.art});
     }
@@ -501,7 +575,7 @@ void DetailScreen::drawGlass(Ctx& c) {
         // every move restarts the shared focus animation (MMagTech on the
         // TV, 2026-10-06; since the heart, #267).
         const bool on = !inStates_ && !onFav_ && !onTrophy_ && static_cast<int>(i) == slot_;
-        const float f = on ? focus_.value() : 0.0f;
+        const float f = on ? focus_.value() : left_.of(100 + static_cast<int>(i));
         const float s = 1.0f + f * (design::kRowFocusScale - 1.0f);
         const float w = rowsW_ * s, h = rowH * s;
         const float x = rowsX_ - (w - rowsW_) * 0.5f;
@@ -509,14 +583,36 @@ void DetailScreen::drawGlass(Ctx& c) {
 
         c.r.drawGlass(ui::Rect{x, ry, w, h, design::kRowRadius, ui::Color::white(0)},
                       design::kRegularMaterialBlur,
-                      ui::Color::white((0.08f + 0.14f * f) * a));
+                      ui::Color::white(look::sheen((0.08f + 0.14f * f) * a)));
 
         // THE ROW IS THE PROGRESS BAR. Not a bar drawn inside the row — the
         // row's own surface fills from the left, so the thing you pressed is
         // the thing that is loading rather than a widget that appeared on it.
         const bool busy = rowBusy(i);
+        const bool converts = static_cast<int>(i) == conversion_.row;
         std::string label = rows_[i].label;
-        if (busy) {
+        if (converts) {
+            const Conversion& v = conversion_;
+            const ui::Rect row{x, ry, w, h, design::kRowRadius, ui::Color::white(0)};
+            const float strength = look::sheen(design::kConvertLight) * a;
+            if (const float g = v.glow.value(); g > 0.0f) {
+                const float reach = w * design::kConvertGlowReach;
+                const float at = x - reach + v.sweep * (w + 2.0f * reach);
+                const float wordsEnd = x + design::kRowPadX +
+                                       c.text.measure(kConverting, ui::TextStyle::Title3, c.sc);
+                const float past = std::clamp((at - wordsEnd) / reach, 0.0f, 1.0f);
+                const float swell = design::kConvertWordsLight +
+                                    (1.0f - design::kConvertWordsLight) * past * past *
+                                        (3.0f - 2.0f * past);
+                c.r.drawLight(row, at, at, reach, ui::Color::white(strength * g * swell));
+            }
+            // It comes in with the glow's own soft edge leading it, which
+            // sharpens into a fill's.
+            if (const float f = v.fill.value(); f > 0.0f && v.frac > 0.0f)
+                c.r.drawLight(row, x, x + w * v.frac,
+                              1.0f + w * design::kConvertGlowReach * (1.0f - f),
+                              ui::Color::white(strength * f));
+        } else if (busy) {
             if (progress_.total > 0) {
                 const float frac = std::clamp(
                     static_cast<float>(progress_.got) /
@@ -524,31 +620,33 @@ void DetailScreen::drawGlass(Ctx& c) {
                 // Clipped to the row's own rounded rectangle, so the fill has
                 // the row's corners rather than square ones poking out of them.
                 ui::Rect fill{x, ry, w * frac, h, design::kRowRadius,
-                              ui::Color::white(0.22f * a)};
+                              ui::Color::white(look::sheen(0.22f * a))};
                 c.r.draw(fill);
             }
-            char buf[96];
-            const double g = static_cast<double>(progress_.got);
-            const double t = static_cast<double>(progress_.total);
-            if (progress_.installing)
-                std::snprintf(buf, sizeof buf, "Installing\xE2\x80\xA6");
-            else if (progress_.unpacking)
-                std::snprintf(buf, sizeof buf, "Unpacking\xE2\x80\xA6");
-            else if (progress_.total > 0)
-                std::snprintf(buf, sizeof buf, "%.0f of %.0f MB", g / 1e6, t / 1e6);
-            else
-                std::snprintf(buf, sizeof buf, "%.0f MB", g / 1e6);
-            label = buf;
+            label = progressWords();
         }
 
         const float base = ry + design::kRowPadY * s + c.text.ascent(ui::TextStyle::Title3, c.sc);
-        c.text.draw(c.r, label, x + design::kRowPadX, base, ui::TextStyle::Title3,
-                    ui::Color::white((on || busy ? 1.0f : 0.60f) * a), c.sc);
-        if (!busy && !rows_[i].value.empty()) {
+        const auto words = [&](const std::string& said, bool bright, float alpha) {
+            if (alpha > 0.0f)
+                c.text.draw(c.r, said, x + design::kRowPadX, base, ui::TextStyle::Title3,
+                            ui::Color::white((on || bright ? 1.0f : 0.60f) * a * alpha), c.sc);
+        };
+        float value = busy ? 0.0f : 1.0f;   // how much of the text on the right shows
+        if (converts) {
+            const Conversion& v = conversion_;
+            const float in = v.words.value();
+            words(v.was, v.wasBright, 1.0f - in);
+            words(v.now, v.bright, in);
+            value = (v.bright ? 0.0f : in) + (v.wasBright ? 0.0f : 1.0f - in);
+        } else {
+            words(label, busy, 1.0f);
+        }
+        if (value > 0.0f && !rows_[i].value.empty()) {
             const float vw = c.text.measure(rows_[i].value, ui::TextStyle::Callout, c.sc);
             c.text.draw(c.r, rows_[i].value, x + w - design::kRowPadX - vw, base,
                         ui::TextStyle::Callout,
-                        ui::Color::white(0.60f * a * details_.value()), c.sc);
+                        ui::Color::white(0.60f * a * value * details_.value()), c.sc);
         }
         y += rowH + design::kDetailRowGap;
     }
@@ -564,7 +662,7 @@ void DetailScreen::drawGlass(Ctx& c) {
                       ui::Color::black(design::kManualMarkDiscAlpha * a));
         ui::Rect rim = glass;
         rim.border = 1.5f;
-        rim.borderColor = ui::Color::white(design::kManualMarkRimAlpha * a);
+        rim.borderColor = ui::Color::white(look::sheen(design::kManualMarkRimAlpha * a));
         c.r.draw(rim);
         const float m = disc * design::kManualMarkScale;
         ui::Rect book{bookX_ + (disc - m) * 0.5f, bookY_ + (disc - m) * 0.5f + m * 0.03f, m, m,
@@ -576,8 +674,8 @@ void DetailScreen::drawGlass(Ctx& c) {
     // THE FAVOURITE MARK (#267). Outlined until it is a favourite, then
     // filled; focused, it sits on the rows' own glass, as a disc, and grows
     // as they do.
-    {
-        const float f = onFav_ ? focus_.value() : 0.0f;
+    if (game_.canFavorite) {
+        const float f = onFav_ ? focus_.value() : left_.of(0);
         const float pad = favS_ * 0.45f;
         const float disc = favS_ + 2.0f * pad;
         const float s = 1.0f + f * (design::kFavFocusScale - 1.0f);
@@ -586,11 +684,11 @@ void DetailScreen::drawGlass(Ctx& c) {
             c.r.drawGlass(ui::Rect{cx - disc * s * 0.5f, cy - disc * s * 0.5f, disc * s,
                                    disc * s, disc * s * 0.5f, ui::Color::white(0)},
                           design::kRegularMaterialBlur,
-                          ui::Color::white(0.22f * f * a));
+                          ui::Color::white(look::sheen(0.22f * f * a)));
         const float m = favS_ * s;
         ui::Rect mark{cx - m * 0.5f, cy - m * 0.5f, m, m, m * 0.06f, ui::Color::white(0)};
         mark.shape = design::kFavMarkShape;
-        const float strength = (onFav_ ? 1.0f : 0.60f) * a;
+        const float strength = (0.60f + 0.40f * f) * a;
         if (game_.favorite) {
             mark.fill = ui::Color::white(strength);
         } else {
@@ -605,7 +703,7 @@ void DetailScreen::drawGlass(Ctx& c) {
     // outlined with none unlocked, filled with some, gold with every one. The
     // count is in the list it opens. Focused, it sits on the same glass disc.
     if (trophyShown()) {
-        const float f = onTrophy_ ? focus_.value() : 0.0f;
+        const float f = onTrophy_ ? focus_.value() : left_.of(1);
         const float pad = trophyW_ * 0.45f;
         const float disc = trophyW_ + 2.0f * pad;
         const float s = 1.0f + f * (design::kFavFocusScale - 1.0f);
@@ -614,15 +712,15 @@ void DetailScreen::drawGlass(Ctx& c) {
         if (f > 0.0f)
             c.r.drawGlass(ui::Rect{cx - disc * s * 0.5f, cy - disc * s * 0.5f, disc * s,
                                    disc * s, disc * s * 0.5f, ui::Color::white(0)},
-                          design::kRegularMaterialBlur, ui::Color::white(0.22f * f * da));
+                          design::kRegularMaterialBlur, ui::Color::white(look::sheen(0.22f * f * da)));
         const float m = trophyW_ * s;
         ui::Rect cup{cx - m * 0.5f, cy - m * 0.5f, m, m, 0.0f, ui::Color::white(0)};
         cup.shape = ui::Rect::Shape::Trophy;
         const bool all = ach_.total > 0 && ach_.unlocked >= ach_.total;
-        const float strength = (onTrophy_ ? 1.0f : 0.60f) * da;
+        const float strength = (0.60f + 0.40f * f) * da;
         if (all) {
             ui::Color gold = design::kTrophyGold;
-            gold.a = onTrophy_ ? da : 0.85f * da;
+            gold.a = (0.85f + 0.15f * f) * da;
             cup.fill = gold;
         } else if (ach_.unlocked > 0) {
             cup.fill = ui::Color::white(strength);
@@ -652,13 +750,13 @@ void DetailScreen::drawGlass(Ctx& c) {
         float x = statesX_;
         for (size_t i = 0; i < states_.size(); ++i) {
             const bool on = inStates_ && static_cast<int>(i) == stateSlot_;
-            const float f = on ? focus_.value() : 0.0f;
+            const float f = on ? focus_.value() : left_.of(1000 + static_cast<int>(i));
             const float s = 1.0f + f * (design::kFocusScale - 1.0f);
             const float w = cardW * s, h = cardH * s;
             const float cx = x - (w - cardW) * 0.5f;
             const float cy = y - (h - cardH) * 0.5f;
             c.r.drawGlass(ui::Rect{cx, cy, w, h, design::kRowRadius, ui::Color::white(0)},
-                          design::kRegularMaterialBlur, ui::Color::white(0.08f * a));
+                          design::kRegularMaterialBlur, ui::Color::white(look::sheen(0.08f * a)));
             // The whole picture, on a blurred echo of itself, as a cover of
             // an odd shape is drawn: a tall arcade screen keeps its shape and
             // the sides are its own colours rather than bars. The ones not
@@ -684,7 +782,7 @@ void DetailScreen::drawGlass(Ctx& c) {
             c.text.draw(c.r,
                         c.text.truncate(states_[i].when, ui::TextStyle::Callout, c.sc, cardW),
                         x, labelY, ui::TextStyle::Callout,
-                        ui::Color::white((on ? 1.0f : 0.60f) * a), c.sc);
+                        ui::Color::white((0.60f + 0.40f * f) * a), c.sc);
             x += cardW + design::kStateCardGap;
         }
         // A notice goes under the rows, where it always went, not under the

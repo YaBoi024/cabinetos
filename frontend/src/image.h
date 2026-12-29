@@ -67,6 +67,20 @@ struct Image {
     bool oddAspect() const { return ready && std::abs(aspect() - 0.75f) > 0.06f; }
 };
 
+// How much a picture asked for is wanted, which decides when it is loaded.
+enum class Want {
+    // Loaded in its turn, however long it is not asked again. Everything but
+    // a game's cover on a shelf, a grid or Search.
+    Keep,
+    // ON THE SCREEN: loaded before anything else waiting, and dropped from
+    // the queue unloaded once it has not been asked for two frames running,
+    // so a fast scroll does not load every cover it flew past first.
+    Shown,
+    // JUST OFF THE SCREEN, where the scroll is heading: after what is shown,
+    // before the rest, and dropped the same way.
+    Ahead,
+};
+
 class ImageCache {
 public:
     // Returns the encoded bytes for a key, or empty on failure. Called on a
@@ -80,7 +94,7 @@ public:
 
     // Never blocks. The first call for a key queues a load and returns a
     // not-ready image; later calls return the same one, ready once it is.
-    const Image& get(const std::string& key);
+    const Image& get(const std::string& key, Want want = Want::Keep);
     // The picture for a key if it is here and drawable, and nothing otherwise:
     // never asks for it. For the cover a changed one replaces, which is only
     // worth drawing while it is still in hand.
@@ -96,6 +110,9 @@ public:
     // being decoded, waiting to upload, or still fading in. Unlike
     // pendingCount it sees the ones a worker is holding. Frame thread only.
     int settlingCount() const;
+    // Pictures taken off the queue unloaded since the start, scrolled past
+    // before their turn (Want::Shown, Want::Ahead).
+    int droppedCount() const { return dropped_; }
 
     // Forgets every image that failed to load, so the next get() asks again.
     // For the server coming back (#88): a cover that failed offline is
@@ -109,8 +126,11 @@ private:
     struct Entry {
         Image image;
         uint64_t lastUsedFrame = 0;
+        // The last frame it was asked for as on the screen (or Keep).
+        uint64_t shownFrame = 0;
         size_t bytes = 0;
         bool requested = false;
+        Want want = Want::Ahead;
     };
     struct Decoded {
         std::string key;
@@ -121,6 +141,7 @@ private:
 
     void workerLoop();
     void evictToBudget();
+    void orderQueue();
 
     Loader loader_;
     std::unordered_map<std::string, Entry> entries_;
@@ -135,6 +156,7 @@ private:
     size_t budgetBytes_ = 0;
     size_t residentBytes_ = 0;
     uint64_t frame_ = 0;
+    int dropped_ = 0;
 };
 
 // Draws a picture into a box, honouring the fit and the fade. The odd-aspect

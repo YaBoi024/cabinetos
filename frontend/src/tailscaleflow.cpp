@@ -84,12 +84,14 @@ void App::setTailscale(bool on) {
 // SIGNING IN: the link as a QR code, approved on a phone. Leaving the
 // screen before it is approved turns Tailscale off again (the frame loop).
 void App::openTsSignIn(bool again) {
-    if (!tsWant) setTailscale(true);
-    tsSigningIn = true;
-    tsShownLink = false;
-    tsSignInScreen.open();
-    stack.push_back(Screen::TailscaleSignIn);
-    tailscale::startLogin(again);
+    dissolveTo([this, again]() {
+        if (!tsWant) setTailscale(true);
+        tsSigningIn = true;
+        tsShownLink = false;
+        tsSignInScreen.open();
+        stack.push_back(Screen::TailscaleSignIn);
+        tailscale::startLogin(again);
+    });
 }
 
 // LOGGING OUT, on a worker: `tailscale logout` needs tailscaled running,
@@ -173,7 +175,7 @@ void App::pollTailscale() {
                 tailscale::cancelLogin();
                 tsSignedIn = true;
                 prefs::set("tailscale_signed_in", "yes");
-                stack.pop_back();
+                dissolveBack();
                 buildSettings();
                 std::fprintf(stderr, "[tailscale] signed in as %s, %s\n",
                              st.name.c_str(), st.address.c_str());

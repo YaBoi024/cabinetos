@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <utility>
 
+#include "lightgun.h"
 #include "power.h"
 #include "savepush.h"
 #include "saves.h"
@@ -138,11 +139,26 @@ void App::handleEvent(const SDL_Event& e) {
         default:
             break;
     }
-    // WHO PRESSED, for a press that starts a game (refuseStartWithoutController).
-    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+    // A PAD USED IN THIS GAME (players::usedInGame): its press, or its stick
+    // or trigger past the dead zone, marked before anything can end the
+    // event, so a press a dark screen swallows still counts. Not its Home
+    // button, held to switch it off (players::countsAsUse).
+    if (touched && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && players::countsAsUse(e.gbutton.button))
+        players::used(e.gbutton.which);
+    if (touched && e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) players::used(e.gaxis.which);
+    // WHO PRESSED, for a press that starts a game (refuseStartWithoutController),
+    // and for the calibration screen's words (guncalibration.cpp). And
+    // whether a light gun made it, for Play (LaunchJob::startedByGun). And
+    // which controller, to lead the game it starts (LaunchJob::startedByPad).
+    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         lastPressFromRemote = wiiremote::isRemote(e.gbutton.which);
-    else if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+        lastPressFromGun = lightgun::isGun(e.gbutton.which);
+        lastPressPad = e.gbutton.which;
+    } else if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
         lastPressFromRemote = false;
+        lastPressFromGun = false;
+        lastPressPad = 0;
+    }
     // The power and Sleep keys are never swallowed: on a dark screen
     // they light it AND open the Power menu, which is what the person
     // reaching for that button wants.
@@ -158,6 +174,9 @@ void App::handleEvent(const SDL_Event& e) {
     if (touched && (idleWatch.input(clockSeconds()) || power::justWoke()) &&
         owner != InputOwner::Game && !powerKey)
         return;
+    // THE LIGHT GUNS' CALIBRATION SCREEN takes every press while it is up
+    // (guncalibration.cpp), the power key's aside.
+    if (gunCalibrationTakes(e)) return;
     // THE PRESS THAT ENDS THE WAIT after a state loads: A, as the
     // prompt says (Return on a keyboard). It was any button, and
     // MMagTech: "it says press A to continue and any button works".
@@ -204,13 +223,24 @@ void App::handleEvent(const SDL_Event& e) {
             // A PLAYING PAD DROPPING OUT PAUSES THE GAME, as on a
             // Switch or an Apple TV (MMagTech, 2026-09-26): its
             // player would otherwise be run over while they find the
-            // charger. Any pad can resume.
+            // charger. Any pad can resume. PLAYING MEANS USED IN THIS
+            // GAME (players::usedInGame, 2026-11-28): a pad lying
+            // unused has no player to run over, and one going to sleep
+            // paused a two-gun game nobody had touched it in.
             const int was = players::playerOf(e.gdevice.which);
+            const bool used = players::usedInGame(e.gdevice.which);
             players::removed(e.gdevice.which);
             if (playing && !overlayOpen && was >= 0) {
-                std::fprintf(stderr, "[players] player %d's pad went off: pausing\n",
-                             was + 1);
-                toggleOverlay();
+                if (used) {
+                    std::fprintf(stderr, "[players] player %d's pad went off: pausing\n",
+                                 was + 1);
+                    toggleOverlay();
+                } else {
+                    std::fprintf(stderr,
+                                 "[players] player %d's pad went off, not pausing: it was "
+                                 "not used in this game\n",
+                                 was + 1);
+                }
             }
             break;
         }
@@ -321,6 +351,7 @@ void App::handleEvent(const SDL_Event& e) {
                 if (here() == Screen::Library) {
                     if (e.key.key == SDLK_COMMA) libraryScreen.jumpGroup(-1);
                     if (e.key.key == SDLK_PERIOD) libraryScreen.jumpGroup(+1);
+                    if (e.key.key == SDLK_Y) pressHideSystem();
                 }
             }
             if (owner == InputOwner::Overlay && choiceScreen.isOpen()) {
@@ -358,10 +389,11 @@ void App::handleEvent(const SDL_Event& e) {
             // the next Resume would start there. The shortcut path refuses
             // the same way (play.cpp).
             if (playing && session.snapshots && !stateHoldWaiting && e.key.key == SDLK_F5)
-                saveStateNow(session, menuNotice);
+                saveStateNow(session, pressWriter, menuNotice);
             if (playing && session.snapshots && !stateHoldWaiting && e.key.key == SDLK_F8)
-                beginLoadLatestState(stateLoad, session, liveClient, menuNotice);
+                loadLatestState();
             if (playing && e.key.key == SDLK_F6) {
+                pressWriter.finish(menuNotice);
                 syncSave(session);
                 savepush::leave(session, storage::currentUser(), uploader);
             }
@@ -578,6 +610,8 @@ void App::handleEvent(const SDL_Event& e) {
                 case SDL_GAMEPAD_BUTTON_EAST:
                     navigate(screens::Nav::Back);
                     break;
+                // Y hides the system the highlight is on, in the Library (#886).
+                case SDL_GAMEPAD_BUTTON_NORTH: pressHideSystem(); break;
                 case SDL_GAMEPAD_BUTTON_START:
                     // START ON HOME IS THE POWER MENU — decided
                     // 2026-09-22. It used to quit the frontend, a
@@ -587,7 +621,9 @@ void App::handleEvent(const SDL_Event& e) {
                     // (MMagTech, 2026-10-04): it only did on Home,
                     // which nothing explained, and the menu is now
                     // Steam's door too. Not over the PIN pad, a
-                    // question or the Downloads panel. NOT ON SEARCH:
+                    // question or the Downloads panel, but over Who's
+                    // playing? and its pad, so nobody who cannot get
+                    // past it is left without Power off. NOT ON SEARCH:
                     // its keyboard is always up and is drawn over
                     // everything, so the menu opened under it (on the
                     // TV, 2026-10-04), and there Start is the
@@ -600,7 +636,7 @@ void App::handleEvent(const SDL_Event& e) {
                     // focus is in it, inputOwner), Start is the keyboard's
                     // "done", as its legend still says: it goes, and the
                     // next Start is the menu. It did nothing (#484).
-                    if (pinScreen.isOpen() || choiceScreen.isOpen() ||
+                    if ((pinScreen.isOpen() && !pinScreen.beside()) || choiceScreen.isOpen() ||
                         downloadsPanel.isOpen())
                         break;
                     if (here() == Screen::Search && keyboard.isOpen())
@@ -712,7 +748,7 @@ void App::repeatHeld(float dt) {
     // above, while it has the input.
     tickTouch(dt);   // FORK (handheld): a flick running on (touchinput.cpp)
     if (navHold.held && inputOwner() == InputOwner::UI) {
-        if (navHold.due(dt)) navigate(heldNav);
+        if (navHold.due(dt)) navigate(heldNav, true);
     } else {
         navHold.stop();
     }

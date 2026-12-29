@@ -8,6 +8,9 @@ maintainer reviews every pull request. Read these before changing anything:
    never do.
 3. `docs/lessons/README.md`: the ten rules, then the lessons for your area.
 
+`docs/reference/` holds long lists (what leans on other projects, every
+self-test flag): search them for what you need, never read them through.
+
 Then follow "Rules for every change" in `CLAUDE.md`. They apply to every
 tool, not only Claude.
 
@@ -33,10 +36,14 @@ tool, not only Claude.
 
 ## Also
 
+- Helping someone run their own version of CabinetOS from their fork: follow
+  `fork-kit/README.md`, its quick start first.
 - Procedures for specific jobs are in `.claude/skills/`. They are plain
   Markdown: read the one that matches your task and follow it.
 - This repository is public: no address, host name, password or home path of
-  any machine goes in a file.
+  any machine goes in a file, and nobody's name, an account's name included.
+  Nor in a commit message, issue or pull request. `CLAUDE.md`, "Machine
+  details", says what to write instead.
 - Never write to a RomM server you do not own. `CONTRIBUTING.md`, "Running
   and testing", says how to test.
 - Before saying a change is done, run the checks in `CLAUDE.md`, rule 6, and

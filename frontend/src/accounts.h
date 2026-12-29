@@ -9,9 +9,11 @@
 //   1. ONE SERVER PER CONSOLE. Every account is a user on the one paired
 //      server, so `/etc/cabinetos/session.env` stays machine-wide and an
 //      account carries no address of its own.
-//   2. The console boots as whoever played last.
+//   2. The console starts as whoever played last. Where it knows two or more
+//      people it then asks who is playing, with that one highlighted
+//      (whosplaying.h).
 //   3. Switch, add, remove and an optional PIN all ship together.
-//   4. The PIN is off by default.
+//   4. A PIN is off by default, and each person can set one of their own.
 //
 // --- WHY THE KEY IS RomM's OWN USER ID -------------------------------------
 //
@@ -48,6 +50,8 @@
 #include <string>
 #include <vector>
 
+#include "users.h"
+
 namespace romm { class Client; }
 
 namespace accounts {
@@ -70,6 +74,9 @@ struct Account {
     // purple. The account's and not the machine's: MMagTech, 2026-09-24, the
     // console takes on the colour of whoever is signed in (#75).
     std::string colour;
+    // Their sound theme, as sound::styleWord writes it. Empty is Clicks. The
+    // account's, like the colour, so each person in a family has their own.
+    std::string sounds;
 
     bool valid() const { return id > 0; }
 };
@@ -89,7 +96,14 @@ std::string revokePath();            // ~/.config/cabinetos/accounts/revoke.json
 std::vector<Account> all();
 
 // Which account the console is acting as, or 0 when it has never been set.
+// storage::kGuestId for Guest, who is on no list here (guest.h): the list
+// names the owner meanwhile.
 int activeId();
+
+// WHOSE SIGN-IN THE CONSOLE USES: the person it is acting as, and the owner's
+// for Guest. And who that is to the save tree.
+int signInId();
+storage::User signInUser();
 
 // WHO OWNS THIS CONSOLE: the first account from setup, which is the first in
 // the list, since the list is kept in the order accounts were added. 0 when
@@ -151,12 +165,14 @@ bool remove(int id, std::string* err);
 // Whether remove() would agree, asked BEFORE anything of theirs is deleted.
 bool canRemove(int id, std::string* err);
 
-// Makes `id` the account the console acts as. Writes the choice down; it does
-// NOT re-point the client or reload anything — that is `activate`.
+// Makes `id` the account the console acts as, or Guest. Writes the choice down;
+// it does NOT re-point the client or reload anything — that is `activate`.
 bool setActive(int id, std::string* err);
 
-// Their colour for the menus. Silent no-op for an unknown id.
+// Their colour for the menus, Guest's too. Silent no-op for an unknown id.
 bool setColour(int id, const std::string& colour);
+// Their sound theme. Silent no-op for an unknown id.
+bool setSounds(int id, const std::string& sounds);
 
 // --- Switching -------------------------------------------------------------
 
@@ -173,7 +189,10 @@ bool activate(int id, romm::Client& client, std::string* err);
 
 // --- Pairing, and the token the console starts with -------------------------
 
-// Puts the ACTIVE account's token into `client`. False when this console has
+// Puts what `id` signs in with into `client`: their token, or for Guest the
+// owner's, held to what Guest may do with it (romm::Client::loadToken).
+bool signIn(int id, romm::Client& client);
+// The same for who the console is acting as. False when this console has
 // no account, which is a machine that has not been paired — first run's job,
 // not this file's.
 bool loadActiveToken(romm::Client& client);
@@ -234,12 +253,35 @@ bool recordPairing(romm::Client& client, Paired* out, std::string* err);
 // Do not "fix" this with a hand-rolled hash. An unreviewed digest in this tree
 // would buy nothing against that threat model and would look like it did.
 
-bool pinIsSet();
-// An empty string clears it, which is how the PIN is turned off.
-bool setPin(const std::string& pin, std::string* err);
+//
+// ONE PIN A PERSON. The owner's is the console's too: Settings asks for it
+// before what it protects, and it is the file it always was. Anybody else's is
+// a file beside their token, and is asked only for their name, at Who's
+// playing? and in the bar's list. Each of these takes whose; left out, it is
+// the owner's.
+
+bool pinIsSet(int id = 0);
+// An empty string clears it, which is how a PIN is turned off.
+bool setPin(const std::string& pin, std::string* err, int id = 0);
 // False when no PIN is set, so a caller cannot accidentally gate on a console
 // that has none — check `pinIsSet` to decide whether to ask at all.
-bool checkPin(const std::string& pin);
+bool checkPin(const std::string& pin, int id = 0);
+
+// A FORGOTTEN PIN: this code, typed where a person's PIN is asked for, clears
+// that person's PIN and nobody else's. The same on every console and no secret,
+// for the reasons above; it needs no server and no phone.
+constexpr const char* kForgotPinCode = "7319";
+// The one that works here. SOMEBODY WHO WANTS THEIR OWN sets it over SSH, with
+// `cabinetos-frontend --set-forgot-pin 4821`: kept beside the owner's PIN and
+// read as it is asked for, so there is nothing to restart, and 7319 no longer
+// works. There is no row in Settings, which would tell everybody with a
+// controller that there is a way round a PIN. Setting 7319 puts it back.
+std::string forgotPinCode();
+bool setForgotPinCode(const std::string& code, std::string* err);
+// The flag: sets it and says so in words for whoever typed it. Its exit code.
+int setForgotPinFlag(const std::string& code);
+// True when the code was right, and `id`'s PIN is gone.
+bool forgotPin(const std::string& code, int id);
 
 // --- RetroAchievements (#74) -----------------------------------------------
 //
@@ -258,7 +300,7 @@ void clearRaLogin(int id);
 
 // --- Signing out -----------------------------------------------------------
 
-// Every account on this console, their tokens and the PIN, for signing out of
+// Every account on this console, their tokens and their PINs, for signing out of
 // the server they belong to (issue #61). The next account paired, in first
 // run, owns the console and sets its own PIN. True when nothing is left.
 bool forgetEveryone();

@@ -33,7 +33,7 @@ std::string markerPath() { return storage::configDir() + "/first-run.json"; }
 // else is running this, the two machines here were written into accounts.json
 // by hand, and a permanent branch serving users who do not exist is the
 // migration tool the folder layout already refused to add.
-bool havePairedAccount() { return accounts::activeId() > 0; }
+bool havePairedAccount() { return accounts::signInId() > 0; }
 
 bool fileExists(const std::string& path) {
     struct stat st;

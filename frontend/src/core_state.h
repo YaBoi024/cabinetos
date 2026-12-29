@@ -14,6 +14,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -63,6 +64,10 @@ extern float gPs2Upscale;
 extern int gPs2Anisotropy;
 extern bool gPs2Widescreen;
 extern std::string gPs2DiscCode;
+// The files of the game's discs in the list's order, and which is in (#871,
+// core_discs.cpp); empty for a game on one disc.
+extern std::vector<std::string> gPs2Discs;
+extern int gPs2Disc;
 
 // Defined in core_options.cpp.
 void resetOptions();
@@ -71,10 +76,66 @@ std::optional<bool> environmentOptions(unsigned cmd, void* data);
 
 // Defined in core_input.cpp.
 extern int gPlayers;
-extern unsigned gPortsPlugged;
+// Each player's pad as inputState answers it, and the buttons and axes a core
+// declares (RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS); core_input_test.cpp
+// sets both.
+extern PadState gPads[4];
+void keepDescriptors(const retro_input_descriptor* d);
+extern unsigned gPortDevice[4];
 extern unsigned gPadDevice;
-extern int gRealRemotesFrom;
+// A PAD'S A AND Y THE OTHER WAY ROUND, for a core that reads them so: OpenCDi
+// (#821), whose button 1 is the RetroPad's B and button 2 its Y, A both
+// (crates/opencdi-libretro/src/input.rs at our pin). Swapped, a pad's south
+// button is button 1, its east button 2 and its west both
+// (docs/decisions/2026-12-10-cd-i-buttons-on-a-and-b.md). Set as the core
+// loads, by its own name (Core::load).
+extern bool gSwapAAndY;
+uint32_t swapAAndY(uint32_t buttons);
+// THE LEFT STICK AS THE LEVER, for a core that leaves it idle in a game with
+// no analog control: Flycast's Naomi and Atomiswave boards read the stick
+// only as a board's analog axis (shell/libretro/libretro.cpp at our pin), so
+// a joystick game moved on the d-pad alone (#675). In a port where the game
+// declares a d-pad direction and no left-stick axis, the stick past half
+// travel presses the d-pad too, outside a light-gun game, where Flycast aims
+// with it. FinalBurn Neo and MAME 2003-Plus do the same themselves. Set as
+// the core loads, by its own name (Core::load); a Dreamcast pad declares the
+// stick, so it is untouched.
+extern bool gLeverOnStick;
+// What goes into player port `port`: the adapter's device there when one is in
+// (multitap.h), else gPadDevice.
+unsigned padDeviceAt(unsigned port);
+extern unsigned gGunDevice[2];
+extern unsigned gGunPort[2];
+extern unsigned gGunsAtLoad;
+extern bool gGunOrderByStarter;
+extern bool gGunStartedByGun;
+extern int gPadFirstPort;
+extern int gGunFirstPort;
+extern unsigned gGunCorePorts;
+extern unsigned gGunAutoDevice;
+extern int gGunPadPort;
+extern unsigned gGunsRead;
+extern GunState gGuns[2];
+// The player whose controller a port holds, or -1 (core_input.cpp).
+int playerAt(unsigned port);
+extern int gRemotePads;
+extern bool gRemoteLeads;
+// Tells every port of a Wii game a Remote can play what it holds, as
+// Core::setRealRemotes says, through `tell`.
+void tellRemotePorts(unsigned ports, unsigned players,
+                     const std::function<void(unsigned port, unsigned device)>& tell);
 extern unsigned gCorePorts;
+void forgetPortOffers();
+// The light guns (Core::setGuns): forgotten when a core loads and a game
+// unloads; the gun's device `port` holds as the game loads, 0 for none, told
+// to the core where it names that port (unnamedPort, core_input.cpp); whether a
+// gun plugged in as it loads has a device in this game; whether any gun has a
+// device the console puts in.
+void forgetGuns();
+unsigned gunDeviceAtLoad(unsigned port);
+bool gunsAtLoad();
+bool consoleGuns();
+int padBesidePort();
 extern bool gInputDescriptorsLogged;
 void clearInputDescriptors();
 void releaseKeys();

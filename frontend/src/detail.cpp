@@ -14,6 +14,7 @@
 #include "catalog.h"
 #include "favorites.h"
 #include "library.h"
+#include "lindberghprograms.h"
 #include "manual.h"
 #include "platform.h"
 #include "savepush.h"
@@ -48,7 +49,12 @@ void App::startDetailStates() {
             std::string ferr;
             // Offline (#88): as last seen, kept beside the game's record.
             const bool fresh = !romm::serverAway() && liveClient.fetchFacts(romId, &f, &ferr);
-            if (fresh) rememberFacts(romId, f);
+            if (fresh) {
+                // What the game unpacks to, for Download (#769).
+                f.unpacked = lindberghprograms::unpackedIn(f.files);
+                f.unpackedOf = f.unpacked > 0 ? f.files[0].sizeBytes : 0;
+                rememberFacts(romId, f);
+            }
             if (romm::ChannelFiles now = romm::channelFilesOf(f.files);
                 fresh && !now.files.empty()) {
                 channelFiles = std::move(now);
@@ -173,15 +179,17 @@ void App::loadDetailStates(int romId) {
         if (!liveClient.haveToken()) return;
         // The facts are asked for every game, playable or not; the states
         // and the save only where there is a core to have written them.
-        const char* tag = cov.core && catalog::snapshotsAllowed(cov.core)
+        // Guest's never leave the console (guest.h), so they are the ones here.
+        const bool travel = cov.core && !storage::currentUser().guest();
+        const char* tag = travel && catalog::snapshotsAllowed(cov.core, g.platformSlug)
             ? catalog::emulatorTag(cov.core) : nullptr;
-        const char* saveTag = cov.core ? catalog::saveTag(cov.core) : nullptr;
+        const char* saveTag = travel ? catalog::saveTag(cov.core) : nullptr;
         detailStates.wantRom = romId;
         detailStates.wantTag = tag ? tag : "";
         detailStates.wantSaveTag = saveTag ? saveTag : "";
         detailStates.wantSlug = g.platformSlug;
         detailStates.wantStateDir =
-            cov.core && catalog::snapshotsAllowed(cov.core)
+            cov.core && catalog::snapshotsAllowed(cov.core, g.platformSlug)
                 ? storage::statesDir(storage::currentUser(), g.platformFsSlug, romId, cov.core)
                 : std::string();
         startDetailStates();
@@ -321,8 +329,17 @@ void App::forgetManual() {
     ::unlink(kManualTemp.c_str());
 }
 
+// Where Play would be on a game's page, what it says instead when the game
+// does not play here.
+static std::string whyNotPlayable(const catalog::Coverage& cov) {
+    return cov.reason ? cov.reason : "Not playable on this console";
+}
+
 void App::openDetail(int cardIndex) {
     if (cardIndex < 0 || cardIndex >= static_cast<int>(cards.size())) return;
+    // Before the game is asked whether it plays, so a gun or a Wii Remote that
+    // comes or goes after is followed (followWhatPlaysOnDetail).
+    detailPlaysSeen = whatPlaysNow();
     screens::GameDetail d;
     d.cardIndex = cardIndex;
     d.romId = cards[cardIndex].id;
@@ -345,7 +362,7 @@ void App::openDetail(int cardIndex) {
         d.playable = cov.support == catalog::Support::Playable ||
                      (cov.support == catalog::Support::NotInstalled && cov.core &&
                       !platform::emulatorInstallUrl(cov.core).empty());
-        d.reason = cov.reason ? cov.reason : "Not playable on this console";
+        d.reason = whyNotPlayable(cov);
         detailManualPath = pdfManual(g.manualPath) ? g.manualPath : std::string();
         detailManualTitle = g.name.empty() ? g.fsName : g.name;
         break;
@@ -358,6 +375,7 @@ void App::openDetail(int cardIndex) {
     // A favourite if Home has it, or the person's list does (a game this
     // console cannot play is on the list but not on Home), or a press not
     // yet sent says so.
+    d.canFavorite = !storage::currentUser().guest();
     d.favorite = std::find(favorites.begin(), favorites.end(), cardIndex) != favorites.end();
     if (const storage::User& who = storage::currentUser(); who.valid()) {
         const std::vector<int> list = favoriteList(who);
@@ -366,6 +384,14 @@ void App::openDetail(int cardIndex) {
         if (auto it = owedFav.find(d.romId); it != owedFav.end()) d.favorite = it->second;
     }
     const int romId = d.romId;
+    // A GAME OPENED FROM SEARCH'S RESULTS CLOSES ITS KEYBOARD. Up from the
+    // keys leaves them open below the results, so typing can go on; left
+    // open over the page they took every press until B (MMagTech on the
+    // TV, 2026-10-06). Closed here, as the page comes, and not at the press:
+    // the frame Search fades from is copied with the keyboard in it
+    // (drawKeyboardAndDissolve), so nothing vanishes before the fade. B
+    // from the page brings it back (takePendingSwitch).
+    if (here() == Screen::Search && keyboard.isOpen()) keyboard.cancel();
     detailScreen.open(std::move(d));
     stack.push_back(Screen::Detail);
     loadDetailStates(romId);
@@ -398,6 +424,38 @@ void App::openDetail(int cardIndex) {
                 detailScreen.setAchievements(got);
             });
         }
+    }
+}
+
+// A GAME'S PAGE FOLLOWS WHAT PLAYS (App::whatPlaysNow). An arcade
+// light-gun game (#575 rule 8): Play while a gun its emulator is handed is
+// there to play with (plugged in, and nobody streaming), "Needs a light gun"
+// otherwise. A Wii game that needs a Remote (#781): Play while one is on,
+// "Turn on a Wii Remote" otherwise. A game RomM has to convert (#877): Play
+// while RomM converts, "Needs conversion turned on in RomM" otherwise. The
+// page asks again (catalog::coverageFor) each time that changes while it is
+// open. Asked only as it opened, it kept Play after its only gun was unplugged, and Play then refused with a sound and no word; a gun
+// plugged in left "Needs a light gun" until the page was opened again. Not
+// while this game is downloading or starting: its progress, and the Stop on
+// it, are on the rows; asked again once that is over.
+void App::followWhatPlaysOnDetail() {
+    const int romId = detailScreen.game().romId;
+    if ((launchJob.busy() || launchJob.waiting()) && launchJob.romId == romId) return;
+    detailPlaysSeen = whatPlaysNow();
+    for (const auto& g : games) {
+        if (g.id != romId) continue;
+        const catalog::Coverage cov = catalog::coverageFor(g);
+        const bool playable = cov.support == catalog::Support::Playable;
+        const std::string reason = whyNotPlayable(cov);
+        const screens::GameDetail& shown = detailScreen.game();
+        if (playable == shown.playable && (playable || reason == shown.reason)) return;
+        std::fprintf(stderr, "[detail] %s: %s, what plays here having changed\n",
+                     shown.title.c_str(), playable ? "Play" : reason.c_str());
+        detailScreen.setPlayable(playable, reason);
+        // Its states and its save, asked for only where there is an
+        // emulator to have written them (loadDetailStates).
+        if (playable) loadDetailStates(romId);
+        return;
     }
 }
 
@@ -443,12 +501,19 @@ void App::showDetailProgress() {
             launchJob.stage.load() == LaunchJob::Stage::Unpacking;
         prog.installing =
             launchJob.stage.load() == LaunchJob::Stage::Installing;
+        prog.settingUpWindows =
+            launchJob.stage.load() == LaunchJob::Stage::SettingUpWindows;
+        prog.converting =
+            launchJob.stage.load() == LaunchJob::Stage::Converting;
+        prog.converts = launchJob.converts.load();
     }
     detailScreen.setProgress(prog);
 }
 
 void App::tickDetail(float dt) {
     detailScreen.tick(dt);
+    if (here() == Screen::Detail && whatPlaysNow() != detailPlaysSeen)
+        followWhatPlaysOnDetail();
     // THE MANUAL (#364): gone with its page, or when a game starts;
     // otherwise it slides, and its file arrives.
     if (manualView.isOpen() &&

@@ -4,11 +4,13 @@
 #
 #   cabinetos-update check      is there a newer image, what is it, how big
 #   cabinetos-update download   fetch it and stage it for the next restart
+#   cabinetos-update rollback   start the version before this one next (#862)
 #
-# Run only by cabinetos-update-check.service and cabinetos-update-download
-# .service, which the session starts through the polkit rule
-# 61-cabinetos-update.rules. The session runs as `cabinet` and cannot run bootc
-# itself; this script is the whole of what it is allowed to ask root for.
+# Run only by cabinetos-update-check.service, cabinetos-update-download
+# .service and cabinetos-update-rollback.service, which the session starts
+# through the polkit rule 61-cabinetos-update.rules. The session runs as
+# `cabinet` and cannot run bootc itself; this script is the whole of what it
+# is allowed to ask root for.
 #
 # IT ANSWERS IN ONE FILE, /run/cabinetos-update/status, key=value lines,
 # replaced whole (write a temporary file, rename it) so the frontend never
@@ -16,8 +18,9 @@
 # restart the update has either applied or it has not, and the frontend works
 # that out from the version file (see the end of `download`).
 #
-#   state=checking | uptodate | available | downloading | installing | ready | failed
-#   op=check | download         which of the two wrote it
+#   state=checking | uptodate | available | skipped | downloading | installing |
+#         ready | rollingback | rolledback | failed
+#   op=check | download | rollback   which of the three wrote it
 #   version=2026.09.28          the image's org.opencontainers.image.version
 #   size=<bytes>                what a download will fetch (available)
 #   romm=5.5                    the RomM the new image needs (available and a
@@ -26,6 +29,14 @@
 #   since=<epoch> written=<bytes>  installing
 #   reason=<short text>         failed
 #   at=<epoch>                  when this was written
+#
+# THE VERSION ROLLED BACK FROM IS NEVER OFFERED AGAIN (#862). bootc has no way
+# to skip an image: with the channel still on the bad one, a plain `bootc
+# upgrade` stages it again from the console's own store. So a rollback writes
+# down what it left, in RECORD below, and the check and the download both
+# refuse that one version (state=skipped). Any other version is an update as
+# usual. The record outlives the boot, unlike the status, and the session
+# reads it too: the row, the question on Home and the diagnostic report.
 #
 # WHY THE SIZE IS WORKED OUT HERE AND NOT READ OFF BOOTC. `bootc upgrade
 # --check` says whether there is an update and its version, not how much of it
@@ -39,19 +50,36 @@
 # (which includes the network, since a socket read is a read) and bytes
 # written. A slow connection keeps moving and is allowed; there is no overall
 # limit. MMagTech, 2026-09-25.
+#
+# STAGING MAY BE QUIET FOR MINUTES, so once bootc says it is staging the
+# limit is 10 minutes. Staging writes the new deployment and then waits on
+# the disk to flush it (syncfs), and a process waiting on a flush uses no CPU
+# and reads and writes nothing of its own. On a slow disk that is over a
+# minute: a player's VM was stopped there at 60 s, with the image downloaded
+# and nothing staged (2026-12-09).
 
 set -uo pipefail
 
 DIR=/run/cabinetos-update
+# from=, to= and at= (epoch) of the last rollback, replaced whole.
+RECORD=/var/lib/cabinetos-update/rolled-back
+# Set only by ci/check-rollback.sh, which has stand-ins for bootc and
+# skopeo; systemd starts this with neither set.
+if [[ -n "${CABINETOS_UPDATE_TEST:-}" ]]; then
+    DIR="${CABINETOS_UPDATE_TEST}/run"
+    RECORD="${CABINETOS_UPDATE_TEST}/rolled-back"
+fi
 STATUS="${DIR}/status"
+DEPLOYMENTS="${CABINETOS_UPDATE_TEST:-}/sysroot/ostree/deploy"
 REPO=/sysroot/ostree/repo
 STALL_SECONDS=60
+INSTALL_STALL_SECONDS=600
 TICK=2
 
 OP="${1:-}"
 case "${OP}" in
-    check|download) ;;
-    *) echo "usage: cabinetos-update check|download" >&2; exit 2 ;;
+    check|download|rollback) ;;
+    *) echo "usage: cabinetos-update check|download|rollback" >&2; exit 2 ;;
 esac
 
 mkdir -p "${DIR}"
@@ -105,6 +133,46 @@ staged_version() {
     bootc status --json | jq -r '.status.staged.image.version // empty'
 }
 
+# AN UPDATE DOWNLOADED BUT NEVER STAGED: its version, or nothing. A download
+# stopped while staging leaves the image in the repository, and `bootc
+# upgrade --check` then says "No changes" for it, since it asks whether the
+# newest image is stored, not whether it runs (bootc's upgrade, its
+# PrepareResult::AlreadyPresent). bootc names the stored image as the booted
+# deployment's cachedUpdate. When that is another image than the booted one
+# and nothing is staged, it is still an update, and a plain `bootc upgrade`
+# stages it without fetching it again.
+unstaged_version() {
+    bootc status --json | jq -r '
+        .status as $s
+        | select($s.staged == null)
+        | $s.booted.cachedUpdate // empty
+        | select(.imageDigest != $s.booted.image.imageDigest)
+        | .version // .imageDigest'
+}
+
+# The version the last rollback left, or nothing: the one never offered.
+skipped_version() {
+    sed -n 's/^from=//p' "${RECORD}" 2>/dev/null | head -1
+}
+
+# What an update is when bootc says "No changes", or nothing when there is
+# none. $1 is the image the console follows.
+#
+# ONCE A CONSOLE HAS ROLLED BACK, cachedUpdate IS NOT ASKED. "No changes"
+# means only that the newest image is stored, and the version rolled back
+# from still is; cachedUpdate is whatever an older check found and is never
+# cleared. The registry says which version is the newest.
+waiting_version() {
+    local newest
+    if [[ -z "$(skipped_version)" ]]; then
+        unstaged_version
+        return
+    fi
+    newest=$(image_label "$1" org.opencontainers.image.version) || return 1
+    [[ "${newest}" == "$(bootc status --json | jq -r '.status.booted.image.version // empty')" ]] ||
+        echo "${newest}"
+}
+
 # Bytes this console would fetch for the image at $1.
 bytes_needed() {
     local ref="$1" raw digest
@@ -129,8 +197,13 @@ bytes_needed() {
 # index to this machine's image itself. Whether the console's server has it
 # is the console's to say, not root's: root never talks to RomM.
 romm_needed() {
+    image_label "$1" cabinetos.romm-needed
+}
+
+# The label $2 of the image at $1, or nothing when it has none.
+image_label() {
     skopeo inspect --config "docker://$1" \
-        | jq -r '.config.Labels["cabinetos.romm-needed"] // empty'
+        | jq -r --arg label "$2" '.config.Labels[$label] // empty'
 }
 
 do_check() {
@@ -156,12 +229,29 @@ do_check() {
     rm -f "${log}"
     echo "${out}"
 
+    local waiting=""
+    ref=$(booted_ref)
     if grep -q '^No changes in' <<<"${out}"; then
-        say state=uptodate
+        log=$(mktemp)
+        if ! waiting=$(waiting_version "${ref}" 2>"${log}"); then
+            say state=failed "reason=$(reason_of "${log}")"
+            cat "${log}" >&2
+            rm -f "${log}"
+            return 1
+        fi
+        rm -f "${log}"
+        if [[ -z "${waiting}" ]]; then
+            say state=uptodate
+            return 0
+        fi
+        echo "${waiting} is downloaded but not staged: offered again" >&2
+    fi
+    version="${waiting:-$(sed -n 's/^ *Version: *//p' <<<"${out}" | head -1)}"
+    if [[ -n "${version}" && "${version}" == "$(skipped_version)" ]]; then
+        echo "${version} is the one rolled back from: skipped" >&2
+        say state=skipped "version=${version}"
         return 0
     fi
-    version=$(sed -n 's/^ *Version: *//p' <<<"${out}" | head -1)
-    ref=$(booted_ref)
     size=$(bytes_needed "${ref}") || size=0
     # NOT KNOWING WHAT IT NEEDS IS NOT OFFERING IT. A label that cannot be
     # read fails the check, rather than offer a download the console would
@@ -251,15 +341,35 @@ do_download() {
         rm -f "${log}"
         return 1
     fi
+    local waiting=""
     if grep -q '^No changes in' "${log}"; then
-        rm -f "${log}"
         local staged
         staged=$(staged_version)
-        if [[ -n "${staged}" ]]; then say state=ready "version=${staged}"
-        else say state=uptodate; fi
+        if [[ -n "${staged}" ]]; then
+            rm -f "${log}"
+            say state=ready "version=${staged}"
+            return 0
+        fi
+        if ! waiting=$(waiting_version "${ref}" 2>"${log}"); then
+            say state=failed "reason=$(reason_of "${log}")"
+            cat "${log}" >&2
+            rm -f "${log}"
+            return 1
+        fi
+        if [[ -z "${waiting}" ]]; then
+            rm -f "${log}"
+            say state=uptodate
+            return 0
+        fi
+        echo "${waiting} is downloaded but not staged: staging it" >&2
+    fi
+    version="${waiting:-$(sed -n 's/^ *Version: *//p' "${log}" | head -1)}"
+    if [[ -n "${version}" && "${version}" == "$(skipped_version)" ]]; then
+        echo "${version} is the one rolled back from: not fetched" >&2
+        rm -f "${log}"
+        say state=skipped "version=${version}"
         return 0
     fi
-    version=$(sed -n 's/^ *Version: *//p' "${log}" | head -1)
     size=$(bytes_needed "${ref}") || size=0
     if ! romm=$(romm_needed "${ref}" 2>"${log}"); then
         say state=failed "reason=$(reason_of "${log}")"
@@ -286,11 +396,11 @@ do_download() {
     bootc upgrade --progress-fd 3 3> >(read_progress "${phase}") >"${log}" 2>&1 &
     local pid=$!
 
-    local last="" still=0 stalled=0 since="" wr0=0
+    local last="" still=0 stalled=0 since="" wr0=0 limit="${STALL_SECONDS}"
     say state=downloading "version=${version}" done=0 "total=${size}"
     while kill -0 "${pid}" 2>/dev/null; do
         sleep "${TICK}"
-        local now cpu rd wr p d t
+        local now cpu rd wr p="" d="" t=""
         read -r cpu rd wr <<<"$(activity "${pid}")"
         now="${cpu} ${rd} ${wr}"
         if [[ "${now}" == "${last}" ]]; then
@@ -299,14 +409,18 @@ do_download() {
             still=0
         fi
         last="${now}"
-        if (( still >= STALL_SECONDS )); then
-            echo "nothing moved for ${STALL_SECONDS}s: stopping" >&2
+        read -r p d t < "${phase}" 2>/dev/null
+        # Installing never goes back to downloading, so the longer limit,
+        # once reached, holds to the end (STAGING MAY BE QUIET, above).
+        [[ "${p}" == installing ]] && limit="${INSTALL_STALL_SECONDS}"
+        if (( still >= limit )); then
+            echo "nothing moved for ${limit}s: stopping" >&2
             stalled=1
             # Children first, so skopeo does not outlive bootc.
             tree_of "${pid}" | tac | xargs -r kill -TERM 2>/dev/null
             break
         fi
-        read -r p d t < "${phase}" 2>/dev/null || continue
+        [[ -n "${p}" ]] || continue
         if [[ "${p}" == installing ]]; then
             if [[ -z "${since}" ]]; then since=$(date +%s); wr0="${wr}"; fi
             say state=installing "version=${version}" "since=${since}" \
@@ -340,4 +454,80 @@ do_download() {
     say state=ready "version=${staged}"
 }
 
-if [[ "${OP}" == check ]]; then do_check; else do_download; fi
+# ---------------------------------------------------------------------------
+# rollback
+# ---------------------------------------------------------------------------
+
+# Whether version $1 is older than $2. Dates and a build number, so the order
+# `sort -V` gives; 2026.12.22 is older than 2026.12.22.1.
+older() {
+    [[ -n "$1" && -n "$2" && "$1" != "$2" && "$(printf '%s\n' "$1" "$2" | sort -V | head -1)" == "$1" ]]
+}
+
+rollback_failed() {
+    echo "rollback: $1" >&2
+    say state=failed "reason=$1"
+}
+
+# THE VERSION BEFORE THIS ONE STARTS NEXT. The session asks for the restart
+# once this says rolledback. A download waiting for a restart is thrown away
+# by bootc, which is what was agreed.
+#
+# LOOKED AT AGAIN HERE, not taken from the row: `bootc rollback` swaps the
+# two versions whichever way round they are, so run a second time, or on a
+# console started on its older version from the boot menu, it would put the
+# bad one back.
+do_rollback() {
+    say state=rollingback
+    local status from to sum log
+    status=$(bootc status --json) || { rollback_failed "bootc status failed"; return 1; }
+    from=$(jq -r '.status.booted.image.version // empty' <<<"${status}")
+    to=$(jq -r '.status.rollback.image.version // empty' <<<"${status}")
+    if [[ "$(jq -r '.status.rollbackQueued // false' <<<"${status}")" == true ]]; then
+        if [[ "$(skipped_version)" == "${from}" ]] && older "${to}" "${from}"; then
+            say state=rolledback "version=${to}"
+            return 0
+        fi
+        rollback_failed "The other version already starts next"
+        return 1
+    fi
+    older "${to}" "${from}" || { rollback_failed "No older version"; return 1; }
+    # AN OLDER VERSION WITHOUT THIS FEATURE would offer the bad one again at
+    # its first check. Its own rollback unit is the sign that it has it
+    # (rollback::offer looks for the same file).
+    sum=$(jq -r '.status.rollback.ostree | "\(.checksum).\(.deploySerial)"' <<<"${status}")
+    compgen -G "${DEPLOYMENTS}/*/deploy/${sum}/usr/lib/systemd/system/cabinetos-update-rollback.service" >/dev/null ||
+        { rollback_failed "The older version cannot skip one"; return 1; }
+
+    # WRITTEN FIRST, so there is no moment at which the older version starts
+    # with nothing saying what to skip. Put back as it was if bootc refuses.
+    mkdir -p "$(dirname "${RECORD}")"
+    rm -f "${RECORD}.before"
+    [[ -e "${RECORD}" ]] && cp "${RECORD}" "${RECORD}.before"
+    if ! { printf 'from=%s\nto=%s\nat=%s\n' "${from}" "${to}" "$(date +%s)" > "${RECORD}.new" &&
+        chmod 0644 "${RECORD}.new" && sync "${RECORD}.new" && mv -f "${RECORD}.new" "${RECORD}"; }; then
+        rollback_failed "Could not write what to skip"
+        return 1
+    fi
+
+    log=$(mktemp)
+    # Read back, not assumed: what bootc now says is what starts next.
+    if ! bootc rollback >"${log}" 2>&1 ||
+        [[ "$(bootc status --json | jq -r '.status.rollbackQueued // false')" != true ]]; then
+        cat "${log}" >&2
+        if [[ -e "${RECORD}.before" ]]; then mv -f "${RECORD}.before" "${RECORD}"; else rm -f "${RECORD}"; fi
+        rollback_failed "$(reason_of "${log}")"
+        rm -f "${log}"
+        return 1
+    fi
+    cat "${log}"
+    rm -f "${log}" "${RECORD}.before"
+    echo "rolled back from ${from} to ${to}, at the next start"
+    say state=rolledback "version=${to}"
+}
+
+case "${OP}" in
+    check) do_check ;;
+    download) do_download ;;
+    rollback) do_rollback ;;
+esac

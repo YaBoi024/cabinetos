@@ -30,19 +30,34 @@ status here to Built.
   right, both on screen. Moving through the list changes the right side at
   once. Settings is the one screen allowed to differ from Cabinet's shape.
   **Built.**
-- **Eight categories:** Accounts, Controllers, Network, Streaming,
-  Display and Sound, Storage, System, About. **Built.** Remote Play was
+- **Nine categories:** Accounts, Controllers, Network, Streaming,
+  Display, Sound, Storage, System, About. **Built.** Remote Play was
   added as its own section, a highlight (MMagTech, 2026-10-07, #286).
-  Streaming is that section, shared with LinkUp (#654) so the list stays
-  at eight.
+  Streaming is that section, shared with LinkUp (#654). Sound became its
+  own category once it had three rows (2026-12-04,
+  [decisions/2026-12-04-sound-themes.md](decisions/2026-12-04-sound-themes.md)).
 - **A plain background in the signed-in person's colour, no game art**,
-  because it is a screen of text (Color, under Display and Sound). **Built.**
+  because it is a screen of text (Color, under Display). **Built.**
 - **Every row is built,** except what belongs to a feature that is off, which
   shows only its switch (LinkUp's Server). A row with nothing to do right now
   is dimmed and focus skips it, with no explanation (`Disabled` in `settings.h`; MMagTech:
   "just gray out the menu option"). **Built.**
 - **Changing category cross-fades the rows**, about 150 ms, no movement.
   **Built.** MMagTech on the TV, 2026-09-24: good.
+- **A row that comes or goes while Settings shows glides,** and so does an
+  answer in a panel opened from it (Controllers, Light guns, Wi-Fi, Add a
+  controller):
+  the rows that stay slide to their new places, a new one fades in at its
+  own, one that goes fades out where it was, and a panel grows or shrinks
+  with them about its middle. The rows above a change in Settings never
+  move. The same glide as Home's rows and the Library's tiles, for every row
+  by one rule (docs/decisions/2026-11-28-settings-rows-glide.md). They used
+  to appear and go in one frame, the rows below jumping. **Built.**
+- **A panel shows six rows, and past six a thin bar on its right edge** says
+  there is more, the one Downloads has, in every such list (Wi-Fi, Credits,
+  Dark hours, Hidden systems). It follows the list as it moves, eases to its
+  new length as a row comes or goes, and fades out as seven become six. The
+  pause menu's own lists have none (#886). **Built.**
 - **No emulator settings page.** Emulator options are either covered by
   Picture quality, set once by us and never shown, or live in the pause menu
   (see below).
@@ -69,9 +84,9 @@ status here to Built.
 - **Add an account** is in Settings and in the account button's panel.
   **Built.**
 - **The first account from setup owns the console.** **Built.**
-- **One PIN, set by the owner.** With no PIN, every account can do everything.
-  With a PIN, these ask for it instead of disappearing, so the owner can act
-  while a child is signed in:
+- **The owner's PIN protects the console.** With none, every account can do
+  everything. With one, these ask for it instead of disappearing, so the owner
+  can act while a child is signed in:
   - Wi-Fi changes
   - Sign out and Change server address
   - Adding an account, and removing one
@@ -85,17 +100,20 @@ status here to Built.
   panel and from Settings alike. MMagTech, 2026-09-24: otherwise anyone
   holding the controller can add themselves. With no PIN, anyone can add one,
   like everything else.
-  The same PIN stops anyone switching into the owner's account. **Built, #57**
-  (a centred number pad; five wrong tries lock it for 30 seconds).
-- **Only the owner sees the PIN's controls.** Signed in as the owner:
-  Set a PIN, or Change PIN and Turn off PIN. Anyone else sees one row, "PIN",
-  On ("Set by MMagTech") or Off ("Only MMagTech can set one"), with nothing
-  to press. MMagTech, 2026-09-24. **Built.**
-- **One PIN, not one per person**, kept after comparing consoles on
-  2026-09-24: PlayStation and Xbox let each person lock their own account;
-  Nintendo and Apple TV have only the one console PIN, as Cabinet had.
-  **Later, if wanted:** an optional lock per account that guards switching
-  into it, added beside the owner PIN without changing it.
+  **Built, #57** (a centred number pad; five wrong tries lock it for 30
+  seconds).
+- **One PIN a person, and only your own.** Anyone but Guest can Set a PIN, or
+  Change PIN and Turn off PIN, for themselves. It is asked when somebody picks
+  them, at Who's playing? or in the bar's list, and nobody but the owner is
+  asked for theirs in Settings. The line under the row says which it does.
+  Who's playing?, Guest and the code for a forgotten PIN:
+  [the decision](decisions/2026-12-25-whos-playing-pins-and-guest.md).
+  **Built.**
+- **Guest**, one of them, off until added: Add an account asks "RomM user" or
+  "Guest user" until there is one. Added with no PIN set, it says "You don't
+  have a PIN" / "A guest can switch to your account." and offers one. Guest
+  sees neither the PIN's rows, RetroAchievements, LinkUp nor Hidden systems.
+  **Built.**
 - **Dropped: offering a PIN when the second account is added.** Built and
   tried on 2026-09-24, then removed. If the owner is signed in and someone
   else has the controller, that person could answer the offer and set a PIN
@@ -130,7 +148,7 @@ status here to Built.
   **Softcore only**: nothing hardcore is built, hidden or otherwise (decided
   2026-10-05). **Built on `retroachievements`, judged on the TV 2026-10-06.**
 - **Background colour per account**, so the console takes on the colour of
-  whoever is signed in: the Color row, under Display and Sound (sixteen
+  whoever is signed in: the Color row, under Display (sixteen
   choices). The boot screen stays purple. **Built, #75 ("Background colour
   per account"), in pull request #131 ("Home fixes, Home in the top bar,
   Appearance and Color").**
@@ -149,12 +167,21 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   is still on, and gets it back when it returns (known by its serial, the
   Bluetooth address). **If every pad goes off, the first one back is player
   1.** Leaving the game closes up any number still held.
+- **Whoever presses Play leads the game** (MMagTech 2026-12-05,
+  [decisions/2026-12-05-whoever-presses-play-leads.md](decisions/2026-12-05-whoever-presses-play-leads.md)):
+  the controller that started it is player 1 for that game and trades
+  places with the old player 1; nobody else moves. **A guitar's start puts
+  the guitars first** (#782): the guitar that pressed Play is player 1, any
+  other guitar next, then the other controllers. Guitar Hero hears only
+  player 1 in a song. A light gun's, a Wii Remote's, a key's or a fifth
+  controller's start changes nothing. The numbers go back as they were when
+  the game ends.
 - **One row, "Controllers", "3 connected" (or "None"), opening a panel**,
-  as Wii Remotes does (MMagTech on the TV, 2026-10-10: three pads, a row
+  as Wii controllers does (MMagTech on the TV, 2026-10-10: three pads, a row
   each, filled the page and a fourth pushed Rumble and the shortcuts off
   it). The panel: **a row per controller, its name with "Player 1" as the
-  value**, then **Add a controller**. It follows pads connecting, going and
-  swapping while open, and every question in it goes back to it. The rows,
+  value**, then **Add a controller**. It follows pads connecting and going
+  while open, and every question in it goes back to it. The rows,
   as when they were on the page: the
   shape of every other setting. (Built first as "Player 1" over the name;
   MMagTech: nothing said the number could be changed.) **The pad last
@@ -166,10 +193,45 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   "Nintendo Switch Pro Controller", and that is right: it is in Switch mode.
   (Naming pads after their maker, from the Bluetooth address, was built and
   taken back out the same day; MMagTech preferred what the pad says.)
-- **Pressing a pad in the panel: "Make player N"** for each other pad (the two swap; a
-  preferred pad keeps its number while both stay on) **and Forget** for a
-  Bluetooth pad, with "Forget <name>?" and Cancel focused. No PIN. A lone
-  wired pad has nothing to press.
+- **Pressing a Bluetooth pad in the panel: Forget and Cancel**, with
+  "Forget <name>?" and Cancel focused. No PIN. A wired pad has nothing to
+  press. (A "Make player N" that swapped two pads' numbers went on
+  2026-12-05: whoever presses Play leads the game.)
+- **Light guns: one row, "2 connected", opening a panel, under Wii
+  controllers** (#575 rules 2 and 11; MMagTech, 2026-11-28), only while a Sinden
+  light gun is plugged in, and working as Wii controllers does. (Built first as
+  a row per gun at the end of the Controllers panel, with the guns' two
+  settings as the last two rows of this section.) The rows above it never
+  move as it comes and goes, measured on 4K captures; the rows under it
+  glide down one or back up, as every row that comes or goes does (above),
+  and the row in focus keeps focus. **Built; judged on the TV 2026-11-28.**
+  A gun back within 3 seconds, a USB drop, is still counted, so a drop moves
+  nothing; a gun unplugged takes the row away after them, and focus on it
+  passes to the row that takes its place, or to the one above it when none
+  follows, never to the top: a drop took the row from under the focus,
+  which stayed on the row that took its place as the gun came back (the
+  light guns' audit, finding 12, 2026-11-29). **Built; not judged on the TV.**
+  - **The panel: a row per gun plugged in, "Light gun" with "Player 1" or
+    "Player 2"**, gun 1 first, then Recoil and Calibrate
+    (below): the rows showing a value on the right together, the one that
+    opens a screen last (MMagTech on the TV, 2026-11-28). It follows the guns while it is open, focus staying on
+    its gun, a drop's 3 seconds changing nothing, and closes when the last
+    one is unplugged, as its row goes.
+  - **The guns are numbered as the pads are**, by the same rules above
+    (MMagTech, 2026-11-28): outside a game the guns in are 1 and 2 in the
+    order they came, so a lone gun is player 1; during a game a gun that
+    goes keeps its number while the other is in. A gun back within 3
+    seconds, a USB drop, was never away. The gun last pressed has the dot,
+    as a pad does, which is how the two guns are told apart. Pressing one:
+    **"Make player N"** swaps gun 1 and gun 2, offered while both are in; a
+    gun alone has nothing to press. Like a pad's swap it holds while both
+    stay in, and is not kept for the next start, where guns found together
+    are numbered by their USB ports
+    (docs/decisions/2026-11-28-light-guns-numbered-as-controllers.md).
+  - A gun is never a pad's player (rule 3), so a gun and a pad can both say
+    "Player 1". The Controllers row counts the pads alone. A gun pressed
+    while Add a controller is open moves in it, as a pad already on does,
+    and does not close it.
 - **Add a controller** (#65): **a window over Settings, like Wi-Fi's**, no
   PIN. (First run's full pairing screen was built for it first and
   compared: it felt like leaving Settings. First run keeps that screen.)
@@ -215,10 +277,24 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   fades in as the others slide aside; one switching off fades out, then
   the rest close up. A long name gives way (shortened with "…") rather
   than the row running into Settings.
+  - **The light guns** (#575): left of the pads, "G1" then "G2" for each
+    Sinden gun plugged in, in the same letters and grey as "P1"; a gun has
+    no battery. They come and go as the pads do (MMagTech, 2026-11-28): a
+    gun plugged in fades in where it goes while the others slide aside,
+    one unplugged fades out, then the rest close up, a gun's number closing
+    up with them as a pad's does. A gun back within 3 seconds, a USB drop,
+    was never away, so its mark stays through a drop (the light guns'
+    audit, 2026-11-29). Offline and the
+    download ring, left of the row, move left past a gun as they do past a
+    pad. While someone streams the guns leave the row, as the Wii Remotes
+    do.
   - **Which pads show one:** any whose Linux driver reports its battery,
-    which covers Xbox, Switch-type (an 8BitDo in Switch mode included),
-    PlayStation and Steam pads; Wii Remotes, read by the console itself;
-    and a few more through SDL. **Which do not:** a pad whose driver says
+    which covers Xbox over classic Bluetooth, Switch-type (an 8BitDo in
+    Switch mode included), PlayStation and Steam pads; Wii Remotes, read by
+    the console itself; a few more through SDL; and a Bluetooth LE pad
+    that sends its battery on Bluetooth's Battery Service, such as an Xbox
+    Series pad, read from bluez once a minute, never with a bolt (#815).
+    **Which do not:** a pad whose driver says
     nothing (an 8BitDo Lite 2 in its own mode, most wired pads and clones)
     and every pad from Remote Play, whose stand-in reports a battery that
     is not the real pad's. They show their label alone, so you still see
@@ -233,12 +309,17 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
     draws nothing over those while they play. Not during a Steam game
     (the console app is not running then).
 - **A playing pad dropping out opens the pause menu**, as on Switch and
-  Apple TV (MMagTech: yes). Any pad can resume.
+  Apple TV (MMagTech: yes). Any pad can resume. **Playing means used in
+  that game** (MMagTech, 2026-11-28): a pad that has pressed no button and
+  moved no stick or trigger past the dead zone since the game started goes
+  off without pausing it, in every game, an emulator of its own included.
+  A controller lying unused that went to sleep had paused a two-gun game.
 - **Rumble: Off / On, on by default** (#149, decided with MMagTech
   2026-09-27: match Cabinet). One switch for the console, every pad and
   every system with motors: N64's Rumble Pak, PlayStation's DualShock (PS1
   and PS2), GameCube, Dreamcast's Puru Puru Pack, Game Boy rumble carts.
-  Below Add a controller, above In-game shortcuts. Motors stop in the pause
+  Below Wii controllers, and Light guns while a gun is in, above In-game
+  shortcuts. Motors stop in the pause
   menu, while a state loads, during rewind and when the game ends; every
   send lasts 250 ms and is renewed while it holds, so a crash cannot leave
   a pad buzzing. Pads without motors ignore it.
@@ -253,6 +334,58 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   pad. B cancels. A button games or the shortcuts need is ignored, and it goes
   on listening; Select, Start, L3 and R3 are refused, and the row says why
   ("Games use Select"). **Built.**
+- **The light guns' two settings, in the Light guns panel after the guns**
+  (#575 rule 2), since with no gun neither does anything. Named Calibrate
+  and Recoil on the TV (MMagTech, 2026-11-28): inside the Light guns panel,
+  "Light gun" again only repeated the panel's name. The gun rows keep "Light
+  gun", as the Wii controllers panel's rows say "Wii Remote". **Built; judged on
+  the TV 2026-11-28.**
+  - **Calibrate** opens the calibration screen over the panel,
+    which is still there when it closes: black, the
+    border around it, a target at its middle, and a crosshair for each gun
+    plugged in, in its own colour, where it points, once Sinden's software
+    aims it: it runs only in a light-gun game and on this screen, so from
+    the menus about three seconds after the screen opens. Two
+    steps, in order, each named. Step 1 of 2, "Setting the camera for this
+    room": "Keep aiming at the target." Once a gun has been aimed at the
+    screen a second the console tries its camera at eleven exposures, about
+    four seconds, the target's outer ring filling in the gun's colour, its
+    crosshair kept, a little dimmed, where it was last seen meanwhile, and
+    keeps the middle of those it saw the border at, for that gun and TV; a
+    gun that has not seen the screen for three seconds has its camera tried
+    the same way. Then the target's middle becomes a check,
+    "Camera set for this room", and step 2. Or "Couldn't see the screen", or
+    "Couldn't set the camera" when the console could not reach the camera or
+    it refused a setting, and "Pull the trigger to try again". Step 2 of 2,
+    "Check your aim": "Look down your sights at the target. If the crosshair
+    isn't on it, hold the D-pad left for 3 seconds." The hold fills the
+    target's ring in the gun's colour over the three seconds; once Sinden's
+    software holds the gun's aim at the middle, "Line up your sights on the
+    target and pull the trigger."; when it sets it, "Aim set" with the check.
+    "Pull the trigger to finish" (Press (A) to finish to a pad): the check
+    for half a second, then the screen fades out as the pause menu does. The
+    pump or B leaves. A gun's D-pad held left three seconds, Sinden's own
+    calibration, opens the same screen at step 2 over a light-gun game, a
+    core's or an emulator of its own's, which it pauses, with no step 1
+    after it: the camera is kept and followed in play, and Sinden's
+    software, running there, calibrates on the same hold. Never in the
+    menus, where the D-pad only moves through them and this row opens the
+    screen, nor over any other game. In a game nothing says so; this screen
+    and the wiki do
+    (docs/wiki/light-guns.md;
+    docs/decisions/2026-11-28-light-gun-calibration-screen.md). Approved by
+    MMagTech in its words, 2026-11-28, after two earlier forms confused him
+    at the TV. The console
+    also keeps the camera at that exposure while a gun game plays, and tries
+    again by itself when the gun keeps losing the border
+    (docs/decisions/2026-11-28-light-gun-camera-sets-itself.md).
+  - **Recoil: Off / On, off by default**, flipped in place by a
+    press (rule 14;
+    docs/decisions/2026-11-02-sinden-software-in-the-image.md). On is the
+    same in every game: a tap kicks once and a hold keeps kicking. It reaches
+    the guns a few seconds later, in the menus too: Sinden's software reads it
+    only as it starts and the gun keeps what it was last given, so each gun's
+    copy runs again to load it.
 
 ## Network
 
@@ -329,6 +462,27 @@ Decided with MMagTech 2026-09-26, from the things people will actually do.
   firewall lets devices on Tailscale reach Sunshine's ports and nothing else
   (zone `cabinetos-tailscale`); the console's own connections out, to RomM,
   are not limited by it. NetworkManager leaves its interface alone.
+
+- **Game events** (#716; `docs/decisions/2026-11-15-game-events.md`): the
+  console tells one app in the owner's home (n8n, Home Assistant, Node-RED)
+  what is happening in a game, and that app does the rest. One row, the
+  last in Network, under Tailscale; console-wide (`game_events_address` in
+  `config/settings.json`, and `game_events_off` while it is turned off), off
+  for every console to start. **No address yet:** pressing it (PIN if set)
+  opens the keyboard with `http://`
+  already in it. Done sends the test message ("Checking…" in the field, 700 ms
+  at least). If the app answers, the address is saved and the row shows its
+  host ("n8n.local"); if not, the field says why and keeps what was typed:
+  "Not on your home network", "Can't connect", "It answered with an error
+  (404)" or "Its certificate isn't trusted. Use http:// at home." **With an
+  address:** pressing it (PIN if set) opens a panel titled with the address:
+  Turn off (Turn on while it is off), Change address, Cancel. Turn off keeps
+  the address and the row reads Off; Turn on needs no typing and knocks with
+  the test message first, as at start-up. The RomM server row's shape, and
+  nothing else anywhere on the console. The messages
+  and the rules they keep (home addresses only, a knock on every network,
+  nothing kept for later) are `frontend/src/gameevents.h`. **Built, #716.**
+
 - **Addresses are automatic only.** A fixed address is set on the router.
   **Dropped: manual IP**, unless people ask, then it is one "Advanced" page.
 - **RomM server** is one row showing the address. Pressing it (PIN if set)
@@ -500,8 +654,11 @@ Network, since 2026-11-15.
     off at "Turn off screen after". **When it goes off, the stream ends
     first**, as Quit in Moonlight would end it, whether a device is still
     connected or left without quitting; joining again starts a new stream
-    and lights the TV. A game in play never goes off, so it is never cut
-    off. MMagTech, 2026-10-09. **Built on `asleep-stream`.**
+    and lights the TV. MMagTech, 2026-10-09. While a device streams, a
+    game in play is timed as a menu, so an untouched stream ends mid-game
+    too and the game waits paused
+    (docs/decisions/2026-12-18-an-untouched-stream-ends-mid-game.md).
+    **Built on `asleep-stream`.**
 - **No quality setting.** Moonlight has its own on each device, and the right
   value depends on that device's connection, which the console cannot know.
   Codec, resolution and frame rate are the client's.
@@ -525,9 +682,10 @@ Network, since 2026-11-15.
   changes.
 - **The handover** (MMagTech, 2026-10-07). A device connecting takes the
   players, its controllers 1, 2... in the order they came; the console's own
-  are set aside, menus included. When it leaves, or drops, the console's
-  have their numbers back. **A running game pauses at each handover**, and
-  whoever takes over presses Resume. Every system.
+  are set aside, menus included. Wii Remotes and light guns too: neither
+  presses the menus nor opens the pause menu (#897). When it leaves, or drops,
+  the console's have their numbers back. **A running game pauses at each
+  handover**, and whoever takes over presses Resume. Every system.
 - **Wii Remote games during a stream**: greyed, "Needs a Wii Remote" (the
   paired Remote is by the TV, the person streaming is not); one already
   running stays paused, its menu without Resume, until the stream ends.
@@ -546,7 +704,7 @@ Network, since 2026-11-15.
   hand does not stop play. No "Remote Play in progress" screen (whatever the
   TV shows is what the stream carries), no CEC adapter, no dummy plug.
 
-## Display and Sound
+## Display
 
 - **Picture** (picture quality): Performance, Balanced or Quality for the
   whole console, and a game's pause menu can override it for that game with a
@@ -558,7 +716,10 @@ Network, since 2026-11-15.
   start (#63 phase 2); after that it is theirs. Record: PROJECT.md, the #63
   decisions of 2026-10-02 and 2026-10-04.
 - **Appearance:** Standard, Dark or Scheduled, the console's, in
-  `config/settings.json`. Dark turns the menus down, never the game.
+  `config/settings.json`. Dark turns the menus down, never the game: the
+  background, and every surface on it to 55% by one rule (`look::sheen`),
+  with text, covers, focus and the boxes of a panel's buttons and rows as
+  they are.
   Scheduled adds one **Dark hours** row (8 PM to 7 AM to start) that opens
   the question panel: From and Until, then the hours. **Built on
   `home-and-appearance`, #129.**
@@ -590,6 +751,27 @@ Network, since 2026-11-15.
 - **HDMI-CEC: dropped.** No adapter will be bought to test with, and standby
   already covers what it was for. This reverses the earlier "CEC is a
   requirement".
+
+## Sound
+
+- **Interface sounds:** one row changed with left and right: Off, Quiet,
+  Medium, Loud, and remembered in `config/settings.json`. Left and right
+  change it; Back returns to the list. Judged on the TV 2026-09-24.
+  **Built, #62.**
+- **Sounds:** what the menus sound like, at the Interface sounds level:
+  **Clicks** (to start, the console's sounds as they always were), or a
+  theme, **Cosmic**, **Marimba**, **Dreamy**, **Chiptune** or **Twinkle**.
+  A theme plays a short tune per screen, a note for each move, and every
+  other sound (choose, back, the end of a row, a letter jump, a key) in its
+  own voice. The signed-in person's, stored with their account like Color.
+  Each step plays a sample. A theme's name is one word. Tuned and named by
+  MMagTech on the TV, 2026-12-04.
+- **Achievement sound** (#74): the chime with a RetroAchievements unlock, its
+  own row with the same four levels, **not** tied to Interface sounds
+  (MMagTech, 2026-10-06). Shown only to somebody signed in to
+  RetroAchievements. Console-wide, in `config/settings.json`, like Interface
+  sounds. Each step plays the chime at that level. **Built on
+  `retroachievements`, judged on the TV 2026-10-06.**
 
 ## Storage
 
@@ -899,12 +1081,27 @@ Network, since 2026-11-15.
   - **Afterwards:** on the first start after an update, the booted version is
     compared with the one installed. Match: the pill "Updated to
     2026.09.28". Not: "Update didn't apply".
+  - **Roll back to 2026.12.22.4** (#862): a row under System update, shown
+    only when the version before this one is still on the console, is older,
+    and can roll back too. The PIN when one is set, then "Roll back to
+    2026.12.22.4?" / "The console restarts." / **Restart** · Cancel, focus on
+    Cancel. Restart is the Power menu's. If it cannot, the pill says
+    "Couldn't roll back". The version left is skipped: while it is the
+    newest, System update says "Skipped 2026.12.23" and offers nothing, and
+    nothing on the console takes it. The next version is offered as usual,
+    and after it the row is back. An update waiting for a restart is thrown
+    away. The first start afterwards says once on Home, "Restored
+    2026.12.22.4" / **Diagnostic report** · Close, and the report names both
+    versions
+    (`docs/decisions/2026-12-22-roll-back-and-the-boot-menu.md`).
   - **Root:** the session runs as `cabinet`, so the image carries
-    `/usr/libexec/cabinetos-update` (`check`, `download`), run by two oneshot
-    units, `cabinetos-update-check.service` and
-    `cabinetos-update-download.service`, and a polkit rule,
+    `/usr/libexec/cabinetos-update` (`check`, `download`, `rollback`), run by
+    a oneshot unit each, `cabinetos-update-check.service`,
+    `cabinetos-update-download.service` and
+    `cabinetos-update-rollback.service`, and a polkit rule,
     `61-cabinetos-update.rules`, that lets `cabinet` at the console (not over
-    SSH) START those two units and nothing else. The answer is one file,
+    SSH) START those units, and the one that marks a good start for the boot
+    menu, and nothing else. The answer is one file,
     `/run/cabinetos-update/status`, key=value lines, which the frontend reads
     twice a second. **Proved from the TV on 2026-09-25**: pressed, started,
     checked as root, answered, in 0.75 s.
@@ -961,7 +1158,8 @@ Network, since 2026-11-15.
   seconds, same digest, same version (`ci/promote-tested.sh`). Documentation
   does not count (#156): `.md` files and `docs/` are not in the image, so a
   handover written after the testing push still promotes; `docs/LICENCES.md`
-  is in the image and does count, and a change to it alone builds. Otherwise it
+  is in the image and does count, and a change to it alone builds. Nor does
+  `fork-kit/` count, which is never in the image (#860). Otherwise it
   builds, as before. **The rule: push the final commit of a branch to
   `testing`, judge it, then merge.** A pull request to `main` builds no
   image (what it runs: CONTRIBUTING.md, "What CI checks on your pull
@@ -974,27 +1172,16 @@ Network, since 2026-11-15.
   the Start menu and the row goes. Odd company for System update, and the
   least odd place (MMagTech, 2026-10-03). **Built on `steam-handoff`.**
 
-- **Developer access**: moved to About, below (it is About's last row).
+- **Hidden systems · 3** (#886,
+  [decisions/2026-12-25-hide-a-system.md](decisions/2026-12-25-hide-a-system.md)),
+  only while the signed-in person has hidden a system, as Steam's row is, with
+  how many. No PIN. Pressing it opens a panel with each one, A to Z, "Show" on
+  the right: **A** brings that one back at once and the panel stays open, on
+  the row that took its place. With the last it closes and the row goes.
+  Hiding is **Y** on a system's tile in the Library, which asks first.
+  **Built.**
 
-- **Game events** (#716; `docs/decisions/2026-11-15-game-events.md`): the
-  console tells one app in the owner's home (n8n, Home Assistant, Node-RED)
-  what is happening in a game, and that app does the rest. One row, above
-  Diagnostic report; console-wide (`game_events_address` in
-  `config/settings.json`, and `game_events_off` while it is turned off), off
-  for every console to start. **No address yet:** pressing it (PIN if set)
-  opens the keyboard with `http://`
-  already in it. Done sends the test message ("Checking…" in the field, 700 ms
-  at least). If the app answers, the address is saved and the row shows its
-  host ("n8n.local"); if not, the field says why and keeps what was typed:
-  "Not on your home network", "Can't connect", "It answered with an error
-  (404)" or "Its certificate isn't trusted. Use http:// at home." **With an
-  address:** pressing it (PIN if set) opens a panel titled with the address:
-  Turn off (Turn on while it is off), Change address, Cancel. Turn off keeps
-  the address and the row reads Off; Turn on needs no typing and knocks with
-  the test message first, as at start-up. The RomM server row's shape, and
-  nothing else anywhere on the console. The messages
-  and the rules they keep (home addresses only, a knock on every network,
-  nothing kept for later) are `frontend/src/gameevents.h`. **Built, #716.**
+- **Developer access**: moved to About, below (it is About's last row).
 
 - **Diagnostic report** (#195, built 2026-10-10; docs/PROJECT.md,
   open question 41). One row, no PIN. Pressing it opens a screen, "Creating…"
@@ -1032,13 +1219,14 @@ Network, since 2026-11-15.
 - **How to** (#314, built 2026-10-10, judged on the TV): the controls, in
   Settings' own shape, a section per row on the left and its lines as rows
   on the right, nothing to press. In a game (pause menu by both sticks, a
-  Wii Remote's HOME, Remote Play's Select; leaving; the Power menu),
+  Wii Remote's HOME, a light gun's rear right button, Remote Play's Select;
+  leaving; the Power menu),
   Systems (what works in one kind of game only: an arcade game's own
   settings, the DS and 3DS screens and touch screen, the DS lid, the PS1
   analog button; split out of In a
   game on 2026-10-25, #577), Shortcuts (always shown; off, the first line says where to turn them on
   and the rest are greyed; the button named is the one set for the pad in
-  hand), Menus, Steam (Switch to Steam; back by Steam's Switch to Desktop),
+  hand), Menus (hiding a system among them), Steam (Switch to Steam; back by Steam's Switch to Desktop),
   Controllers (Add a controller; a Wii Remote's red sync button), Drives
   (Eject before unplugging), Wiki (the address as a row, and under it a QR
   code with the cabinet in its middle, made once by tools/make-wiki-qr.py).
@@ -1148,7 +1336,9 @@ right there and the choice is about a system:
   on by default; the glow has no row and is always on at Strong. The
   shaders are in docs/PROJECT.md, *Shaders, and the glow around the
   picture*, and the glow in
-  docs/decisions/2026-10-04-glow-always-on-at-strong.md.
+  docs/decisions/2026-10-04-glow-always-on-at-strong.md. A look that curves
+  the picture is drawn flat in a light-gun game with a gun in, with no row:
+  docs/decisions/2026-11-28-gun-games-drawn-flat.md.
 
 **Built, #73 ("Pause menu: per-system picture and controller options"), in
 pull request #225 ("Picture quality: one setting for every system, and the

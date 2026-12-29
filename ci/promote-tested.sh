@@ -19,8 +19,10 @@
 # trigger ignores, because none of them is in the image; so a handover or a
 # roadmap line written after the testing push no longer costs a rebuild.
 # docs/LICENCES.md IS in the image (the Containerfile copies it to
-# /licences/), so a change to it still builds. Keep this rule and build.yml's
-# `paths` list the same.
+# /licences/), so a change to it still builds. Nor does fork-kit/, the kit for
+# running a version of one's own in a fork (#860), which is never in the image.
+# Keep this rule, build.yml's two `paths` lists and changelog.yml's filter the
+# same.
 #
 # Writes promoted=true|false to $GITHUB_OUTPUT.
 #
@@ -55,12 +57,12 @@ if [[ -z "${rev}" ]] || ! git cat-file -e "${rev}^{commit}" 2>/dev/null; then
     out false; exit 0
 fi
 
-# A file the image is built from: anything but documentation, and the
-# licence list, which is documentation the image carries.
+# A file the image is built from: anything but documentation and fork-kit/,
+# and the licence list, which is documentation the image carries.
 in_image() {
     case "$1" in
         docs/LICENCES.md) return 0 ;;
-        docs/*|*.md) return 1 ;;
+        docs/*|*.md|fork-kit/*) return 1 ;;
         *) return 0 ;;
     esac
 }

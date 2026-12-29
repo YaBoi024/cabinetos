@@ -4,19 +4,19 @@
 # pcsx2-builder gives: a whole emulator's dependency list would slow every
 # other build to serve one thing.
 #
-# Fedora 44 for the same reason as the others: it is what Bazzite 44 is built
+# Fedora 45 for the same reason as the others: it is what Bazzite 45 is built
 # from, so every library the finished program still asks the system for is the
 # one the image has. Move it when the base moves.
 #
 # WHY CEMU'S OWN vcpkg AND NOT FEDORA'S LIBRARIES (the way Batocera builds it).
-# Cemu at the pin asks for wxWidgets 3.3 and fmt 12.1; Fedora 44 has 3.2.9 and
-# 11.2.0 (measured 2026-10-01). Cemu's own recipe builds its libraries with
+# Cemu at the pin asks for wxWidgets 3.3 and fmt 12.1; Fedora 45 has 3.2.11 and
+# 12.1.0 (read off Fedora's package index 2026-12-03). Cemu's own recipe builds its libraries with
 # vcpkg, pinned by the vcpkg submodule and vcpkg.json's baseline, and links
 # them in statically. What is left for the system is GTK, X11, sound, Bluetooth
 # and the like, every one of which the image already carries. So these
 # packages are what vcpkg's ports need to build, and the -devel packages for
 # what stays dynamic.
-FROM registry.fedoraproject.org/fedora:44
+FROM registry.fedoraproject.org/fedora:45
 
 # clang, as upstream's own Linux build uses (build.yml, clang-15 on Ubuntu).
 # vcpkg wants curl, zip, unzip, tar and git to fetch and unpack its ports, perl

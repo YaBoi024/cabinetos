@@ -1,0 +1,7 @@
+# Over an emulator of its own, the gun's border covers the picture's edge
+
+- **Decided:** in a light-gun game in an emulator run as a program, the light gun's border (#575 rule 9) is the console's own, drawn on its window over the game, white, 2% of the screen's height, around the whole screen. It cannot shrink the program's picture, so it covers the picture's outermost rows: in a 4:3 game on a wide screen only at the top and the bottom, the sides falling in the bars. windowsarcadeloader alone draws its own, of the same size and colour, with the game's picture fitted inside it, and the console draws none over it.
+- **Date:** 2026-11-28
+- **Why:** a program draws its own picture, and nothing outside it can place that picture inside a frame: gamescope fits a window to the screen, and sm2-emu's, xemu-chihiro's and Linux Loader's own borders frame or cover only their picture, not the whole screen rule 9 asks for. Each gun still aims at the whole screen, which every one of these programs lays onto its picture itself, so covering the edge moves no aim. windowsarcadeloader's own border fits the whole picture inside the frame and lays the aim onto it, and its gun games are made and tested with it on: its reload off the screen is timed on the aim leaving that picture. To be judged on the TV; a game whose score or ammunition sits in the covered rows would be the reason to look again.
+- **Numbers:** #575, "Sinden light guns: plug in and play gun games (waiting on the guns)".
+- **Replaces:** none.

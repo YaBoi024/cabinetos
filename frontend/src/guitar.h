@@ -85,6 +85,11 @@ struct Identity {
 // is not one.
 const Layout* match(const Identity& id);
 
+// Whether `word`, in lower case, is in a pad's USB product string or the
+// kernel's name for it, in any case: how a guitar, and a dance mat
+// (dancemat.h), says what it is.
+bool says(const Identity& id, const char* word);
+
 // The XInput subtype in a USB device's descriptors (sysfs's `descriptors`:
 // the device descriptor, then each configuration's), read from the vendor
 // descriptor after the Xbox 360 interface numbered `iface`, or after the
@@ -92,7 +97,8 @@ const Layout* match(const Identity& id);
 int xinputSubtype(const std::vector<uint8_t>& descriptors, int iface);
 
 // The identity of the pad SDL opened at `path` (a /dev/input or /dev/hidraw
-// node), with `device` the kernel's name for it (players.cpp reads that):
+// node), with `device` the kernel's name for it (players.cpp reads that, and
+// asks both this rule and the dance mat's, dancemat.h):
 // its USB product string and subtype from the USB device above it in sysfs,
 // none for a Bluetooth or virtual one.
 Identity identify(uint16_t vendor, uint16_t product, const std::string& device,

@@ -1,0 +1,24 @@
+[Unit]
+Description=CabinetOS: the boot menu names each version rightly
+Documentation=https://github.com/MMagTech/cabinetos/blob/main/docs/decisions/2026-12-22-roll-back-and-the-boot-menu.md
+# Does nothing at start. At shutdown it runs after ostree has written the boot
+# entries for a waiting update: units stop in the reverse of the order they
+# start, so "before" here is "after" there. /usr/libexec/cabinetos-boot-menu
+# says what is wrong with the names ostree leaves.
+DefaultDependencies=no
+ConditionPathExists=/run/ostree-booted
+RequiresMountsFor=/sysroot /boot
+After=local-fs.target
+Before=basic.target final.target ostree-finalize-staged.service
+Conflicts=final.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop=/usr/libexec/cabinetos-boot-menu names
+# /boot is mounted read-only; the script makes it writable for itself alone.
+PrivateMounts=yes
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

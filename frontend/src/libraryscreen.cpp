@@ -1,6 +1,7 @@
 // The Library: every system and every collection on the server, as tiles
-// under the switcher (LibraryScreen, libraryscreen.h), with the pills the
-// switcher is drawn from. Moved out of screens.cpp in the restructure (#398).
+// under the switcher (LibraryScreen, libraryscreen.h); the switcher's pills
+// are drawn by screenparts.cpp (drawPill). Moved out of screens.cpp in the
+// restructure (#398).
 
 #include "libraryscreen.h"
 
@@ -12,14 +13,6 @@
 #include "sound.h"
 
 namespace screens {
-
-namespace {
-
-// A capsule pill, treatment 2 in the design system: tinted blur, text to full
-// white, scale 1.06. `selected` and `focused` are INDEPENDENT and both visible
-// at once — a controller UI where focus can move away from the current
-// selection has to show both or the person loses their place.
-}  // namespace
 
 // ---------------------------------------------------------------------------
 // The Library
@@ -435,9 +428,13 @@ void LibraryScreen::draw(Ctx& c) {
 
     if (tiles.empty()) {
         // An honest empty state rather than a blank grid. A library with no
-        // collections is ordinary, not broken.
-        const char* line = tab_ == 0 ? "No systems on this server"
-                                     : "No collections on this server";
+        // collections is ordinary, not broken. Where hiding emptied it
+        // (#886) it says so, and on the systems the way back.
+        const char* line =
+            tab_ == 0 ? (systemsHidden_ ? "All systems are hidden. To bring them back: Settings, System."
+                                        : "No systems on this server")
+                      : (collectionsHidden_ ? "No collections to show"
+                                            : "No collections on this server");
         const float w = c.text.measure(line, ui::TextStyle::Title3, c.sc);
         c.text.draw(c.r, line, (ui::kCanvasWidth - w) * 0.5f, ui::kCanvasHeight * 0.5f,
                     ui::TextStyle::Title3, ui::Color::white(0.60f), c.sc);
@@ -498,7 +495,7 @@ void LibraryScreen::draw(Ctx& c) {
         // difference a person has to be able to see from a sofa.
         ui::Rect plate{x, y, w, h, design::kTileRadius,
                        t.enterable ? look::surface()
-                                   : ui::Color::white(0.06f)};
+                                   : ui::Color::white(look::sheen(0.06f))};
         // NO RIM: a platform tile is a composite element, art mixed with
         // its own text, and a rectangle drawn round it crosses the text.
         applyArtworkFocus(plate, f, /*rim=*/false);
@@ -523,7 +520,7 @@ void LibraryScreen::draw(Ctx& c) {
             // own colours rather than a flat panel. Clipped to the tile.
             if (img.ready) {
                 c.r.drawTextured(x, y, w, h, img.texture, 0, 0, 1, 1,
-                                 ui::Color{1, 1, 1, 0.35f * img.fade}, false,
+                                 ui::Color{1, 1, 1, look::artFill(0.35f) * img.fade}, false,
                                  design::kBackdropBlur, x, y, w, h,
                                  design::kTileRadius);
             }
@@ -548,25 +545,38 @@ void LibraryScreen::draw(Ctx& c) {
         // "Arcade (FinalBurn Neo)" and "Arcade (MAME 2003-Plus)" — the two
         // this console goes to some trouble to tell apart — both came out as
         // "Arcade (...". A tile nobody can identify is not a tile.
-        const float textW = artW > 0 ? (artX - x - pad - design::kTileArtGap)
-                                     : (w - pad * 2.0f);
+        //
+        // LAID OUT ONCE, AT THE TILE'S RESTING SIZE, THEN DRAWN AS BIG AS THE
+        // TILE IS. The break used to come from the grown width, so a name
+        // that took two lines at rest fitted on one partway through focus:
+        // "Sega Master System" jumped to one line and the game count under
+        // it moved up. Focus makes the same tile bigger, and nothing in it
+        // reflows. The words grow with it as one piece (TextRenderer::
+        // drawZoomed), sharp at rest and once the tile is up.
+        const float restArtW = artW / s;
+        const float restTextW = restArtW > 0
+            ? tw - design::kTilePadding * 2.0f - restArtW - design::kTileArtGap
+            : tw - design::kTilePadding * 2.0f;
         const std::vector<std::string> titleLines =
-            wrapTwoLines(c.text, t.title, ui::TextStyle::Title3, c.sc, textW);
-        const float titleH = c.text.lineHeight(ui::TextStyle::Title3, c.sc) *
-                             static_cast<float>(titleLines.size());
-        const float labelH = titleH + c.text.lineHeight(ui::TextStyle::Footnote, c.sc);
+            wrapTwoLines(c.text, t.title, ui::TextStyle::Title3, c.sc, restTextW);
+        const std::string detail =
+            c.text.truncate(t.detail, ui::TextStyle::Footnote, c.sc, restTextW);
+        const float titleLine = c.text.lineHeight(ui::TextStyle::Title3, c.sc);
+        const float labelH = titleLine * static_cast<float>(titleLines.size()) +
+                             c.text.lineHeight(ui::TextStyle::Footnote, c.sc);
         // Centred against the artwork rather than pinned to the top, so a
         // one-line tile and a two-line tile both sit square in the row.
-        float baseline = y + (h - labelH) * 0.5f +
+        // Resting points down from the tile's top, scaled where drawn.
+        float baseline = (design::kTileHeight - labelH) * 0.5f +
                          c.text.ascent(ui::TextStyle::Title3, c.sc);
         for (const std::string& line : titleLines) {
-            c.text.draw(c.r, line, x + pad, baseline, ui::TextStyle::Title3,
-                        ui::Color::white(t.enterable ? 1.0f : 0.60f), c.sc);
-            baseline += c.text.lineHeight(ui::TextStyle::Title3, c.sc);
+            c.text.drawZoomed(c.r, line, x + pad, y + baseline * s, ui::TextStyle::Title3,
+                              ui::Color::white(t.enterable ? 1.0f : 0.60f), c.sc, s,
+                              design::kFocusScale);
+            baseline += titleLine;
         }
-        c.text.draw(c.r, c.text.truncate(t.detail, ui::TextStyle::Footnote, c.sc, textW),
-                    x + pad, baseline, ui::TextStyle::Footnote,
-                    ui::Color::white(0.60f), c.sc);
+        c.text.drawZoomed(c.r, detail, x + pad, y + baseline * s, ui::TextStyle::Footnote,
+                          ui::Color::white(0.60f), c.sc, s, design::kFocusScale);
     };
 
     // What left the list fades out where it was, under what moves over it.

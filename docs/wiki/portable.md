@@ -86,7 +86,7 @@ and pick the USB drive from the boot menu again.
 - **Restarting:** a restart from the console's menu follows your PC's own boot
   order, so it may land in Windows. Restart and pick the drive again.
 - **Stopping:** shut down from the console's menu, then take the drive out.
-- **Updates:** the same as on any console: [Updates](updates.md).
+- **Updates:** the same as on any console: [System updates](updates.md).
 
 ## On a USB stick
 

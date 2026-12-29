@@ -182,11 +182,13 @@ struct Stand {
                         std::string* err) {
             pushes.push_back(push);
             // As RomM: a push into a channel names that channel's file, or
-            // nothing is written (422, `endpoints/snapshots.py`, FileMismatch).
+            // nothing is written (422, FileMismatch, RomM 5.5.2's
+            // `handler/snapshots/write.py`), as for a channel on no file.
             for (const romm::Channel& c : channels)
                 if (c.id == push.channelId && c.romFileId != push.romFileId) {
                     *answer = answerOf(romm::PushAnswer::Kind::Refused, 422,
-                                       "the ROM file does not match the channel's");
+                                       "the channel belongs to another game");
+                    answer->wrongFile = true;
                     return true;
                 }
             if (duringPush) duringPush();
@@ -372,6 +374,624 @@ int test() {
                   cab::readBytes(other + "/4Mbit_cart.brm") == two,
               "which a start on another console writes back as the two files");
         cache::clearPushOwed(u, game, p.stamp);
+        // No cartridge: still a zip, as Sega CD's always was.
+        GameSession alone = s;
+        alone.romId = ++game;
+        alone.fileSaves[1].atLaunch.clear();
+        alone.saveChanged = true;
+        in.clear();
+        check(mark(alone, u) && cache::owedPush(u, game, &p) && p.saveShape == "MULTI" &&
+                  cab::readZip(cab::readBytes(p.savePath), &in, &zerr) && in.size() == 1 &&
+                  in[0].relPath == "Lunar.brm" && in[0].bytes == one,
+              "one of the two alone: a zip of it, as before #353");
+        cache::clearPushOwed(u, game, p.stamp);
+    }
+    // ---- An arcade game's files (#353) ---------------------------------------
+    std::printf("\nan arcade game's files (#353)\n");
+    // A session of an arcade core that started with no save, and what its
+    // core left as the game closed, by the ending of the file's name.
+    using Left = std::vector<std::pair<std::string, std::vector<uint8_t>>>;
+    auto board = [&](const char* core, const char* rom, const char* tag, const Left& left) {
+        GameSession s;
+        s.romId = ++game;
+        s.title = "Arcade Game";
+        s.core = core;
+        s.platformSlug = "arcade";
+        s.arcade = true;
+        s.romFile = rom;
+        s.fsStem = s.romFile.substr(0, s.romFile.find('.'));
+        s.saveTag = tag;
+        s.saveDir = storage::savesDir(u, "arcade", game, core);
+        for (const catalog::SaveFile& spec : catalog::saveFiles("arcade", core, rom, true)) {
+            cab::FileSaveState f;
+            f.spec = spec;
+            f.path = s.saveDir + "/" + spec.path;
+            for (const auto& [end, bytes] : left)
+                if (spec.unitName == s.fsStem + end || spec.unitName == s.romFile + end)
+                    cab::writeBytes(f.path, bytes);
+            s.fileSaves.push_back(f);
+        }
+        syncFileSaves(s);
+        return s;
+    };
+    // A start on another console, which holds nothing of the game, from what
+    // was pushed, under the name RomM gives a version of it.
+    auto startFrom = [&](const GameSession& s, const std::string& romName,
+                         const std::vector<uint8_t>& save) {
+        const std::string other =
+            storage::savesDir(u, "arcade", s.romId + 5000, s.core);
+        SaveFetch fetched;
+        fetched.romId = s.romId + 5000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName = romName;
+        fetched.picked = save;
+        restoreFileSaves(catalog::saveFiles("arcade", s.core, s.romFile, true), s.fsStem, other,
+                         s.saveTag.c_str(), fetched);
+        return other;
+    };
+    auto filesIn = [](const std::string& dir) { return cab::listTree(dir).size(); };
+    const std::vector<uint8_t> scores = bytesOf("the high scores", 40);
+    const std::vector<uint8_t> eeprom = bytesOf("the board's EEPROM", 128);
+    const std::vector<uint8_t> blank(128, 0xFF);
+    {
+        // FinalBurn Neo, all three: a board's memory, its EEPROM, its scores.
+        GameSession s = board("fbneo_libretro", "19xx.zip", "fbneo-native",
+                              {{".fs", one}, {".nv", eeprom}, {".hi", scores}});
+        const bool marked = mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const bool read = marked && cab::readZip(cab::readBytes(p.savePath), &in, &zerr);
+        check(read && p.saveName == "19xx.zip" && p.saveShape == "MULTI" && in.size() == 3 &&
+                  in[0].relPath == "19xx.fs" && in[0].bytes == one &&
+                  in[1].relPath == "19xx.nv" && in[1].bytes == eeprom &&
+                  in[2].relPath == "19xx.hi" && in[2].bytes == scores,
+              "FinalBurn Neo, three files: one zip with no folder in it, as RomM and Sigil "
+              "have several files travel");
+        const std::string other = startFrom(s, p.saveName, cab::readBytes(p.savePath));
+        check(cab::readBytes(other + "/fbneo/19xx.fs") == one &&
+                  cab::readBytes(other + "/fbneo/19xx.nv") == eeprom &&
+                  cab::readBytes(other + "/fbneo/19xx.hi") == scores && filesIn(other) == 3,
+              "which a start on another console writes back as the three files");
+        // A console still on the version before, which knows the one file.
+        const std::string before = storage::savesDir(u, "arcade", game + 7000, s.core);
+        catalog::SaveFile fs;
+        fs.path = "fbneo/19xx.fs";
+        fs.untouched = catalog::Untouched::Uniform;
+        SaveFetch fetched;
+        fetched.romId = game + 7000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName = p.saveName;
+        fetched.picked = cab::readBytes(p.savePath);
+        restoreFileSaves({fs}, "19xx", before, "fbneo-native", fetched);
+        check(cab::readBytes(before + "/fbneo/19xx.fs") == one && filesIn(before) == 1,
+              "and a console that knows only the first finds it in the zip");
+        cache::clearPushOwed(u, game, p.stamp);
+        // The scores alone changed: the rest goes with them.
+        const std::vector<uint8_t> higher = bytesOf("a higher score", 40);
+        cab::writeBytes(s.saveDir + "/fbneo/19xx.hi", higher);
+        syncFileSaves(s);
+        in.clear();
+        check(s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p) &&
+                  cab::readZip(cab::readBytes(p.savePath), &in, &zerr) && in.size() == 3 &&
+                  in[0].bytes == one && in[2].bytes == higher,
+              "one of them changed: the whole save again, the ones left alone with it");
+        syncFileSaves(s);
+        cache::clearPushOwed(u, game, p.stamp);
+        check(!s.saveChanged && !mark(s, u), "none of them changed: nothing owed");
+    }
+    {
+        // One file alone goes as it is, each of the three, and comes back as
+        // the file it was, by the ending RomM keeps on its name.
+        struct { const char* end; const char* told; } kAlone[] = {
+            {".fs", "the board's memory alone, as before #353"},
+            {".nv", "the EEPROM alone"},
+            {".hi", "the high scores alone"},
+        };
+        for (const auto& a : kAlone) {
+            GameSession s = board("fbneo_libretro", "btoads.zip", "fbneo-native", {{a.end, one}});
+            const bool marked = mark(s, u) && cache::owedPush(u, game, &p);
+            const std::string other = startFrom(
+                s, std::string("btoads [2026-11-25_18-00-00]") + a.end, one);
+            check(marked && p.saveName == std::string("btoads") + a.end &&
+                      p.saveShape == "SINGLE" && cab::readBytes(p.savePath) == one &&
+                      cab::readBytes(other + "/fbneo/btoads" + a.end) == one &&
+                      filesIn(other) == 1,
+                  (std::string("FinalBurn Neo, ") + a.told + ": the file as it is, back to its "
+                   "own place").c_str());
+            cache::clearPushOwed(u, game, p.stamp);
+        }
+        // A save RomM copied in from before channels has no ending of these.
+        GameSession s = board("fbneo_libretro", "btoads.zip", "fbneo-native", {{".fs", one}});
+        mark(s, u);
+        const std::string other = startFrom(s, "btoads (Cabinet).srm", two);
+        check(cab::readBytes(other + "/fbneo/btoads.fs") == two && filesIn(other) == 1,
+              "a save from before, under a name with none of these endings: the first file");
+        cache::clearPushOwed(u, game, p.stamp);
+        // A row from before channels, which the start takes itself.
+        const std::string rows = storage::savesDir(u, "arcade", game + 8000, s.core);
+        SaveFetch fetched;
+        fetched.romId = game + 8000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::OldRows;
+        romm::Asset row;
+        row.id = 77;
+        row.fileName = "btoads (Cabinet).srm";
+        row.emulator = "fbneo-native";
+        row.updatedAt = romTime(-60);
+        fetched.rows = {row};
+        fetched.bytes[77] = two;
+        restoreFileSaves(catalog::saveFiles("arcade", s.core, s.romFile, true), s.fsStem, rows,
+                         "fbneo-native", fetched);
+        check(cab::readBytes(rows + "/fbneo/btoads.fs") == two && filesIn(rows) == 1,
+              "a row from before channels: the first file, never its neighbours too");
+    }
+    {
+        // What a core writes by starting up is left out, of the zip and of
+        // what makes one.
+        GameSession s = board("fbneo_libretro", "1942.zip", "fbneo-native",
+                              {{".nv", blank}, {".hi", scores}});
+        check(mark(s, u) && cache::owedPush(u, game, &p) && p.saveName == "1942.hi" &&
+                  p.saveShape == "SINGLE" && cab::readBytes(p.savePath) == scores,
+              "a file of one byte over and over is no save: the other one alone");
+        cache::clearPushOwed(u, game, p.stamp);
+        GameSession none = board("fbneo_libretro", "1942.zip", "fbneo-native", {{".nv", blank}});
+        check(!none.saveChanged && !mark(none, u), "and by itself it is sent by nobody");
+    }
+    {
+        GameSession s = board("mame2003_plus", "lethalen.zip", "mame2003plus-native",
+                              {{".nv", one}, {".hi", scores}});
+        const bool marked = mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const bool read = marked && cab::readZip(cab::readBytes(p.savePath), &in, &zerr);
+        const std::string other = startFrom(s, p.saveName, cab::readBytes(p.savePath));
+        check(read && p.saveShape == "MULTI" && in.size() == 2 &&
+                  in[0].relPath == "lethalen.nv" && in[1].relPath == "lethalen.hi" &&
+                  cab::readBytes(other + "/mame2003-plus/nvram/lethalen.nv") == one &&
+                  cab::readBytes(other + "/mame2003-plus/hi/lethalen.hi") == scores,
+              "MAME 2003-Plus: its board's memory and its scores, each back in its own folder");
+        cache::clearPushOwed(u, game, p.stamp);
+    }
+    {
+        // Flycast's, named after the whole file it was handed.
+        GameSession s = board("flycast", "kofxi.zip", "flycast-native",
+                              {{".nvmem", one}, {".nvmem2", two}, {".eeprom", eeprom}});
+        const bool marked = mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const bool read = marked && cab::readZip(cab::readBytes(p.savePath), &in, &zerr);
+        const std::string other = startFrom(s, p.saveName, cab::readBytes(p.savePath));
+        check(read && p.saveShape == "MULTI" && in.size() == 3 &&
+                  in[0].relPath == "kofxi.zip.nvmem" && in[1].relPath == "kofxi.zip.nvmem2" &&
+                  in[2].relPath == "kofxi.zip.eeprom" &&
+                  cab::readBytes(other + "/reicast/kofxi.zip.nvmem") == one &&
+                  cab::readBytes(other + "/reicast/kofxi.zip.nvmem2") == two &&
+                  cab::readBytes(other + "/reicast/kofxi.zip.eeprom") == eeprom,
+              "Flycast: a board's memory, its second and its EEPROM, each back in its place");
+        cache::clearPushOwed(u, game, p.stamp);
+        // A card for a player: the same ending as the game's one card, so it
+        // is zipped rather than mistaken for it.
+        GameSession card = board("flycast", "derby.zip", "flycast-native", {{"-p1.card", one}});
+        in.clear();
+        check(mark(card, u) && cache::owedPush(u, game, &p) && p.saveShape == "MULTI" &&
+                  cab::readZip(cab::readBytes(p.savePath), &in, &zerr) && in.size() == 1 &&
+                  in[0].relPath == "derby.zip-p1.card" &&
+                  cab::readBytes(startFrom(card, p.saveName, cab::readBytes(p.savePath)) +
+                                 "/reicast/derby.zip-p1.card") == one,
+              "Flycast: a file whose ending another has is zipped, and back in its place");
+        cache::clearPushOwed(u, game, p.stamp);
+    }
+    {
+        // MAME 0.289's folder: the board's memory and the scores, and not its
+        // settings, the plugin's or a hard disk's changes.
+        GameSession s;
+        s.romId = ++game;
+        s.title = "Road Game";
+        s.fsStem = "roadgame";
+        s.core = "mame_libretro";
+        s.platformSlug = "arcade";
+        s.arcade = true;
+        s.saveTag = "mame";
+        s.saveDir = storage::savesDir(u, "arcade", game, "mame_libretro");
+        s.dirSaveRoot = s.saveDir + "/" +
+                        catalog::directorySaveRoot("mame_libretro", "arcade", std::string());
+        s.dirSaveCore = "mame_libretro";
+        s.dirSavePlatform = "arcade";
+        cab::writeBytes(s.dirSaveRoot + "/nvram/roadgame/eeprom", eeprom);
+        cab::writeBytes(s.dirSaveRoot + "/hiscore/roadgame.hi", scores);
+        cab::writeBytes(s.dirSaveRoot + "/hiscore/plugin.cfg", one);
+        cab::writeBytes(s.dirSaveRoot + "/cfg/roadgame.cfg", one);
+        cab::writeBytes(s.dirSaveRoot + "/cfg/default.cfg", one);
+        cab::writeBytes(s.dirSaveRoot + "/diff/road game v1.dif", two);
+        syncDirSave(s);
+        const bool marked = s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const std::vector<uint8_t> sent = marked ? cab::readBytes(p.savePath)
+                                                 : std::vector<uint8_t>();
+        const bool read = marked && cab::readZip(sent, &in, &zerr);
+        check(read && p.saveName == "Road Game.zip" && p.saveShape == "FOLDER" && in.size() == 2 &&
+                  in[0].relPath == "hiscore/roadgame.hi" && in[0].bytes == scores &&
+                  in[1].relPath == "nvram/roadgame/eeprom" && in[1].bytes == eeprom,
+              "MAME 0.289: a zip of the board's memory and the scores; no settings, no hard "
+              "disk's changes");
+        cache::clearPushOwed(u, game, p.stamp);
+        // What RomM holds comes back around the settings on another console.
+        const std::string other = storage::savesDir(u, "arcade", game + 5000, "mame_libretro");
+        cab::writeBytes(other + "/mame/cfg/roadgame.cfg", two);
+        SaveFetch fetched;
+        fetched.romId = game + 5000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName = p.saveName;
+        fetched.picked = sent;
+        restoreDirSave(fetched, "mame", other + "/mame", s.title);
+        check(cab::readBytes(other + "/mame/nvram/roadgame/eeprom") == eeprom &&
+                  cab::readBytes(other + "/mame/hiscore/roadgame.hi") == scores &&
+                  cab::readBytes(other + "/mame/cfg/roadgame.cfg") == two,
+              "which a start on another console unpacks, its own settings left");
+        // Written again as the game closed, with what it held.
+        savemirror::Held held;
+        held.channelId = kChannel;
+        held.snapshotId = 12;
+        held.saveHash = romm::contentHash(sent);
+        savemirror::putHeld(u, game, held);
+        auto closedAgain = [&](const std::vector<uint8_t>& memory) {
+            const timespec t[2] = {{now + 30, 0}, {now + 30, 0}};
+            const std::string file = s.dirSaveRoot + "/nvram/roadgame/eeprom";
+            cab::writeBytes(file, memory);
+            utimensat(AT_FDCWD, file.c_str(), t, 0);
+            s.saveChanged = false;
+            for (cab::DirEntry& e : s.dirAtLaunch) e.mtimeNs = 1;
+            syncDirSave(s);
+            return s.saveChanged;
+        };
+        check(!closedAgain(eeprom) && !mark(s, u),
+              "written again with what this console last had from RomM: no new save");
+        check(s.dirAtLaunch == listDirSave(s), "nor looked at again until it is written again");
+        check(closedAgain(bytesOf("a higher one", 128)) && mark(s, u) &&
+                  cache::owedPush(u, game, &p),
+              "written with something else: a new save");
+        check(closedAgain(eeprom),
+              "and back to what RomM has while that one is still owed: a new save, or the one "
+              "owed would go over it");
+        cache::clearPushOwed(u, game, p.stamp);
+        s.arcade = false;
+        check(closedAgain(eeprom), "a folder that is not an arcade game's is judged by its times, "
+                                   "as before");
+    }
+    {
+        // OPENBOR'S FOLDER (AnyBOR, #819): each game's and build's Saves/,
+        // and not AnyBOR's learned sizes in it, the game's log and pictures
+        // beside it, or AnyBOR's unpacking beside the root.
+        GameSession s;
+        s.romId = ++game;
+        s.title = "Final Fight and Cadillacs";
+        s.fsStem = "ffac";
+        s.core = "anybor";
+        s.platformSlug = "openbor";
+        s.saveTag = "anybor";
+        s.saveDir = storage::savesDir(u, "openbor", game, "anybor");
+        s.dirSaveRoot =
+            s.saveDir + "/" + catalog::directorySaveRoot("anybor", "openbor", std::string());
+        s.dirSaveCore = "anybor";
+        s.dirSavePlatform = "openbor";
+        const std::vector<uint8_t> progress = bytesOf("stage 4, two lives", 64);
+        cab::writeBytes(s.dirSaveRoot + "/ffac/4153/Saves/ffac.sav", progress);
+        cab::writeBytes(s.dirSaveRoot + "/ffac/4153/Saves/ffac.hi", scores);
+        cab::writeBytes(s.dirSaveRoot + "/ffac/4153/Saves/.obor_peak_sparse_v2_0.txt", one);
+        cab::writeBytes(s.dirSaveRoot + "/ffac/4153/Logs/OpenBorLog.txt", one);
+        cab::writeBytes(s.dirSaveRoot + "/ffac/4153/ScreenShots/ffac-0000.png", two);
+        cab::writeBytes(s.saveDir + "/AnyBOR-cache/zipcache/ffac-64df4e2c/ffac/data/models.txt",
+                        two);
+        syncDirSave(s);
+        const bool marked = s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const std::vector<uint8_t> sent = marked ? cab::readBytes(p.savePath)
+                                                 : std::vector<uint8_t>();
+        const bool read = marked && cab::readZip(sent, &in, &zerr);
+        check(read && p.saveName == "Final Fight and Cadillacs.zip" && p.saveShape == "FOLDER" &&
+                  in.size() == 2 && in[0].relPath == "ffac/4153/Saves/ffac.hi" &&
+                  in[0].bytes == scores && in[1].relPath == "ffac/4153/Saves/ffac.sav" &&
+                  in[1].bytes == progress,
+              "OpenBOR: a zip of each game's Saves/; not AnyBOR's own files, logs or pictures");
+        cache::clearPushOwed(u, game, p.stamp);
+        // Back into an empty save folder on another console.
+        const std::string other = storage::savesDir(u, "openbor", game + 5000, "anybor");
+        SaveFetch fetched;
+        fetched.romId = game + 5000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName = p.saveName;
+        fetched.picked = sent;
+        restoreDirSave(fetched, "anybor", other + "/AnyBOR", s.title);
+        check(cab::readBytes(other + "/AnyBOR/ffac/4153/Saves/ffac.sav") == progress &&
+                  cab::readBytes(other + "/AnyBOR/ffac/4153/Saves/ffac.hi") == scores,
+              "which a start on another console unpacks into an empty save folder");
+    }
+    {
+        // CHIHIRO'S FOLDER (xemu-chihiro, #619): the board's backup alone goes
+        // up as it is, under the emulator's own name, its temporary file left;
+        // with the media board's beside it, a zip of the two with no folder;
+        // and a start on another console puts the one file back under the
+        // emulator's name, whatever RomM called it (SaveForm::aloneAsItIs).
+        GameSession s;
+        s.romId = ++game;
+        s.title = "OutRun 2 Special Tours";
+        s.fsStem = "outr2sto";
+        s.core = "xemu-chihiro";
+        s.platformSlug = "chihiro";
+        s.arcade = true;
+        s.saveTag = "xemu-chihiro";
+        s.saveDir = storage::savesDir(u, "chihiro", game, "xemu-chihiro");
+        s.dirSaveRoot = s.saveDir + "/xemu/xemu/saves";
+        s.dirSaveCore = "xemu-chihiro";
+        s.dirSavePlatform = "chihiro";
+        cab::writeBytes(s.dirSaveRoot + "/outr2st.sav", scores);
+        cab::writeBytes(s.dirSaveRoot + "/outr2st.sav.tmp", one);
+        syncDirSave(s);
+        bool marked = s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p);
+        const std::vector<uint8_t> alone = marked ? cab::readBytes(p.savePath)
+                                                  : std::vector<uint8_t>();
+        check(marked && p.saveName == "outr2st.sav" && p.saveShape == "SINGLE" && alone == scores,
+              "Chihiro: the board's backup alone goes up as it is, under the emulator's name, "
+              "without the file it writes it through");
+        cache::clearPushOwed(u, game, p.stamp);
+        const std::string other =
+            storage::savesDir(u, "chihiro", game + 5000, "xemu-chihiro") + "/xemu/xemu/saves";
+        SaveFetch fetched;
+        fetched.romId = game + 5000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName = "outr2st [2026-11-26_04-53-54-293].sav";
+        fetched.picked = alone;
+        restoreDirSave(fetched, "xemu-chihiro", other, s.title, std::string(), nullptr,
+                       cab::ZipShape::Folder, std::string(), "outr2st.sav");
+        check(cab::readBytes(other + "/outr2st.sav") == scores,
+              "which a start on another console puts back under the emulator's name, whatever "
+              "RomM called it");
+        fetched.pick.channel.current.save.fileName = "outr2st.dimm";
+        fetched.picked = eeprom;
+        restoreDirSave(fetched, "xemu-chihiro", other, s.title, std::string(), nullptr,
+                       cab::ZipShape::Folder, std::string(), "outr2st.sav");
+        check(cab::readBytes(other + "/outr2st.sav") == scores &&
+                  !storage::exists(other + "/outr2st.dimm"),
+              "and a file of another ending is not taken for the backup");
+        cab::writeBytes(s.dirSaveRoot + "/outr2st.dimm", eeprom);
+        s.saveChanged = false;
+        syncDirSave(s);
+        marked = s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        check(marked && p.saveName == "OutRun 2 Special Tours.zip" && p.saveShape == "MULTI" &&
+                  cab::readZip(cab::readBytes(p.savePath), &in, &zerr) && in.size() == 2 &&
+                  in[0].relPath == "outr2st.dimm" && in[0].bytes == eeprom &&
+                  in[1].relPath == "outr2st.sav" && in[1].bytes == scores,
+              "with the media board's beside it, a zip of the two with no folder");
+        cache::clearPushOwed(u, game, p.stamp);
+    }
+    {
+        // LINDBERGH'S FOLDER (Linux Loader, #620): the board's `eeprom.bin` and
+        // `sram.bin`, which the loader writes at every start, go up as one zip
+        // of the two with no folder, under the game's name, MULTI, as RomM
+        // takes an arcade save; and a start on another console puts both back
+        // under the loader's names (SaveForm::aloneAsItIs).
+        GameSession s;
+        s.romId = ++game;
+        s.title = "Hummer Extreme Edition";
+        s.fsStem = "Hummer Extreme Edition";
+        s.core = "linuxloader";
+        s.platformSlug = "lindbergh";
+        s.arcade = true;
+        s.saveTag = "linuxloader";
+        s.saveDir = storage::savesDir(u, "lindbergh", game, "linuxloader");
+        s.dirSaveRoot = s.saveDir + "/saves";
+        s.dirSaveCore = "linuxloader";
+        s.dirSavePlatform = "lindbergh";
+        cab::writeBytes(s.dirSaveRoot + "/eeprom.bin", eeprom);
+        cab::writeBytes(s.dirSaveRoot + "/sram.bin", scores);
+        syncDirSave(s);
+        const bool marked = s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const std::vector<uint8_t> zip = marked ? cab::readBytes(p.savePath)
+                                                : std::vector<uint8_t>();
+        check(marked && p.saveName == "Hummer Extreme Edition.zip" && p.saveShape == "MULTI" &&
+                  cab::readZip(zip, &in, &zerr) && in.size() == 2 &&
+                  in[0].relPath == "eeprom.bin" && in[0].bytes == eeprom &&
+                  in[1].relPath == "sram.bin" && in[1].bytes == scores,
+              "Lindbergh: the board's two files go up as one zip of the two with no folder");
+        cache::clearPushOwed(u, game, p.stamp);
+        const std::string other =
+            storage::savesDir(u, "lindbergh", game + 5000, "linuxloader") + "/saves";
+        SaveFetch fetched;
+        fetched.romId = game + 5000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName =
+            "Hummer Extreme Edition [2026-11-26_19-14-02-114].zip";
+        fetched.picked = zip;
+        restoreDirSave(fetched, "linuxloader", other, s.title, std::string(), nullptr,
+                       cab::ZipShape::Folder, std::string(), std::string());
+        check(cab::readBytes(other + "/eeprom.bin") == eeprom &&
+                  cab::readBytes(other + "/sram.bin") == scores,
+              "which a start on another console puts back under the loader's names");
+    }
+    {
+        // WINDOWS ARCADE'S TWO LAYERS (windowsarcadeloader, #762): what a game
+        // wrote under this person's layer over its own folder (`game/`) and
+        // over the Windows setup (`prefix/`) goes up as one zip of those
+        // folders, under the game's name, and nothing Wine or the loader wrote
+        // there for itself goes with it (standalone::windowsSaveFile). The
+        // five kinds of save, by the files the games of the A9's run of
+        // 2026-11-27 wrote: a board's memory in the game's folder (Let's Go
+        // Island), an Unreal game's board files and settings (Scarlet Dawn),
+        // a program writing beside itself in its run folder (Senxin Aleste,
+        // and TMNT's scores and operator settings), Wine's user folders
+        // (Elevator Action Invasion), and the game's own registry keys kept
+        // among them. A start on another console puts each back where it was.
+        GameSession s;
+        s.romId = ++game;
+        s.title = "Windows Arcade Game";
+        s.fsStem = "Windows Arcade Game";
+        s.core = "windowsarcadeloader";
+        s.platformSlug = "teknoparrot";
+        s.arcade = true;
+        s.saveTag = "windowsarcadeloader";
+        s.saveDir = storage::savesDir(u, "teknoparrot", game, "windowsarcadeloader");
+        s.dirSaveRoot = s.saveDir + "/save";
+        s.dirSaveCore = "windowsarcadeloader";
+        s.dirSavePlatform = "teknoparrot";
+        const std::vector<std::string> saved = {
+            "game/sv/E2PROM.bin",
+            "game/sv/SRAM.bin",
+            "game/AMFS/sysfile.dat",
+            "game/AppData/SDET/appfile.dat",
+            "game/App/Hodzero/WindowsNoEditor/Hodzero/Saved/Config/WindowsNoEditor/Game.ini",
+            "game/ESGame/Binaries/Win64/Ranking.DB",
+            "prefix/drive_c/wal/apm3/senxin-aleste/save.dat",
+            "prefix/drive_c/wal/apm3/senxin-aleste/ranking_100.dat",
+            "prefix/drive_c/wal/rawthrills/teenage-mutant-ninja-turtles/LocalData/testmenu/prefs/"
+            "prefs",
+            "prefix/drive_c/wal/rawthrills/teenage-mutant-ninja-turtles/LocalData/highscores/HST.txt",
+            "prefix/drive_c/users/steamuser/AppData/Local/ESGame/Saved/Config/WindowsNoEditor/"
+            "Engine.ini",
+            "prefix/drive_c/users/cabinetos-registry.reg",
+        };
+        const std::vector<std::string> left = {
+            "game/log/boot.log",
+            "game/App/Hodzero/WindowsNoEditor/Hodzero/Saved/Logs/Hodzero.log",
+            "game/App/Hodzero/WindowsNoEditor/Hodzero/Saved/Config/CrashReportClient/"
+            "UE4CC-Windows-5D75/CrashReportClient.ini",
+            "game/GameData/.shaders/shader_cache.bin",
+            "game/BepInEx/cache/chainloader_typeloader.dat",
+            "game/tmp.dmp",
+            "prefix/user.reg",
+            "prefix/system.reg",
+            "prefix/.wal-update-timestamp",
+            "prefix/drive_c/windows/system32/d3d11.dll",
+            "prefix/drive_c/wal/apm3/senxin-aleste/Log.txt",
+            "prefix/drive_c/wal/apm3/senxin-aleste/wal_apm3.dll",
+            "prefix/drive_c/wal/apm3/senxin-aleste/senxin_aleste_apm3.exe",
+            "prefix/drive_c/wal/apm3/senxin-aleste/wal-apm3.log",
+            "prefix/drive_c/wal/apm3/senxin-aleste/.wal-installed",
+            "prefix/drive_c/users/steamuser/AppData/Local/dxvk/8b16266b5f2e7419.dxvk.bin",
+            "prefix/drive_c/users/steamuser/AppData/LocalLow/RawThrills/TMNT/Unity/local.a982/"
+            "Analytics/values",
+            "prefix/drive_c/users/steamuser/Temp/UnityShaderCache/0a1b",
+        };
+        for (const std::string& f : saved) cab::writeBytes(s.dirSaveRoot + "/" + f, scores);
+        for (const std::string& f : left) cab::writeBytes(s.dirSaveRoot + "/" + f, one);
+        syncDirSave(s);
+        const bool marked = s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const std::vector<uint8_t> zip = marked ? cab::readBytes(p.savePath)
+                                                : std::vector<uint8_t>();
+        std::vector<std::string> sent;
+        if (marked && cab::readZip(zip, &in, &zerr))
+            for (const cab::ZipFile& f : in) sent.push_back(f.relPath);
+        std::vector<std::string> want = saved;
+        std::sort(sent.begin(), sent.end());
+        std::sort(want.begin(), want.end());
+        check(marked && p.saveName == "Windows Arcade Game.zip" && p.saveShape == "FOLDER" &&
+                  sent == want,
+              "Windows Arcade: what the game wrote in its folder, its run folder and Wine's user "
+              "folders goes up as one zip of those folders, without the logs, caches, programs "
+              "and registry files beside them");
+        cache::clearPushOwed(u, game, p.stamp);
+        const std::string other =
+            storage::savesDir(u, "teknoparrot", game + 5000, "windowsarcadeloader") + "/save";
+        SaveFetch fetched;
+        fetched.romId = game + 5000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName =
+            "Windows Arcade Game [2026-11-27_02-14-02-114].zip";
+        fetched.picked = zip;
+        restoreDirSave(fetched, "windowsarcadeloader", other, s.title, std::string(), nullptr,
+                       cab::ZipShape::Folder, std::string(), std::string());
+        bool back = !saved.empty();
+        for (const std::string& f : saved) back = back && cab::readBytes(other + "/" + f) == scores;
+        check(back, "which a start on another console puts back, each file where the game "
+                    "wrote it");
+    }
+    {
+        // A TEKNOPARROT GAME IN LINUX LOADER (#840): the board's files the
+        // loader is told to write at the top, and what the game wrote under
+        // this person's layer over its own folder (`game/`), by the Windows
+        // arcade games' rule, go up as one zip of those folders; a Raw
+        // Thrills game's cabinet folder and a Unity game's LocalData among
+        // them, and its logs and caches not.
+        GameSession s;
+        s.romId = ++game;
+        s.title = "Linux Arcade Game";
+        s.fsStem = "Linux Arcade Game";
+        s.core = "linuxloader";
+        s.platformSlug = "teknoparrot";
+        s.arcade = true;
+        s.saveTag = "linuxloader";
+        s.saveDir = storage::savesDir(u, "teknoparrot", game, "linuxloader");
+        s.dirSaveRoot = s.saveDir + "/saves";
+        s.dirSaveCore = "linuxloader";
+        s.dirSavePlatform = "teknoparrot";
+        const std::vector<std::string> saved = {
+            "eeprom.bin",
+            "game/pmuser/aud.dat",
+            "game/pmuser/save/hiscore.bin",
+            "game/LocalData/system/dongle",
+            "game/LocalData/highscores/HST.txt",
+        };
+        const std::vector<std::string> left = {
+            "game/log/boot.log",
+            "game/LocalData/Unity/cache/0a1b",
+            "game/core.dmp",
+        };
+        for (const std::string& f : saved) cab::writeBytes(s.dirSaveRoot + "/" + f, scores);
+        for (const std::string& f : left) cab::writeBytes(s.dirSaveRoot + "/" + f, one);
+        syncDirSave(s);
+        const bool marked = s.saveChanged && mark(s, u) && cache::owedPush(u, game, &p);
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        const std::vector<uint8_t> zip = marked ? cab::readBytes(p.savePath)
+                                                : std::vector<uint8_t>();
+        std::vector<std::string> sent;
+        if (marked && cab::readZip(zip, &in, &zerr))
+            for (const cab::ZipFile& f : in) sent.push_back(f.relPath);
+        std::vector<std::string> want = saved;
+        std::sort(sent.begin(), sent.end());
+        std::sort(want.begin(), want.end());
+        check(marked && p.saveName == "Linux Arcade Game.zip" && p.saveShape == "FOLDER" &&
+                  sent == want,
+              "a TeknoParrot game in Linux Loader: the board's files and what the game wrote "
+              "in its folder go up as one zip of those folders, without its logs and caches");
+        cache::clearPushOwed(u, game, p.stamp);
+        const std::string other =
+            storage::savesDir(u, "teknoparrot", game + 5000, "linuxloader") + "/saves";
+        SaveFetch fetched;
+        fetched.romId = game + 5000;
+        fetched.asked = fetched.listed = true;
+        fetched.mark = savemirror::mark();
+        fetched.pick.from = savepick::Pick::From::Channel;
+        fetched.pick.channel.current.save.fileName =
+            "Linux Arcade Game [2026-12-13_02-14-02-114].zip";
+        fetched.picked = zip;
+        restoreDirSave(fetched, "linuxloader", other, s.title, std::string(), nullptr,
+                       cab::ZipShape::Folder, std::string(), std::string());
+        bool back = !saved.empty();
+        for (const std::string& f : saved) back = back && cab::readBytes(other + "/" + f) == scores;
+        check(back, "which a start on another console puts back, each file where it was");
     }
     {
         // DREAMCAST'S CARD, ONE PER GAME IN THE GAME'S SAVE FOLDER (#346,
@@ -901,6 +1521,51 @@ int test() {
                   romm.pushes[1].expectedCurrentId == 0 && romm.pushes[1].parentId == 81,
               "the channel has no current any more: the kept one goes on top of nothing");
     }
+    {   // The channel's current holds states and no save (#353): onto it.
+        romm::Snapshot statesOnly = snapshot(780, kChannel, "", romTime(-30));
+        statesOnly.hasSave = false;
+        statesOnly.save = {};
+        const int g = owe([](GameSession&) {});
+        Stand romm;
+        romm.channels = {channel(kChannel, kDefaultChannel, statesOnly)};
+        romm.answers = {made(snapshot(781, kChannel, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g, &why) == Sent::Landed && romm.pushes.size() == 1 &&
+                  romm.pushes[0].channelId == kChannel &&
+                  romm.pushes[0].expectedCurrentId == 780 && romm.pushes[0].parentId == 0 &&
+                  romm.pushes[0].hasSave && romm.pushes[0].states.empty(),
+              "a save for a channel whose current holds states and no save, with nothing held: "
+              "onto it, so RomM carries the states on");
+        const int g2 = owe([&](GameSession& s) { hold(s.romId, kChannel, 779); });
+        romm.pushes.clear();
+        romm.answers = {made(snapshot(782, kChannel, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g2, &why) == Sent::Landed && romm.pushes.size() == 1 &&
+                  romm.pushes[0].expectedCurrentId == 780,
+              "and when this console holds an earlier one in it");
+        const int g3 = owe([](GameSession& s) { s.couldNotUseNewest = true; });
+        romm.pushes.clear();
+        romm.answers = {made(snapshot(783, kChannel, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g3, &why) == Sent::Landed &&
+                  romm.pushes[0].expectedCurrentId == 0,
+              "not for a session that could not use the newest save");
+        const int g4 = owe([&](GameSession& s) { hold(s.romId, kChannel, 784); });
+        Stand later;
+        later.answers = {movedOn(snapshot(785, kChannel, hashOne, romTime(0)), &statesOnly),
+                         made(snapshot(786, kChannel, hashOne, romTime(1)))};
+        check(send(later.server(), u, g4, &why) == Sent::Landed && later.pushes.size() == 2 &&
+                  later.pushes[1].hasSave && later.pushes[1].expectedCurrentId == 780 &&
+                  later.pushes[1].parentId == 0,
+              "the channel moved on to one that holds no save while it was sent: again onto "
+              "that one, whenever it was made");
+        // The one it moved on to holds a save: as before.
+        const int g5 = owe([&](GameSession& s) { hold(s.romId, kChannel, 787); });
+        Stand other;
+        const romm::Snapshot theirs = snapshot(788, kChannel, "ffff", romTime(-600));
+        other.answers = {movedOn(snapshot(789, kChannel, hashOne, romTime(0)), &theirs),
+                         made(snapshot(790, kChannel, hashOne, romTime(1)))};
+        check(send(other.server(), u, g5, &why) == Sent::Landed && other.pushes.size() == 2 &&
+                  other.pushes[1].parentId == 789 && !other.pushes[1].hasSave,
+              "to one that holds a save: beside it and then on top, as before");
+    }
     {   // Moved on twice: the second current was made later.
         const int g = owe([&](GameSession& s) { hold(s.romId, kChannel, 83); });
         Stand romm;
@@ -1150,6 +1815,75 @@ int test() {
                   romm.pushes[0].channelId.empty() &&
                   romm.pushes[0].label == kSoftcoreChannel && romm.pushes[0].romFileId == 4507,
               "with no \"softcore\" yet: RomM makes it, on the file it names for new channels");
+    }
+    // A FILE CHANGED IN THE LIBRARY (#841): RomM keys a channel to its file's
+    // content, so the person's "default" from before the change is on no
+    // file of the game now (RomM keeps it, on no file: romFileId 0, listed
+    // on none) and refuses every push into it (422 under `rom_file_id`).
+    const char kNewId[] = "01937a3c-0000-7000-8000-0000000000dd";
+    auto onNoFile = [&](const romm::Snapshot& current) {
+        romm::Channel c = channel(kChannel, kDefaultChannel, current);
+        c.romFileId = 0;
+        return c;
+    };
+    {
+        const int g = owe([&](GameSession& s) { hold(s.romId, kChannel, 160); });
+        Stand romm;
+        romm.known = romm.files;
+        romm.channels = {onNoFile(snapshot(160, kChannel, hashOlder, romTime(-3600)))};
+        romm.answers = {made(snapshot(161, kNewId, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g, &why) == Sent::Landed && romm.pushes.size() == 2 &&
+                  romm.pushes[0].channelId == kChannel && romm.pushes[0].expectedCurrentId == 160 &&
+                  romm.pushes[1].channelId.empty() &&
+                  romm.pushes[1].label == kDefaultChannel && romm.pushes[1].romFileId == kFile &&
+                  romm.pushes[1].expectedCurrentId == 0 && romm.pushes[1].parentId == 0 &&
+                  romm.pushes[1].hasSave && romm.pushes[1].save.bytes == one &&
+                  romm.fileAsks == 1 && !cache::isPushOwed(u, g) &&
+                  savemirror::getHeld(u, g, &held) && held.channelId == kNewId &&
+                  held.snapshotId == 161,
+              "the game's file changed in RomM after the console's channel was made: RomM "
+              "refuses the push into that channel, the files are asked afresh once, and the "
+              "save goes again into a \"default\" RomM makes on the file it names; the console "
+              "holds the new channel");
+        const int g2 = owe([&](GameSession& s) { hold(s.romId, kChannel, 160); });
+        romm.channels.push_back(
+            channel(kNewId, kDefaultChannel, snapshot(162, kNewId, hashOlder, romTime(-60))));
+        romm.pushes.clear();
+        romm.answers = {made(snapshot(163, kNewId, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g2, &why) == Sent::Landed && romm.pushes.size() == 2 &&
+                  romm.pushes[1].channelId == kNewId && romm.pushes[1].romFileId == kFile &&
+                  romm.pushes[1].expectedCurrentId == 0 && romm.pushes[1].parentId == 0,
+              "and with a \"default\" already on the new file (another device saved there "
+              "first): into that one, by its id, expecting no current, so RomM's answer "
+              "settles which save goes on top");
+        const int g3 = owe([&](GameSession& s) { hold(s.romId, kChannel, 160); });
+        romm.channels = {onNoFile(snapshot(160, kChannel, hashOlder, romTime(-3600))),
+                         channel(kNewId, kDefaultChannel,
+                                 snapshot(164, kNewId, hashOlder, romTime(-60)), true)};
+        romm.pushes.clear();
+        romm.answers = {made(snapshot(165, kSoftId, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g3, &why) == Sent::Landed && romm.pushes.size() == 2 &&
+                  romm.pushes[1].channelId.empty() &&
+                  romm.pushes[1].label == kSoftcoreChannel && romm.pushes[1].romFileId == kFile,
+              "and with that \"default\" hardcore: never into it, into \"softcore\"");
+    }
+    {
+        const int g = owe([&](GameSession& s) { hold(s.romId, kChannel, 170); });
+        Stand romm;
+        romm.files = {4600, {kFile, 4600}};
+        romm.known = {kFile, {kFile}};
+        romm::Channel onAdded = channel(kChannel, kDefaultChannel,
+                                        snapshot(170, kChannel, hashOlder, romTime(-3600)));
+        onAdded.romFileId = 4600;
+        romm.channels = {onAdded};
+        romm.answers = {made(snapshot(171, kChannel, hashOne, romTime(1)))};
+        check(send(romm.server(), u, g, &why) == Sent::Landed && romm.pushes.size() == 2 &&
+                  romm.pushes[1].channelId == kChannel && romm.pushes[1].romFileId == 4600 &&
+                  romm.pushes[1].expectedCurrentId == 170 && romm.fileAsks == 1 &&
+                  savemirror::getHeld(u, g, &held) && held.channelId == kChannel,
+              "the channel on a file added since this console last asked for the game's "
+              "files: asked afresh, the push goes again into that channel on its own file, "
+              "not into a new one");
     }
     {   // The save's file gone; a newer save marked while this one was sent.
         const int g = owe();
@@ -2217,6 +2951,32 @@ int test() {
         noteAgo(s, 10);
         check(!finishInterruptedPlay(s.saveDir, up) && !cache::isPushOwed(u, g),
               "a save folder with nothing written after the note sends nothing");
+    }
+    {
+        // MAME 0.289: its high-score plugin writes while the game runs (#353).
+        const int g = ++game;
+        GameSession s;
+        s.romId = g;
+        s.title = "Arcade Folder";
+        s.saveTag = "mame";
+        s.core = "mame_libretro";
+        s.platformSlug = "arcade";
+        s.arcade = true;
+        s.romFile = "arcfold.zip";
+        s.saveDir = storage::savesDir(u, "arcade", g, "mame_libretro");
+        s.dirSaveRoot = s.saveDir + "/mame";
+        cab::writeBytes(s.dirSaveRoot + "/nvram/arcfold/eeprom", bytesOf("the memory", 64));
+        age(s.dirSaveRoot + "/nvram/arcfold/eeprom", 60);
+        noteAgo(s, 10);
+        cab::writeBytes(s.dirSaveRoot + "/hiscore/arcfold.hi", bytesOf("scored in play", 40));
+        Uploader up;
+        std::vector<cab::ZipFile> in;
+        std::string zerr;
+        check(finishInterruptedPlay(s.saveDir, up) && cache::owedPush(u, g, &p) && p.hasSave &&
+                  cab::readZip(cab::readBytes(p.savePath), &in, &zerr) && in.size() == 2 &&
+                  in[0].relPath == "hiscore/arcfold.hi",
+              "MAME 0.289, a score written after the note goes up with the board's memory");
+        cache::clearPushOwed(u, g, p.stamp);
     }
 
     // ---- A battery with its clock or its cartridge (#346, step 11) ------------

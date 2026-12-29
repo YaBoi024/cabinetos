@@ -1,4 +1,4 @@
-// Settings > System > Game events (#716): the row, the keyboard and its
+// Settings > Network > Game events (#716): the row, the keyboard and its
 // check, the panel, in serveraddressflow.cpp's shape; and the App's side of
 // each message: who it is about, which game, the pause menu followed once a
 // frame, and a LinkUp friend's game. The messages, the rules and the sender
@@ -121,7 +121,8 @@ gameevents::Who App::gameEventsWho() {
 
 // Beside playClock.begin: a game on screen, a core's or an emulator's.
 void App::gameEventStarted() {
-    if (!gameevents::on()) return;
+    // Guest's games are told to nobody (guest.h), so none is `inGame` below.
+    if (!gameevents::on() || storage::currentUser().guest()) return;
     gameevents::Game g;
     g.title = session.title;
     g.romId = session.romId;
@@ -145,10 +146,12 @@ void App::gameEventEnded(int64_t playedMs) {
 
 // Once a frame: the pause menu over a game, a core's or an emulator's. A
 // quit waiting on a core still booting is the menu still up, so Exit to Home
-// never says resumed before it says ended.
+// never says resumed before it says ended. The light guns' calibration screen
+// alone is no pause menu, over either.
 void App::followGameEventsPause() {
     if (!gameevents::on() || !gameevents::inGame(/*friendSide=*/false)) return;
-    const bool menu = (playing && (overlayOpen || exitPending)) || standalonePaused;
+    const bool menu = (playing && (overlayOpen || exitPending)) ||
+                      (standalonePaused && !standaloneCalibrating);
     if (menu != gameevents::pausedNow()) gameevents::paused(menu, gameEventsWho());
 }
 

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -118,8 +119,21 @@ std::string gamertag(const std::string& name) {
     return out.empty() ? "Player" : out;
 }
 
-std::string accountPath(const std::string& contentRoot) {
-    return contentRoot + "/" + kXuid + "/FFFE07D1/00010000/" + kXuid + "/Account";
+std::string personXuid(int rommUserId) {
+    char id[17];
+    std::snprintf(id, sizeof id, "E0300000%08X", 0x4B000000u + static_cast<unsigned>(rommUserId));
+    return id;
+}
+
+std::string personXuid(const storage::User& who) { return personXuid(who.guest() ? 0 : who.id); }
+
+bool isPersonXuid(const std::string& name) {
+    return name.size() == 16 && name.compare(0, 10, "E03000004B") == 0 &&
+           name.find_first_not_of("0123456789ABCDEF") == std::string::npos;
+}
+
+std::string accountPath(const std::string& contentRoot, const std::string& xuid) {
+    return contentRoot + "/" + xuid + "/FFFE07D1/00010000/" + xuid + "/Account";
 }
 
 bool writeAccount(const std::string& path, const std::string& tag, std::string* err) {

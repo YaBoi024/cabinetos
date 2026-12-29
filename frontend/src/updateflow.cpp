@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <ctime>
 
+#include "cache.h"
 #include "power.h"
 #include "prefs.h"
 #include "romm.h"
@@ -68,10 +69,10 @@ auto App::updChecked() -> std::string {
 }
 
 // What the last successful check found, when nothing has run this boot:
-// still newer than what is running, or not.
-bool App::updFoundNewer() {
-    const std::string found = prefs::get("update_found", "");
-    return !found.empty() && found != update::bootedVersion();
+// an update, or not (the version rolled back from is not, rollback.h).
+rollback::Find App::updFind() {
+    return rollback::findIs(prefs::get("update_found", ""), update::bootedVersion(),
+                            rollback::record());
 }
 
 // THE SERVER'S RomM AS SYSTEM UPDATE GOES BY IT: what a heartbeat said this
@@ -111,6 +112,10 @@ screens::SettingsRow App::updateRow() {
             value = "Update available";
             detail = updHeld(upd.romm) ? updNeeds(upd.romm) : updVersionSize(upd.version, upd.size);
             break;
+        case update::State::Skipped:
+            value = "Skipped " + upd.version;
+            detail = updChecked();
+            break;
         case update::State::Downloading: {
             const int pct = upd.total > 0
                 ? static_cast<int>(std::min<int64_t>(100, upd.done * 100 / upd.total)) : 0;
@@ -134,11 +139,16 @@ screens::SettingsRow App::updateRow() {
             detail = upd.version;
             break;
         case update::State::Failed:
-            value = upd.download ? "Couldn't update" : "Couldn't check";
+            value = upd.op == update::Op::Download ? "Couldn't update" : "Couldn't check";
             detail = upd.reason;
             break;
-        case update::State::None:
-            if (updFoundNewer()) {
+        case update::State::RolledBack:   // the console is restarting
+        case update::State::None: {
+            const rollback::Find find = updFind();
+            if (find == rollback::Find::Skipped) {
+                value = "Skipped " + prefs::get("update_found", "");
+                detail = updChecked();
+            } else if (find == rollback::Find::Update) {
                 const std::string needs = prefs::get("update_romm", "");
                 value = "Update available";
                 detail = updHeld(needs) ? updNeeds(needs)
@@ -149,6 +159,7 @@ screens::SettingsRow App::updateRow() {
                 detail = updChecked();
             }
             break;
+        }
     }
     return screens::SettingsRow{K::Action, SetUpdate, "System update", detail, value};
 }
@@ -156,12 +167,21 @@ screens::SettingsRow App::updateRow() {
 // Start root's check or download, and say so at once rather than when
 // root's first write lands. A refusal is said in the row: the unit is not
 // in this image, or polkit said no.
-void App::startUpdate(bool download, bool automatic) {
+void App::startUpdate(update::Op op, bool automatic) {
+    // ROOM FOR THE UPDATE FIRST (#766): its download lands on the console's
+    // own drive, on the filesystem the cache is on, so the cache is cleared
+    // down to the room the drive keeps for the system and saves
+    // (cache::keptFree). Nothing is cleared on a drive that already has it,
+    // which is the ordinary case and costs one look. Not while a game comes
+    // down or is played, whose own room check keeps the same room and whose
+    // files are open.
+    if (op == update::Op::Download && !launchJob.busy() && !playing && !standaloneRun.active())
+        cache::makeRoom(storage::root(), 0);
     std::string why;
     update::Status said;
-    said.download = download;
+    said.op = op;
     said.at = std::time(nullptr);
-    if (update::start(download, &why)) {
+    if (update::start(op, &why)) {
         said.state = update::State::Checking;
     } else {
         said.state = update::State::Failed;
@@ -191,7 +211,7 @@ void App::askUpdateDownload() {
     askChoice("Update available", detail, {"Download", "Later"}, 0, [&](int k) {
         if (k != 0) return;
         askPin("Enter the PIN", "To update",
-               [&]() { startUpdate(/*download=*/true, /*automatic=*/false); });
+               [&]() { startUpdate(update::Op::Download, /*automatic=*/false); });
     });
     if (held) choiceScreen.setDisabled({true, false});
 }
@@ -235,7 +255,10 @@ void App::pollUpdate() {
         }
         if (here() == Screen::Settings) buildSettings();
     }
-    const update::Status s = update::read();
+    update::Status s = update::read();
+    followRollback(s);
+    // A rollback's answer is not the row's: it keeps what it said.
+    if (s.op == update::Op::Rollback) s = upd;
     const bool mine = updSaidAt == 0 || s.at >= updSaidAt;
     const bool changed = s.state != upd.state || s.at != upd.at || s.done != upd.done ||
                          s.written != upd.written || s.version != upd.version ||
@@ -247,6 +270,7 @@ void App::pollUpdate() {
                      s.state == update::State::Checking      ? "checking"
                      : s.state == update::State::UpToDate    ? "up to date"
                      : s.state == update::State::Available   ? "available "
+                     : s.state == update::State::Skipped     ? "skipped "
                      : s.state == update::State::Downloading ? "downloading "
                      : s.state == update::State::Installing  ? "installing "
                      : s.state == update::State::Ready       ? "ready "
@@ -263,11 +287,12 @@ void App::pollUpdate() {
         }
         // A check that finished: remember when, and what it found.
         // Both kinds of check write the "Checked" line.
-        if ((s.state == update::State::UpToDate || s.state == update::State::Available) &&
+        if ((s.state == update::State::UpToDate || s.state == update::State::Available ||
+             s.state == update::State::Skipped) &&
             s.at > prefNum("update_checked")) {
             prefs::set("update_checked", std::to_string(s.at));
             prefs::set("update_found",
-                       s.state == update::State::Available ? s.version : "");
+                       s.state == update::State::UpToDate ? "" : s.version);
             prefs::set("update_size", std::to_string(s.size));
             prefs::set("update_romm", s.state == update::State::Available ? s.romm : "");
             if (s.state == update::State::Available &&
@@ -312,18 +337,22 @@ void App::pollUpdate() {
         std::time(nullptr) - prefNum("update_checked") > 7 * 86400) {
         updAutoWait = 1800.0f;
         std::fprintf(stderr, "[update] weekly check\n");
-        startUpdate(/*download=*/false, /*automatic=*/true);
+        startUpdate(update::Op::Check, /*automatic=*/true);
     }
+}
+
+// Nothing is up that a question of the console's own would cover.
+bool App::freeToAsk() {
+    return !playing && !overlayOpen && !choiceScreen.isOpen() && !pinScreen.isOpen() &&
+           !keyboard.isOpen() && !accountsOpen && leaving == Leave::None && switchPendingId == 0 &&
+           !whoScreen.visible() && curtain.value() < 0.01f;
 }
 
 // NEVER DURING A GAME. Ready while playing waits for the game to be
 // closed, then asks once on Home; ready anywhere else asks at once,
 // unless something else is already asking.
 void App::askReadyWhenFree() {
-    if (updReadyPanel && !playing && !overlayOpen && !choiceScreen.isOpen() &&
-        !pinScreen.isOpen() && !keyboard.isOpen() && !accountsOpen &&
-        leaving == Leave::None && switchPendingId == 0 && curtain.value() < 0.01f &&
-        (!updReadyAfterGame || here() == Screen::Home)) {
+    if (updReadyPanel && freeToAsk() && (!updReadyAfterGame || here() == Screen::Home)) {
         updReadyPanel = false;
         askUpdateReady();
     }
@@ -348,7 +377,7 @@ void App::pressUpdate() {
     // Download fetched whatever was newest by then. That press checks
     // first, as any other, and the panel opens on the fresh answer.
     const bool available = upd.state == update::State::Available;
-    const bool retryDownload = upd.state == update::State::Failed && upd.download;
+    const bool retryDownload = upd.state == update::State::Failed && upd.op == update::Op::Download;
     if (upd.busy()) {
         sound::play(sound::Cue::Edge);
     } else if (upd.state == update::State::Ready) {
@@ -363,11 +392,11 @@ void App::pressUpdate() {
             askUpdateDownload();
         else
             askPin("Enter the PIN", "To update",
-                   [&]() { startUpdate(/*download=*/true, /*automatic=*/false); });
+                   [&]() { startUpdate(update::Op::Download, /*automatic=*/false); });
         sound::play(sound::Cue::Activate);
     } else {
         updAskAfterCheck = true;
-        startUpdate(/*download=*/false, /*automatic=*/false);
+        startUpdate(update::Op::Check, /*automatic=*/false);
         sound::play(sound::Cue::Activate);
     }
 }

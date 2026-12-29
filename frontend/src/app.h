@@ -49,6 +49,7 @@
 #include "battery.h"
 #include "bluetooth.h"
 #include "choice.h"
+#include "dancemat.h"
 #include "design.h"
 #include "detailscreen.h"
 #include "disc.h"
@@ -58,10 +59,13 @@
 #include "gameevents.h"
 #include "glide.h"
 #include "grid.h"
+#include "hiddensystems.h"
 #include "idle.h"
+#include "covertiles.h"
 #include "image.h"
 #include "job.h"
 #include "keyboard.h"
+#include "kinectpeople.h"
 #include "levelbar.h"
 #include "libraryrefresh.h"
 #include "libraryscreen.h"
@@ -83,6 +87,7 @@ struct json_object;
 #include "remoteplay.h"
 #include "report.h"
 #include "rewind.h"
+#include "rollback.h"
 #include "romm.h"
 #include "savepicture.h"
 #include "screens.h"
@@ -99,7 +104,9 @@ struct json_object;
 #include "ui.h"
 #include "update.h"
 #include "vpad.h"
+#include "wiiboard.h"
 #include "wiiremote.h"
+#include "whosplaying.h"
 #include "wikiqr.h"
 
 // Moved out of main.cpp earlier in the restructure (#398).
@@ -147,7 +154,7 @@ struct App {
     // Integer scaling for a game's picture: OFF by default since 2026-09-21,
     // so every system fills the height. See the draw site for what that trades.
     bool integerScaling = false;
-    // INTERFACE SOUNDS, Settings' row in Display and Sound (SetInterfaceSounds).
+    // INTERFACE SOUNDS, Settings' row in Sound (SetInterfaceSounds).
     // MMagTech: *"a navigation sound of some sort would be nice and later we
     // have the option in settings to turn it off."*
     // --ui-sound overrides the saved level for this run only, for tests.
@@ -194,6 +201,13 @@ struct App {
     // leaves the covers behind it. That is the only situation in which anything
     // is evictable at all, so it is the only way to test that eviction works.
     bool evictTest = false;
+    // MEASURING (--cover-meter): once a second, the covers' memory, how many
+    // are waiting, how the frames went and what the tiles on the screen
+    // showed (screens::CoverMeter). For judging sharp covers against small.
+    bool coverMeter = false;
+    // MEASURING (--hold-test right,8): a direction held for that long after
+    // start, as a pad holds it, then the meter's totals, then quit.
+    const char* holdTest = nullptr;
     // Proves a restored state is genuinely identical, not merely accepted.
     bool stateTest = false;
     // What one emulated frame costs, run back to back with no clock (#147).
@@ -271,6 +285,9 @@ struct App {
     const char* initialScreen = nullptr;
     int initialTile = 0;
     const char* navScript = nullptr;
+    // When the presses after a `wait:<seconds>` go on, in SDL ticks; 0 while
+    // none is waiting (testhooks.cpp, walkNavScript).
+    Uint64 navResumeAt = 0;
     int initialTab = 0;
     int initialGame = 0;
     bool rommProbeMode = false;
@@ -375,6 +392,8 @@ struct App {
     bool discTestMode = false;
     // --files-test: what survives a full disk, through cab::writeBytes (#482).
     bool filesTestMode = false;
+    // --ps3-install-test: a PS3 game's folder after its packages go in (#748).
+    bool ps3InstallTestMode = false;
     // --vectrex-sheets-test: which Vectrex game takes which sheet (#224).
     bool vectrexSheetsTestMode = false;
     // --gpu-choice-test: which GPU the games draw on, with two (#659).
@@ -383,6 +402,8 @@ struct App {
     bool tailscaleSwitchTestMode = false;
     // --update-romm-test: which RomM an update waits for (update.h, #346).
     bool updateRommTestMode = false;
+    // --rollback-test: what rolling back offers and skips (rollback.h, #862).
+    bool rollbackTestMode = false;
     // Opens the overlay and takes Exit to Home, so the whole leave-a-game path
     // can be proved on a machine with nothing attached.
     bool overlayExitDemo = false;
@@ -430,6 +451,13 @@ struct App {
     // cheap and bounded. Four workers, so a fast scroll keeps up without
     // starving the frame thread on a four-core box.
     ui::ImageCache images;
+    // THE GAMES' TILE COVERS MADE AHEAD, one at a time, while no game is on
+    // and no cover on the screen is waiting (covertiles.h), so a scroll
+    // finds them on the drive. Offered the library's games again whenever
+    // their number changes (pumpCoversAhead, coverfill.cpp).
+    covertiles::Ahead coversAhead;
+    size_t coversAheadOffered = 0;
+    void pumpCoversAhead();
     // THE STORE IS ONE OBJECT AND THE OLD NAMES ARE REFERENCES INTO IT.
     //
     // These were eight independent locals until open question 28, which was
@@ -581,6 +609,12 @@ struct App {
     const char* kBarLabels[BarCount] = { "Home", "Library", "Search", "LinkUp", "Settings", "Account" };
     // How many of those draw as labelled capsules. The chip draws itself.
     static constexpr int kBarCapsules = BarAccount;
+    // Each capsule's focus and selection, easing in and out as everywhere
+    // else (App::drawBar). They used to switch in one frame.
+    design::Animated barFocusLook[kBarCapsules], barSelectLook[kBarCapsules];
+    // Home's "Press A to open the Library", lit unless focus is in the bar
+    // (App::drawHome); it eases rather than dropping in one frame.
+    design::Animated homePromptLit;
     // LinkUp's place in the bar, opening and closing (App::linkupBarRoomNow).
     design::Animated linkupBarRoom;
     bool linkupBarRoomSet = false;
@@ -670,8 +704,14 @@ struct App {
     bool manualShown = false;
     std::string detailManualPath;
     std::string detailManualTitle;
+    // What plays here (whatPlaysNow) when the open page last asked whether
+    // its game plays (followWhatPlaysOnDetail).
+    unsigned detailPlaysSeen = 0;
     screens::SearchScreen searchScreen;
     screens::AccountScreen accountScreen;
+    // WHO'S PLAYING? (whosplaying.h, accountsflow.cpp), over everything while
+    // it asks. Not in a run a flag sends somewhere (whoAsksHere).
+    screens::WhoScreen whoScreen;
     screens::QrLinkScreen addAccountScreen;
     // Signing the console in to Tailscale (#286): the same screen, a link to
     // approve on a phone. The one line is the constraint that matters: the
@@ -713,6 +753,8 @@ struct App {
     LinkupSide linkupSide = LinkupSide::None;
     std::string linkupGuestId;
     int linkupGameId = 0;
+    // The controller that picked it, player 1 in it (linkupPickedGame).
+    SDL_JoystickID linkupLead = 0;
     bool linkupJoined = false;
     bool linkupStreamUp = false;
     bool linkupGameAsked = false;
@@ -811,10 +853,18 @@ struct App {
         std::string query;
         std::vector<romm::Game> found;
         int total = 0;
+        // The drive's, offline: in title order, and counted as shown.
+        bool fromDrive = false;
     };
     cab::Job<SearchAnswer> searchJob;
+    std::string searchAsks(const std::string& typed) const;
     void runSearch(const std::string& q);
     void showSearchAnswer(const SearchAnswer& a, bool ok, const std::string& err);
+    // THE ANSWER THE RESULTS SHOW, every game in it, those this console cannot
+    // start included, so the results can be shown again as what plays here
+    // changes (followWhatPlaysOnScreen): `again` keeps focus on its game.
+    SearchAnswer searchShown;
+    void showSearchResults(bool again);
 
     // THE TILE COVERS, FETCHED BEHIND HOME RATHER THAN BEFORE IT.
     //
@@ -892,6 +942,13 @@ struct App {
     // The tile the grid screen was last opened on, and which reading of it.
     std::string gridTileQuery;
     unsigned gridReadId = 0;
+    // THE GRID A TAB SWITCH LEFT (goToDestination): the tile and the game a
+    // person was on when a shoulder or the bar took them out of a grid, so
+    // the Library opens there again. Empty when there is none. Held in memory
+    // only, so a restart forgets it; Back out of the grid and an account
+    // switch forget it too.
+    std::string keptGridQuery;
+    int keptGridGame = 0;
     struct GridFillStop {
         std::vector<std::unique_ptr<GridFill>>& fills;
         ~GridFillStop() {
@@ -945,6 +1002,14 @@ struct App {
     // for a press that starts a game (refuseStartWithoutController). Any other
     // controller's press, a key or a click clears it.
     bool lastPressFromRemote = false;
+    // And from a light gun (lightgun::isGun): the calibration screen's last
+    // line names the trigger for a gun and A for a pad (guncalibration.cpp),
+    // and a gun's press on Play starts its game as a gun's
+    // (LaunchJob::startedByGun).
+    bool lastPressFromGun = false;
+    // And the controller itself, 0 for a key or a click: whoever presses Play
+    // leads the game (LaunchJob::startedByPad).
+    SDL_JoystickID lastPressPad = 0;
 
 
     // Starting a game from the UI. Everything it needs was decided elsewhere:
@@ -952,6 +1017,11 @@ struct App {
     // opened, and the worker puts what comes out where the core can open it.
     LaunchJob launchJob;
     GameSession session;
+    // WHERE THE GAME'S PICTURE WAS LAST DRAWN, as a share of the canvas
+    // (x, y, width, height), for laying a light gun's aim onto it
+    // (App::readGameInput, lightgun::onPicture). Set by drawGamePicture, or
+    // for PCSX2 in its own window by followPs2Picture.
+    float gunPicture[4] = {0, 0, 0, 0};
     // PCSX2'S OWN WINDOW (#226). PS2 runs inside this process, as before, but
     // presents its picture to a window of its own, which gamescope shows; this
     // window becomes gamescope's overlay over it, as for the separate
@@ -968,16 +1038,26 @@ struct App {
     int ps2ClearFrames = 0;
     void openPs2Window();
     void closePs2Window();
+    // A LIGHT GUN WITH PCSX2 IN ITS OWN WINDOW (#575): where PCSX2's picture
+    // is on the screen, for the aim (ps2window.cpp).
+    void followPs2Picture();
 
     // A game in an emulator that is its own application (standalone.h). While
     // it is active the emulator has the television and this loop only watches
     // it: nothing is drawn and nothing reaches the screens here.
     cab::standalone::Run standaloneRun;
+    // Everybody else in the Kinect game being played (kinectpeople.h).
+    kinectpeople::Others kinectOthers;
     float standaloneRan = 0.0f;
-    // THE PAUSE MENU OVER IT. Paused, the emulator is frozen, this window has
-    // the controllers, and the ordinary loop runs and draws the ordinary menu
-    // over the frozen picture.
+    // THE PAUSE MENU OVER IT, or the light guns' calibration screen. Paused,
+    // the emulator is frozen, this window has the controllers, and the
+    // ordinary loop runs and draws the ordinary menu or screen over the
+    // frozen picture.
     bool standalonePaused = false;
+    // Paused for the calibration screen alone, no pause menu opened over it
+    // since: no pause menu over a game, as over one of ours
+    // (followGameEventsPause).
+    bool standaloneCalibrating = false;
     // Frames still to clear to nothing after this window becomes the overlay,
     // and again when the pause menu over the game closes, or a notice still
     // showing stays frozen over the game (#398, PLAY-31). ONE WAS NOT ENOUGH:
@@ -985,9 +1065,28 @@ struct App {
     // next frame this window drew, which was the pause menu (2026-09-28,
     // Metroid Prime 4 loading behind its own launch page).
     int standaloneClearFrames = 0;
+    // A PINBALL TABLE LOADING BEHIND THE CURTAIN (#812): the launch curtain
+    // stays down over VPX's own loading page until its log says the table is
+    // up (Run::ready), and on a first start until a few seconds after the
+    // console has pressed VPX's Reset (cab::standalone::pressesResetFirst),
+    // then lifts (followPinballCurtain).
+    bool pinballCurtain = false;
+    bool pinballReset = false;
+    float pinballFor = 0.0f, pinballReadyAt = -1.0f, pinballPressedAt = -1.0f;
+    void followPinballCurtain(float dt);
     // The dim this window last drew over the game in play (drawOverGame), so
     // a frame is drawn only while it changes.
     float standaloneDimDrawn = 0.0f;
+    // A LIGHT-GUN GAME HANDED THE GUNS: where a program that takes each gun
+    // on a stick (cab::standalone::Guns::Stick) draws the game, and what each
+    // gun last pressed on its player's virtual controller, SDL's buttons one
+    // bit each (gunsOnPads).
+    cab::standalone::GunPicture standaloneGunPicture;
+    // Whether the running program takes each gun on its player's stick
+    // (cab::standalone::gunsFor), set as it starts.
+    bool standaloneGunsOnStick = false;
+    uint32_t standaloneGunHeld[2] = {0, 0};
+    bool standaloneGunAimed[2] = {false, false};
     // The shortcut button's tap, per player, as the in-process path reads it:
     // down, and whether anything else was pressed while it was, and by which
     // pad: a hold whose pad left is dropped, not released (ShortcutHold).
@@ -1044,6 +1143,12 @@ struct App {
     // One worker for every upload. Started here and drained on the way out, so
     // quitting does not discard a save someone has already made.
     Uploader uploader;
+    // What a press of Save state or Screenshot leaves, written off the frame
+    // thread (#726). After `uploader`, which its workers hand screenshots to.
+    PressWriter pressWriter{uploader};
+    // Load latest state pressed while a state was still being written
+    // (loadLatestState).
+    bool loadAfterSave = false;
     // TIME PLAYED (#128). A session a power cut left open, for anybody who
     // has played here, is owed now; it is sent when that person is.
     playtime::Clock playClock;
@@ -1087,6 +1192,13 @@ struct App {
         double inputSeen = 0.0;          // idleWatch's last press, as last looked at
     };
     LibraryRefresh libraryRefresh;
+    // THE HIDDEN SYSTEMS' GAMES, asked for as what is hidden changes
+    // (App::setHidden): whose, and the query, so an answer to anything else is
+    // asked for again; and the panel's rows, by hiddensystems::keyOf.
+    cab::Job<hiddensystems::Games> hiddenGamesJob;
+    int hiddenGamesFor = 0;
+    std::string hiddenGamesOf;
+    std::vector<std::string> hiddenShown;
     // Until when A does nothing on Home's first cover, another game having
     // just taken its place (clockSeconds).
     double resumeHeldUntil = 0.0;
@@ -1106,9 +1218,9 @@ struct App {
     // Each is the pad itself (its key) or the Remote (its address), so a number
     // closing up (P3 becoming P2) slides rather than swaps. The bar coming
     // back (from a game, a game's page) lays it out at once: nothing slides
-    // that was not seen to change.
+    // that was not seen to change. A light gun's (#575) is its USB port.
     struct BatteryEntry {
-        std::string id;   // "pad:<key>" or "wii:<address>"
+        std::string id;   // "pad:<key>", "wii:<address>" or "gun:<port>"
         std::string label;
         battery::Reading r;
     };
@@ -1189,6 +1301,9 @@ struct App {
         SDL_JoystickID pad = 0;   // as ShortcutHold: another pad in the seat drops it
     };
     StickPair stickPair[players::kMax];
+    // A DANCE MAT'S SELECT HELD, per player (dancemat.h): two seconds is the
+    // pause menu, a shorter press the game's.
+    dancemat::SelectHold matSelect[players::kMax];
     // HOLDING START IN AN ARCADE GAME (#577, arcadesettings.h): player 1's
     // hold, which opens MAME 2003-Plus's own menu. FinalBurn Neo counts its
     // own.
@@ -1224,6 +1339,7 @@ struct App {
     int overlaySlot = 0;
     design::Animated overlayFade;
     design::Animated overlayFocus;
+    design::LeftFocus overlayLeft;  // the button the menu's focus just left
     enum OverlayItem { OvResume = 0, OvSaveState, OvLoadState, OvScreenshot, OvChoice, OvExit,
                        OvDisc, OvControls, OvCount };
     const char* kOverlayLabels[OvCount] = {
@@ -1253,8 +1369,7 @@ struct App {
     int pauseRedrawFrames = 0;
     // The pause menu's items for THIS game, built each time it opens: the two
     // state items only where the system has snapshots. PlayStation 2 and
-    // GameCube get Resume, Screenshot and Exit to Home, and nothing to press
-    // that says no.
+    // GameCube get neither, and nothing to press that says no.
     std::vector<OverlayItem> pauseItems{OvResume, OvSaveState, OvLoadState, OvExit};
     PauseChoice* choiceAt(int slot);
     // THE PAD THAT OPENED THE PAUSE MENU, 0 when no pad's press did (Escape,
@@ -1375,6 +1490,75 @@ struct App {
     // then jump. Only ever set by a state load, so a system without states
     // never waits. The press that ends it is kept from the game.
     bool stateHold = false, stateHoldWaiting = false, stateHoldJustEnded = false;
+    // When `stateHoldWaiting` begins to hold the game still (SDL_GetTicks).
+    // At once, except on PS2 (holdForState, states.cpp).
+    Uint64 stateHoldFrom = 0;
+    void holdForState();
+
+    // THE LIGHT GUNS' CALIBRATION SCREEN (#575 rules 12 and 13,
+    // guncalibration.cpp): over everything, a game paused under it while it
+    // is open, as under the pause menu. Two steps, in order, never both at
+    // once: 1, the camera; 2, the aim.
+    struct GunCalibration {
+        bool isOpen = false;
+        int step = 1;
+        // Opened by a gun's D-pad held left, with Sinden's software
+        // calibrating: straight to step 2, and no step 1 after it.
+        bool byHold = false;
+        // Step 1 has set a camera on this screen; and when its check began.
+        bool cameraDone = false;
+        int64_t cameraSetAt = -1;
+        // Sinden's software held an aim at the middle last frame; "Aim set"
+        // shows until then; step 1 follows it, its camera not yet set.
+        bool sindenHeld = false;
+        int64_t aimSetUntil = -1;
+        bool cameraAfterAim = false;
+        // Each gun's camera in step 1: waiting for the gun to be aimed at the
+        // screen, being set (guncamera.h's sweep), set, the border seen at no
+        // exposure, or not set (no camera the console can reach, or one that
+        // refused an exposure or left USB in the sweep). Two, lightgun::kMaxGuns.
+        enum class Camera { Waiting, Setting, Set, Unseen, NotSet };
+        struct Gun {
+            Camera camera = Camera::Waiting;
+            int64_t waitingSince = 0;   // lightgun::clockMs()
+            // Where its reading was last on the screen, which its crosshair
+            // keeps while its camera is set and the reading is lost.
+            float last[2] = {0, 0};
+            bool haveLast = false;
+            // For the log, which tells whether Sinden's software saw the
+            // D-pad held: when this gun's hold opened or reopened the
+            // screen, and whether its aim has been seen held at the middle.
+            int64_t heldAt = -1;
+            bool sawHeld = false, saidHeld = false;
+        } guns[2];
+        // WHAT IT SHOWS, made each frame from the above (or held by a
+        // capture): the step, its words, each gun's crosshair where its
+        // latest reading on the screen puts it (dimmed while its camera is
+        // set), how far each gun's ring is filled (its camera in step 1, its
+        // D-pad's hold in step 2; -1 for none), the check that takes the
+        // target's middle, and the last line.
+        struct View {
+            enum class Words {
+                Camera, CameraUnseen, CameraNotSet, CameraSet,
+                Aim, LineUp, AimSet
+            } words = Words::Camera;
+            bool aimShown[2] = {};
+            bool aimDim[2] = {};
+            float aim[2][2] = {};
+            float fill[2] = {-1.0f, -1.0f};
+            bool check = false;
+            enum class Prompt { None, Finish, TryAgain } prompt = Prompt::None;
+        } view;
+        // The last line names the trigger to a gun in hand, and A to a pad.
+        bool gunInUse = true;
+        // The finish shows until then, and the screen closes; -1 while not
+        // finishing.
+        int64_t finishUntil = -1;
+        // Opened at a state by a capture (--screen gun-calibration): held there.
+        bool capture = false;
+        design::Animated shown;
+        bool open() const { return isOpen; }
+    } gunCal;
 
     // A GAME'S MANUAL, FETCHED (#364): into the `Manuals` folder beside the
     // game when the game is on a drive (cache.h), so it is there offline and
@@ -1434,6 +1618,13 @@ struct App {
     // What that screen should say once it is open. See refuseLaunch.
     std::string pendingDetailNotice;
     void openDetailSoon(int cardIndex);
+    // THE FOUR QR SCREENS (qrlink.h) COME AND GO THE SAME WAY: `change` is
+    // run at the end of the frame, once that frame is copied. All of what
+    // opening one does goes in it, since the frame's own watchers take a
+    // screen that is not up yet for one that was left (pollTailscale).
+    std::function<void()> pendingScreen;
+    void dissolveTo(std::function<void()> change);
+    void dissolveBack();
     void refreshKeeps();
     look::Appearance appearance{};
     static int savedHour(const char* key, int fallback);
@@ -1442,6 +1633,8 @@ struct App {
     bool wantDark();
     static look::Colour accountColour(int id);
     void applyAccountColour(bool instant);
+    // The sound theme of the person with this id (accounts::Account::sounds).
+    static void applyAccountSounds(int id);
     bool switchAccount(int id, std::string* why);
 
     // ADDING SOMEBODY, ON A CLIENT OF ITS OWN.
@@ -1554,6 +1747,10 @@ struct App {
     // curtain is fully up again.
     bool switchCurtain = false;
     static constexpr float kSwitchTextFade = 0.200f;   // a starting value
+    // Asked for at Who's playing?, which a switch that fails goes back to.
+    bool switchFromWho = false;
+    // Somebody was, at Who's playing? or in the bar's list, and not locked since.
+    bool chosenThisRun = false;
     bool switchDone = false;     // the switch has run; waiting out the hold
     bool switchOk = false;
     std::string switchWhy;
@@ -1586,7 +1783,10 @@ struct App {
     void stickAsDpad(SDL_JoystickID pad, Uint8 axis, Sint16 value, bool live);   // FORK (handheld): input.cpp
     void letGoOfHeld();
 
-    bool navigate(screens::Nav n);
+    // `held`: a held direction's repeat (repeatHeld) rather than a press. Only
+    // a grid of games tells them apart: a held one stops at the end of a row
+    // (screens::gridStep, #765).
+    bool navigate(screens::Nav n, bool held = false);
     // Home's own keys, as one function, so that everything — Home, the Library,
     // the grid — arrives through `navigate` and the bar can be offered the key
     // first in exactly one place. Assigned further down, once moveFocus and
@@ -1600,7 +1800,9 @@ struct App {
     //
     // `askPin` is the one door every protected action goes through: with no
     // PIN set it simply goes ahead, which is the rule that with no PIN every
-    // account can do everything. Every protected action calls it: Wi-Fi, the
+    // account can do everything. It asks for the owner's; `askPinOf` asks for
+    // anybody's own, where their name is chosen and where they change it or
+    // turn it off. Every protected action calls askPin: Wi-Fi, the
     // server address, adding, removing and signing out accounts, File and
     // Developer access, Remote Play, Downloads and updates among them
     // (`grep -n askPin frontend/src/*.cpp`).
@@ -1611,6 +1813,8 @@ struct App {
     // the sibling the PIN is for. Starting values. Counted per console run,
     // not saved: a restart is slower than the wait.
     static constexpr int kPinTries = 5;
+    // From this one on it says where the way round a forgotten PIN is.
+    static constexpr int kPinHintTries = 3;
     static constexpr float kPinLockSeconds = 30.0f;
     int pinFails = 0;
     // ONCE PER VISIT TO SETTINGS. Entered once, the PIN is not asked again
@@ -1623,6 +1827,11 @@ struct App {
     // Format, so erasing a drive is never one press too many. Not the PIN;
     // no lockout, because a wrong code costs nothing.
     std::string pinExpect;
+    // WHOSE PIN the pad is checking or choosing. `pinPicked`: their name was
+    // chosen, where the code for a forgotten PIN does as well (accounts.h,
+    // kForgotPinCode). Never where Settings asks.
+    int pinWhose = 0;
+    bool pinPicked = false;
     // A CODE ANOTHER DEVICE SHOWS, typed on the same pad and handed back
     // unchecked: Moonlight's four digits when a device pairs for Remote Play.
     // Whether they are right is the device's to say, not the console's.
@@ -1630,10 +1839,14 @@ struct App {
     std::function<void()> pinCodeCancel;
     void askPin(const std::string& title, const std::string& detail,
                 std::function<void()> then, bool always = false);
+    void askPinOf(int id, screens::PinScreen::Ask ask, std::function<void()> then,
+                  bool picked = false);
+    void askNewPin(int id, std::function<void()> then);
     void askCode(const std::string& code, const std::string& title,
                  const std::string& detail, std::function<void()> then);
+    // Your own, unless `id` says whose.
     void choosePin(const std::string& title, const std::string& detail,
-                   std::function<void()> then);
+                   std::function<void()> then, int id = 0);
     void askPinToOpen(const std::string& detail, std::function<void()> then);
     void pinOutcome(screens::PinScreen::Outcome o);
 
@@ -1660,7 +1873,7 @@ struct App {
     // way. The button named is the one set for the pad in hand.
     void openHowTo();
     static constexpr const char* kWikiUrl = wikiqr::kUrl;
-    // Settings > Display and Sound > Dark hours: From and Until, and the hours
+    // Settings > Display > Dark hours: From and Until, and the hours
     // of each. Set where it is opened; it reopens itself after an hour is set.
     void darkHoursPanel(int focus);
     void choiceOutcome(screens::ChoiceScreen::Outcome o);
@@ -1672,13 +1885,17 @@ struct App {
     // back an id; everything a row SHOWS is read here, fresh, each time
     // Settings opens or a row changes.
     // The row ids are settingsids.h.
-    // The paired Wii Remotes as the Wii Remotes panel last listed them.
+    // The paired Remotes and boards as the Wii controllers panel last listed them.
     std::vector<wiiremote::Paired> wiiRowsShown;
     // The controllers the Controllers rows were built from, to rebuild them
-    // when one connects or goes (players::generation).
+    // when one connects or goes (players::generation), and the light guns in
+    // their seats (lightgun::seated): the Light guns row shows only while
+    // one is, a drop's three seconds included, and counts them.
     int settingsPadsSeen = -1;
+    unsigned settingsGunsSeen = 0;
     // The pad last pressed in Settings, whose row has the dot. Kept as the
-    // pad, not its row: a swap moves it to another row.
+    // pad, not its row: a swap moves it to another row. A light gun's is the
+    // id its number carries (lightgun::padId), so a gun swap changes it too.
     SDL_JoystickID settingsLastPad = 0;
     // THE SHORTCUT BUTTON ROW IS LISTENING for this pad's next press, 0 when
     // not (shortcuts.h). And the press it took, so the gamepad event SDL sends
@@ -1735,12 +1952,19 @@ struct App {
     bool updReadyAfterGame = false;  // ...and it landed during a game
     std::string updStartNotice;      // "Updated to", once Home is up
     Tone updStartTone = Tone::Done;
+    // ROLLING BACK (#862, rollbackflow.cpp): when root was asked, epoch
+    // seconds, 0 when it was not; the version Home still has to ask about;
+    // and when Home was first up, for the boot menu.
+    int64_t rollbackAskedAt = 0;
+    std::string rolledBackTo;
+    uint64_t homeUpAt = 0;
+    bool goodStartSaid = false;
     static int64_t prefNum(const char* key);
     static std::string updBytes(int64_t b);
     static std::string updOf(int64_t done, int64_t total);
     static std::string updVersionSize(const std::string& version, int64_t size);
     std::string updChecked();
-    bool updFoundNewer();
+    rollback::Find updFind();
     // HELD BACK (#346): an update that needs a newer RomM than the server's
     // says "Needs RomM 5.5 or newer." and Download is greyed out until the
     // server is updated.
@@ -1875,7 +2099,7 @@ struct App {
     PadWindow padWin;
     bool padWindowOpen = false;
     // Opened from the Controllers panel: closing it goes back there, as Pair
-    // a Wii Remote goes back to the Wii Remotes panel.
+    // a Wii controller goes back to the Wii controllers panel.
     bool padWindowFromPanel = false;
     std::vector<SDL_JoystickID> padWindowBefore;   // pads here when it opened
     std::vector<bt::Device> padShown;              // the rows, in order
@@ -1888,7 +2112,7 @@ struct App {
     // beside it. A starting value, judged on the television.
     static constexpr float kPadWindowWidth = 760.0f;
     void openPadWindow();
-    // ---- Pair a Wii Remote (#200) ---------------------------------------------
+    // ---- Pair a Wii controller (#200) -----------------------------------------
     //
     // The Wii's own search, over and over, until a Remote answers or the
     // window is closed; then it is paired, trusted and connected, and the
@@ -1918,8 +2142,9 @@ struct App {
     bool wiiPairFirst = false;
     void openWiiPairWindow();
     void closeWiiPairWindow();
-    // THE WII REMOTES PANEL: each paired Remote (its value its light while
-    // connected; pressed, Remove), Pair a Wii Remote, and the sensor bar,
+    // THE WII CONTROLLERS PANEL: each paired Remote (its value its light while
+    // connected; pressed, Remove), each Balance Board (Connected or Off;
+    // pressed, Remove), Pair a Wii controller, and the sensor bar,
     // which a press flips in place. Removing the last Remote greys the
     // Remote games again.
     void openWiiPanelAt(int focus);
@@ -1943,6 +2168,23 @@ struct App {
     SDL_JoystickID padsPanelHand = 0;
     void padsPanelRows(std::vector<std::string>* names, std::vector<std::string>* values);
     void openPadsPanelAt(int focus);
+
+    // ---- The Light guns panel (#575 rules 2 and 11, gunpanel.cpp) -----------
+    //
+    // A ROW PER GUN PLUGGED IN, "Light gun" and its player ("• Player 1" on
+    // the gun last pressed, which is how two guns are told apart), gun 1
+    // first; then Recoil, Off or On, which a press flips in place, and
+    // Calibrate, which opens the calibration screen over the panel. A gun
+    // pressed swaps with the other gun (lightgun::swap), and the question
+    // goes back to this panel on the same gun. It follows the
+    // guns while open, and closes when the last one is unplugged, as its row
+    // in Settings goes.
+    std::vector<int> gunsShown;   // the guns' numbers, 0 for gun 1, in row order
+    unsigned gunsPanelGuns = 0;
+    SDL_JoystickID gunsPanelHand = 0;
+    void gunsPanelRows(std::vector<std::string>* names, std::vector<std::string>* values);
+    void openGunsPanelAt(int focus);
+    void pressGunRow(int row);
     void askWifi();
     // JOINING BLOCKS FOR UP TO 45 SECONDS (net::join), so it is a job too. The
     // row being joined says so; the answer arrives in the notice pill.
@@ -2037,7 +2279,7 @@ struct App {
     bool tsEndsSoon(const tailscale::Status& st);
     screens::SettingsRow tailscaleRow(bool inUse);
     void buildSettings();
-    void startUpdate(bool download, bool automatic);
+    void startUpdate(update::Op op, bool automatic);
     void askUpdateDownload();
     void askUpdateReady();
     void setFiles(bool on);
@@ -2189,6 +2431,9 @@ struct App {
     static constexpr float kKeyboardSlide = 0.300f;
     design::Animated keyboardSlide;
     bool snapTaken = false;
+    // Search's keyboard, opened in place back from a game's page, arriving
+    // with the results rather than ahead of them (drawKeyboardAndDissolve).
+    bool searchKeysWithContent = false;
     int pendingDest = -1;
     design::Animated tabDissolve;
     void transitionTo(int d);
@@ -2254,6 +2499,7 @@ struct App {
     void exitToHome();
     void pumpExit();
     void watchPs2Start();
+    void watchCoreRefusal();
 
     // A STREAM STARTING OR ENDING HANDS THE PLAYERS OVER (players.h) AND
     // PAUSES A RUNNING GAME, so nobody's car crashes in the second it takes to
@@ -2278,6 +2524,8 @@ struct App {
     // and all, and started again on that disc. Play carries on from it too,
     // which is the way back to disc 1 for a postgame (#162).
     int relaunchRomId = 0;
+    // And it starts again led by the controller that was player 1 in it.
+    SDL_JoystickID relaunchLead = 0;
     void startOverOnDisc(int n);
     // THE DISC RIG'S STATE (#162, --disc-script). A test instrument: empty,
     // and nothing here runs.
@@ -2303,13 +2551,19 @@ struct App {
     void stopListening();
     bool interceptControls(const SDL_Event& e);
     void followControls();
+    // pausemenu.cpp
     // The pause menu's panel height for its rows now, which a level opened
     // from it is drawn at (choice.h, setOverPauseMenu).
     float pauseMenuHeight();
     void overlayActivate();
     // `opener` is the pad whose press opened it, when one did (menuOpener).
     void toggleOverlay(SDL_JoystickID opener = 0);
+    // standalone_play.cpp
+    bool pauseStandalone();
     void openStandaloneMenu();
+    // `gun` held its D-pad left (lightgun::takeCalibrateHold).
+    void openStandaloneCalibration(int gun);
+    // power_menu.cpp
     void openPowerMenu();
     // Set while logind is waiting on us to leave a game before it proceeds.
     bool releasePending = false;
@@ -2332,10 +2586,11 @@ struct App {
     void settleScreensAtStart();
     void startBrowsing();
     void startSync();
-    bool recoverDriveSaves(const cab::standalone::Emulator& xemu, const std::string& path);
+    bool recoverDriveSaves(const cab::standalone::Emulator& emu, const std::string& path);
     void recoverPowerCutSaves();
     void applyStartColour();
     void noticeAppliedUpdate();
+    void noticeRolledBack();
     void sayStartProblem();
     void settleTabsAtStart();
     int shutDown(char** argv);
@@ -2343,6 +2598,7 @@ struct App {
     std::optional<int> waitForServer(char** argv);
     // search.cpp
     void openSearchKeyboard();
+    void raiseSearchKeyboard();
     void searchKeyboardResult(ui::KeyboardResult res);
     void tickSearch(float dt, screens::Ctx& ctx);
     void pumpSearch(float dt);
@@ -2350,6 +2606,7 @@ struct App {
     // detail.cpp
     void showDetailProgress();
     void tickDetail(float dt);
+    void followWhatPlaysOnDetail();
     // coverfill.cpp
     void drainCovers();
     // home.cpp
@@ -2357,12 +2614,14 @@ struct App {
     void drawHome(float dt, float sc);
     // nav.cpp
     void tickScreens(float dt, screens::Ctx& ctx);
+    float tabContentShown(bool gameUp) const;
     void applyTabContentFade(bool gameUp);
     void drawScreen(float sc);
     void drawScreenGlass(bool gameUp, float sc);
     void resetContentFade();
     void drawKeyboardAndDissolve();
     void takePendingSwitch();
+    void startDissolve(bool contentWaits);
     // batteryrow.cpp
     float settleBatteryRow(float sc, float dt);
     void drawBatteryRow(float& leftOfChip, float rowW, float sc);
@@ -2379,9 +2638,18 @@ struct App {
     void readUpdateCheckAtStart();
     void tickUpdateTimer(float dt);
     void pollUpdate();
+    bool freeToAsk();
     void askReadyWhenFree();
     void sayUpdatedTo();
     void pressUpdate();
+    // rollbackflow.cpp
+    std::optional<screens::SettingsRow> rollbackRow();
+    void pressRollback();
+    void startRollback();
+    void followRollback(const update::Status& s);
+    void rollbackFailed();
+    void askRolledBackWhenFree();
+    void markGoodStart();
     // access.cpp
     void startAccessAtBoot();
     void pollAccess();
@@ -2400,13 +2668,28 @@ struct App {
     // accountsflow.cpp
     void takeAccountResults();
     void pressRemoveAccount();
-    void pressAddAccountRow();
+    void removeGuest();
     void pressSwitchAccount(const screens::Result& res);
+    void startSwitch(int id);
+    static std::string accountName(int id);
+    std::vector<screens::AccountRow> everybody();
+    bool whoAsksHere() const;
+    whosplaying::Ask whoToAsk();
+    // `pressed`: somebody asked for it, with Lock.
+    void askWhosPlaying(const char* why, bool pressed = false);
+    void backToNames();
+    void whoOutcome(screens::WhoScreen::Outcome o);
+    void pumpWho();
+    void drawWho(float sc);
     void pressAddAccount();
+    void addRommAccount();
+    void addGuest();
+    void askKeepGuestSaves(std::function<void()> carryOn);
     // reportflow.cpp
     void pollReport();
     void stopReport();
     void pressReport();
+    void openReport();
     // controllers.cpp
     bool interceptControllers(const SDL_Event& e);
     void noticeLowBattery(float dt);
@@ -2440,6 +2723,8 @@ struct App {
     // wiipanel.cpp
     void followWiiRemotes();
     void pumpWiiPairing();
+    // gunpanel.cpp
+    void followGunsPanel();
     // serveraddressflow.cpp
     void takeServerCheck();
     void pressServer();
@@ -2462,7 +2747,8 @@ struct App {
     void drainGridPages();
     bool takeGridPages(GridFill& f, bool toScreen);
     void fillGrid(screens::Tile& t);
-    void openTile(const screens::Result& res);
+    void openTile(const screens::Result& res, bool quiet);
+    void reopenKeptGrid();
     void readAheadForInvite();
     void takeInviteReadAhead(bool wait);
     bool inviteHasSystem(screens::Tile& t);
@@ -2481,6 +2767,8 @@ struct App {
     // states.cpp
     void playFromState(const screens::Result& res);
     void loadPendingStates();
+    void loadLatestState();
+    void loadWaitingState();
     void drawStateHold(float sc);
     // favorites.cpp
     void toggleFavorite(const screens::Result& res);
@@ -2506,10 +2794,35 @@ struct App {
     void showPointer(bool on, int player);
     void endPointer();
     void drawOverGame();
+    void gunsOnPads();
+    void endProgramGuns();
     // play.cpp
     void followRemotesInGame();
+    void followGunsInGame();
+    // standalone_play.cpp
+    void followKinect();
+    bool kinectGameRuns() const;
+    // A LIGHT-GUN GAME HAS THE SCREEN (#575), paused or not: a core's, given
+    // a gun's device (GameSession::gunDevice) with a gun in (cab::Core::gunsIn:
+    // in a home game no gun started, once a gun's trigger brought it in), or
+    // an emulator of its own's, handed the guns (GameSession::gunProgram). The one test for what the
+    // guns do in their own games alone: the border raised, the cameras kept.
+    bool gunGameHasScreen() const;
     bool readGameInput(cab::Core& core);
     void drawGamePicture(cab::Core& core, int dh);
+    // The light gun's border (#575 rule 9): its width in canvas points on a
+    // screen `dh` pixels high, whole pixels; and drawn around the whole
+    // screen, by the game, over an emulator of its own and by the calibration
+    // screen.
+    float gunBorderEdge(int dh) const;
+    void drawGunBorder(float edge);
+    // guncalibration.cpp
+    void openGunCalibration(int gun);
+    void closeGunCalibration(const char* why);
+    void followGunCalibration(float dt);
+    bool gunCalibrationTakes(const SDL_Event& e);
+    void drawGunCalibration(float sc);
+    // play.cpp
     void leaveGameAtExit();
     void reportAndUnloadCore();
     // pace.cpp
@@ -2529,7 +2842,9 @@ struct App {
     // testhooks.cpp
     void openScreenForCapture();
     void walkNavScript();
+    void resumeNavScript();
     void evictTestHook();
+    void coverMeterHook(float dt);
     void downloadHook();
     void launchHooks(float dt);
     void overlayHooks();
@@ -2600,6 +2915,7 @@ struct App {
     void runLinkUpScript();
     // linkup.cpp
     bool linkupInBar() const;
+    void linkupFollowGuest();
     bool linkupSessionOpen() const;
     bool linkupOffline() const;
     bool barItemReachable(int item) const;
@@ -2635,6 +2951,7 @@ struct App {
     void linkupJoin(const linkup::Friend& f);
     void linkupAskLeave();
     void linkupPausePanel(const std::string& title);
+    void tickLinkUp(float dt);
     // linkupflow.cpp
     std::vector<screens::SettingsRow> linkupRows();
     bool pressLinkUpRow(int id);
@@ -2647,7 +2964,6 @@ struct App {
     void pressLinkUpServer();
     void linkupEnterCode();
     void pressLinkUpLeave();
-    void tickLinkUp(float dt);
     // linkupgallery.cpp
     void linkupGalleryLibrary();
     bool linkupGalleryOpenTile(const screens::Result& res);
@@ -2659,6 +2975,7 @@ struct App {
     int linkupGalleryLast() const;
     void linkupGalleryShow(int index);
     void drawLinkUpGalleryCaption(float sc);
+    // testhooks.cpp
     void captureFrame(int dw, int dh);
     void refuseCaptureOverAnotherWindow(const char* whose);
     // discrig.cpp
@@ -2667,6 +2984,7 @@ struct App {
     // offline_sync.cpp
     void retryOwedUploads(float dt);
     void followServer(float dt);
+    void libraryFromServerAgain();
     // libraryrefresh.cpp
     void followLibrary();
     void startLibraryRead();
@@ -2677,6 +2995,24 @@ struct App {
     void takeLibraryRead(LibraryRead read);
     void keepHomePlace(const std::vector<int>& recentWas, const std::vector<int>& favoritesWas);
     void glideRow(int row, const std::vector<int>& before, const std::vector<int>& now);
+    void followWhatPlaysOnScreen();
+    // hiddensystems.cpp
+    void pressHideSystem();
+    void setHidden(hiddensystems::List hidden);
+    void askHiddenGames();
+    void takeHiddenGames();
+    void showTilesAgain();
+    std::optional<screens::SettingsRow> hiddenSystemsRow();
+    void hiddenSystemsRows(std::vector<std::string>* names, std::vector<std::string>* values);
+    void pressHiddenSystems();
+    // WHAT DECIDES WHETHER A GAME PLAYS HERE and can change while the console
+    // is on, one bit each: a light gun to play with (lightgun::playable), a Wii
+    // Remote paired and on (wiiremote.h, #781), a stream, RomM converting games
+    // (convert::on, #877). Changes whenever one comes or goes. Cheap, once a
+    // frame.
+    static unsigned whatPlaysNow();
+    // whatPlaysNow when Home's rows, the grid and Search last followed it.
+    unsigned listsPlaysSeen = 0;
     // notice.cpp
     void drawNotice(float sc);
     // idle.cpp

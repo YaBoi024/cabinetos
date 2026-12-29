@@ -20,7 +20,7 @@ namespace screens {
 struct AccountRow {
     int id = 0;                  // RomM's user id — see accounts.h on the key
     std::string name;
-    std::string avatar;          // an image key, or empty for a lettered disc
+    std::string avatar;          // an image key, guest::kPicture, or empty for a lettered disc
 };
 
 // WHO THIS CONSOLE IS, AND HOW TO BECOME SOMEBODY ELSE.
@@ -43,11 +43,6 @@ struct AccountRow {
 // sixty points below. **The chip IS the active account's row.** So this holds
 // everybody else, plus Add user, and every row in it can be pressed. Nothing
 // here is dimmed, because there is nothing here you are not allowed to choose.
-//
-// STILL NOT HERE: removing an account and the PIN. Both are built underneath
-// (`accounts::remove`, `accounts::setPin`) and neither has a control. They are
-// absent rather than present-and-dead, because of the rule first run paid for:
-// **never let focus land on a row that does nothing.**
 class AccountScreen {
 public:
     // Re-read from the store each time it opens; the list is small and this is
@@ -88,6 +83,7 @@ private:
     float anchorRight_ = ui::kCanvasWidth - 60.0f;
     float anchorTop_ = 150.0f;
     design::Animated focus_;
+    design::LeftFocus left_;  // the row focus just left
     design::Animated appear_;
 };
 

@@ -104,7 +104,7 @@ Level Watch::update(double now, bool playing) {
     if (!enabled_) return level_ = Level::Awake;
     const double idle = (now - last_) / scale_;
     Level want = Level::Awake;
-    if (playing) {
+    if (playing && !streaming_) {
         if (idle >= kGameDimAfter) want = Level::Dim;
     } else if (blankAfter_ > 0.0) {
         if (idle >= blankAfter_) want = Level::Blank;
@@ -195,6 +195,41 @@ int test() {
         w.update(0.0, true);
         check(w.update(kGameDimAfter, true) == Level::Dim, "a game in play dims at 20 minutes");
         check(w.update(kGameDimAfter + off, true) == Level::Dim, "and never goes off");
+    }
+    {
+        // A DEVICE STREAMING: a running game is timed as a menu, so an
+        // untouched stream ends at the screen-off time (idleFrame).
+        Watch w;
+        w.setStreaming(true);
+        w.update(0.0, true);
+        check(w.update(dim - 1.0, true) == Level::Awake, "a streamed game in play is awake before 5 minutes");
+        check(w.update(dim, true) == Level::Dim, "a streamed game in play dims at 5 minutes");
+        check(w.update(off, true) == Level::Blank, "and goes off at the setting, which ends the stream");
+    }
+    {
+        Watch w;
+        w.setStreaming(true);
+        w.setBlankAfter(30 * 60.0);
+        w.update(0.0, true);
+        check(w.update(15 * 60.0, true) == Level::Dim, "a streamed game waits for a longer setting");
+        check(w.update(30 * 60.0, true) == Level::Blank, "and goes off at it");
+    }
+    {
+        Watch w;
+        w.setStreaming(true);
+        w.update(0.0, true);
+        check(!w.input(off - 1.0), "a press in a streamed game acts");
+        check(w.update(2 * off - 2.0, true) == Level::Dim, "and starts the timer again");
+        check(w.update(2 * off - 1.0, true) == Level::Blank, "which runs out a whole setting after it");
+    }
+    {
+        Watch w;
+        w.update(0.0, true);
+        w.setStreaming(true);
+        w.setStreaming(false);
+        check(w.update(off, true) == Level::Awake && w.update(kGameDimAfter, true) == Level::Dim,
+              "with nobody streaming, a game in play still dims only at 20 minutes");
+        check(w.update(10 * off, true) == Level::Dim, "and never goes off");
     }
     {
         // gamescope's mix of the overlay, in linear light, back to sRGB.

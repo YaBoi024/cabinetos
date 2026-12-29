@@ -37,9 +37,11 @@ State stateOf(const std::string& s) {
     if (s == "checking") return State::Checking;
     if (s == "uptodate") return State::UpToDate;
     if (s == "available") return State::Available;
+    if (s == "skipped") return State::Skipped;
     if (s == "downloading") return State::Downloading;
     if (s == "installing") return State::Installing;
     if (s == "ready") return State::Ready;
+    if (s == "rolledback") return State::RolledBack;
     if (s == "failed") return State::Failed;
     return State::None;
 }
@@ -62,7 +64,9 @@ Status read() {
         const std::string k = line.substr(0, eq), v = line.substr(eq + 1);
         const int64_t n = std::strtoll(v.c_str(), nullptr, 10);
         if (k == "state") st.state = stateOf(v);
-        else if (k == "op") st.download = (v == "download");
+        else if (k == "op") st.op = v == "download"   ? Op::Download
+                               : v == "rollback" ? Op::Rollback
+                                                 : Op::Check;
         else if (k == "version") st.version = v;
         else if (k == "size") st.size = n;
         else if (k == "romm") st.romm = v;
@@ -76,9 +80,10 @@ Status read() {
     return st;
 }
 
-bool start(bool download, std::string* why) {
-    return unit::start(download ? "cabinetos-update-download.service"
-                                : "cabinetos-update-check.service",
+bool start(Op op, std::string* why) {
+    return unit::start(op == Op::Download   ? "cabinetos-update-download.service"
+                       : op == Op::Rollback ? "cabinetos-update-rollback.service"
+                                            : "cabinetos-update-check.service",
                        why);
 }
 
@@ -149,20 +154,25 @@ bool versionParts(const std::string& v, std::vector<long>* parts) {
 
 }  // namespace
 
+std::optional<int> compareVersions(const std::string& a, const std::string& b) {
+    std::vector<long> pa, pb;
+    if (!versionParts(a, &pa) || !versionParts(b, &pb)) return std::nullopt;
+    const size_t n = std::max(pa.size(), pb.size());
+    for (size_t i = 0; i < n; ++i) {
+        const long x = i < pa.size() ? pa[i] : 0;
+        const long y = i < pb.size() ? pb[i] : 0;
+        if (x != y) return x < y ? -1 : 1;
+    }
+    return 0;
+}
+
 Romm rommFor(const std::string& server, const std::string& needed) {
-    std::vector<long> have, need;
     if (needed.empty()) return Romm::NewEnough;
     // A label this program cannot read is a build's mistake, never a reason
     // to download: the Justfile refuses to build one.
-    if (!versionParts(needed, &need)) return Romm::Unknown;
-    if (!versionParts(server, &have)) return Romm::Unknown;
-    const size_t n = std::max(have.size(), need.size());
-    for (size_t i = 0; i < n; ++i) {
-        const long h = i < have.size() ? have[i] : 0;
-        const long w = i < need.size() ? need[i] : 0;
-        if (h != w) return h > w ? Romm::NewEnough : Romm::TooOld;
-    }
-    return Romm::NewEnough;
+    const std::optional<int> order = compareVersions(server, needed);
+    if (!order) return Romm::Unknown;
+    return *order < 0 ? Romm::TooOld : Romm::NewEnough;
 }
 
 int test() {

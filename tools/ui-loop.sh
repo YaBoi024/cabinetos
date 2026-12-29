@@ -153,6 +153,8 @@ if [ "$BUILD" -eq 1 ]; then
         rsync -az -e "ssh -i $KEY -o ConnectTimeout=20" "$ROOT/frontend/Makefile" "$VM:~/frontend/Makefile" || exit 1
         # And the vendored libraries (rcheevos, #74), which the Makefile builds.
         rsync -az --delete -e "ssh -i $KEY -o ConnectTimeout=20" "$ROOT/frontend/third_party/" "$VM:~/frontend/third_party/" || exit 1
+        # And PS2's slot header, which src/ps2.cpp includes from ../ps2.
+        rsync -az --delete -e "ssh -i $KEY -o ConnectTimeout=20" "$ROOT/frontend/ps2/" "$VM:~/frontend/ps2/" || exit 1
         # DELETE THE ARTIFACT FIRST. `test -f` on a binary that was already
         # there passes after a failed compile, and then the deploy below
         # cheerfully ships the PREVIOUS build with a checksum that matches
@@ -176,6 +178,8 @@ if [ "$BUILD" -eq 1 ]; then
         rsync -az -e "ssh -i $KEY -p $A9_PORT -o ConnectTimeout=20" "$ROOT/frontend/Makefile" "$A9:~/frontend/Makefile" || exit 1
         # And the vendored libraries (rcheevos, #74), which the Makefile builds.
         rsync -az --delete -e "ssh -i $KEY -p $A9_PORT -o ConnectTimeout=20" "$ROOT/frontend/third_party/" "$A9:~/frontend/third_party/" || exit 1
+        # And PS2's slot header, which src/ps2.cpp includes from ../ps2.
+        rsync -az --delete -e "ssh -i $KEY -p $A9_PORT -o ConnectTimeout=20" "$ROOT/frontend/ps2/" "$A9:~/frontend/ps2/" || exit 1
         # Same rules as above, objects and all, for the same reasons (6.5 s
         # for a clean build).
         "${A9SSH[@]}" "$A9" 'rm -f ~/frontend/build/cabinetos-frontend ~/frontend/src/*.o ~/frontend/src/*.d'

@@ -11,9 +11,9 @@
 #include "platform.h"
 #include "app.h"
 
-#include <dirent.h>
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -25,11 +25,13 @@
 #include <thread>
 #include <utility>
 
+#include "arcadematch.h"
 #include "capture.h"
 #include "catalog.h"
 #include "core.h"
 #include "coretests.h"
 #include "covercache.h"
+#include "covertiles.h"
 #include "dirsave.h"
 #include "dolphinprep.h"
 #include "fileio.h"
@@ -37,6 +39,11 @@
 #include "idlesleep.h"
 #include "gonegames.h"
 #include "gpu.h"
+#include "gunaim.h"
+#include "guncamera.h"
+#include "kinect.h"
+#include "lightgun.h"
+#include "lightgun_games.h"
 #include "offline_sync.h"
 #include "overlaywin.h"
 #include "prefs.h"
@@ -49,18 +56,6 @@
 #include "volume.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
-
-// The names in a folder, without . and .., or none.
-static std::vector<std::string> listNames(const std::string& dir) {
-    std::vector<std::string> out;
-    if (DIR* d = ::opendir(dir.c_str())) {
-        while (dirent* e = ::readdir(d))
-            if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0)
-                out.push_back(e->d_name);
-        ::closedir(d);
-    }
-    return out;
-}
 
 // --- Where everything lives, decided before anything writes a byte ------
 //
@@ -166,6 +161,29 @@ std::optional<int> App::startDisplay() {
     // Real Wii Remotes (#200): whether one is paired, before the library is
     // drawn, and the thread that sets each up as it connects.
     wiiremote::start();
+    // Light guns (#575): the thread that finds and reads them, and the rule
+    // that an arcade light-gun game plays while a gun its emulator is handed
+    // is there to play with, and greys otherwise (rule 8): a core given a
+    // gun's device, or an emulator of its own handed the guns, and not while
+    // someone streams (lightgun::playable).
+    lightgun::start();
+    // Each gun's camera kept at the exposure it sees the border at (#575 rule
+    // 12): the thread, which touches no camera until a gun game or the
+    // calibration screen asks.
+    guncamera::start();
+    // Sinden's software for each gun, run only while a light-gun game or the
+    // calibration screen wants a gun's aim, and whenever what it loads into a
+    // gun changes, until it is loaded (gunaim.h): the thread, which first
+    // stops any copy a console before this one left running, then starts each
+    // gun's copy to load its settings.
+    gunaim::start();
+    // The Kinect's camera, off at every moment but a Kinect game's
+    // (kinect.h).
+    cab::kinect::start();
+    arcadematch::setGunReady([](const char* core) {
+        return lightgun::readyFor(core) ||
+               (lightgun::playable() && cab::standalone::takesGuns(core));
+    });
     // Each controller's battery, from the kernel, for Home's row (#293).
     battery::start();
 
@@ -429,6 +447,7 @@ void App::idleFrame(float dt, bool playingNow, double blankAfter) {
     const double t = clockSeconds();
     idleWatch.setBlankAfter(blankAfter);
     idleWatch.setDimAfter(idle::dimSeconds());   // FORK (handheld)
+    idleWatch.setStreaming(players::streaming());
     const idle::Level lvl = idleWatch.update(t, playingNow);
     if (lvl != idleShown) {
         std::fprintf(stderr, "[idle] %s -> %s after %.0fs without input\n",
@@ -444,8 +463,11 @@ void App::idleFrame(float dt, bool playingNow, double blankAfter) {
         // dimming without end while a device is connected: Moonlight
         // keeps a phone awake, so a phone left on a table would hold an
         // OLED lit all night. The timer is the setting's, so a stream
-        // nobody touches ends at 10, 15 or 30 minutes; a game in play
-        // never blanks, so is never cut off.
+        // nobody touches ends at 10, 15 or 30 minutes, in a game too: while
+        // a device streams, a game in play is timed as a menu (idle.h,
+        // kGameDimAfter), and the stream's end pauses it
+        // (remotePlayHandover). With nobody streaming a game in play
+        // never blanks.
         if (lvl == idle::Level::Blank) {
             if (remoteplay::sessionOpen())
                 idle::setDisplayAsleep(true, false, [] { remoteplay::endSession(); });
@@ -454,6 +476,7 @@ void App::idleFrame(float dt, bool playingNow, double blankAfter) {
         } else if (idleShown == idle::Level::Blank) {
             idle::setDisplayAsleep(false);
         }
+        if (whosplaying::cameBack(idleShown, lvl)) askWhosPlaying("the screen came back");
         const float depth = lvl == idle::Level::Awake ? 0.0f
                             : lvl == idle::Level::Dim ? idle::kDimDepth
                                                       : 1.0f;
@@ -537,7 +560,9 @@ std::optional<int> App::connectToServer(char** argv) {
         // (A) line is the cue to go and look at the server.
         if (const std::optional<int> rc = waitForServer(argv)) return rc;
         // WHOEVER PLAYED LAST. The active account's token is what this console
-        // starts as — open question 26, decision 2. No account means a machine
+        // starts as — open question 26, decision 2 — and Home is theirs, ready
+        // behind Who's playing? where that asks (whosplaying.h), so choosing
+        // them again waits for nothing. No account means a machine
         // that has not been paired, which is first run's job; one that got
         // past it (its accounts emptied by hand, a token file lost) STARTS TO
         // AN EMPTY HOME AND SAYS SO (#485), as a refused sign-in does
@@ -580,7 +605,7 @@ std::optional<int> App::connectToServer(char** argv) {
         std::string platformsErr;
         lib = libFromDrive ? offlineLibrary()
               : noAccount  ? Library{}
-                           : loadLibrary(liveClient, &platformsErr);
+                           : loadLibrary(liveClient, storage::currentUser(), &platformsErr);
         // The references above name lib's own members, so there is nothing to
         // copy out any more.
 
@@ -600,7 +625,7 @@ std::optional<int> App::connectToServer(char** argv) {
         // reached. Home starts empty instead and says which. Anything else
         // (the server gone again, an HTTP error) still exits, so the next
         // start waits for the server.
-        if (platformTiles.empty() && !libFromDrive && !noAccount) {
+        if (noSystems(lib) && !libFromDrive && !noAccount) {
             const bool refused = platformsErr.rfind("not authorised", 0) == 0;
             if (!refused && !platformsErr.empty()) {
                 std::fprintf(stderr, "[romm] the library did not load: %s\n",
@@ -624,7 +649,13 @@ std::optional<int> App::connectToServer(char** argv) {
         // all on the next boot, which matters most for the hosted server of
         // open question 29.
         covercache::setServer(rommAddress);
-        images.init(imageBudget, 4, [this](const std::string& key) {
+        // A path's bytes from the server; nothing while it is away, where
+        // each ask would wait out a timeout. Asked again when it answers
+        // (forgetFailed).
+        const covertiles::Fetch fetch = [this](const std::string& path) {
+            return romm::serverAway() ? std::vector<uint8_t>() : liveClient.fetchBytes(path);
+        };
+        images.init(imageBudget, 4, [this, fetch](const std::string& key) {
             // A PERSON'S PICTURE is asked for fresh (it can change), and a
             // copy kept so the chip and the switcher show faces offline (#88).
             // A STATE'S PICTURE ON THIS CONSOLE (#88): a file, read as one.
@@ -655,15 +686,16 @@ std::optional<int> App::connectToServer(char** argv) {
                 cab::writeBytes(kept, got);
                 return got;
             }
+            // A TILE'S COVER, shrunk from the large one, or the small one
+            // when the large will not do (covertiles.h).
+            if (covertiles::owns(key)) return covertiles::load(key, fetch);
             if (std::vector<uint8_t> have = covercache::read(key); !have.empty())
                 return have;
-            // Not asked while the server is away: each would wait out a
-            // timeout. Asked again when it answers (forgetFailed).
-            if (romm::serverAway()) return std::vector<uint8_t>();
-            std::vector<uint8_t> got = liveClient.fetchBytes(key);
+            std::vector<uint8_t> got = fetch(key);
             covercache::write(key, got);
             return got;
         });
+        coversAhead.start(fetch);
     } else {
         // A key is not a path. Everything after '#' is stripped before reading,
         // so one file can stand in for many distinct entries here.
@@ -681,8 +713,10 @@ std::optional<int> App::connectToServer(char** argv) {
             // cover IS the cover. Keeping the field filled rather than empty
             // means the drawing code never has to ask which library it is in.
             c.coverLarge = c.cover;
-            // On Recent, which shows the shelf and nothing else.
+            // On Recent, which shows the shelf and nothing else; a card
+            // with no game behind it always plays (showPlayable).
             shelf.push_back(static_cast<int>(cards.size()));
+            lib.recentAll.push_back(static_cast<int>(cards.size()));
             cards.push_back(std::move(c));
         }
     }
@@ -732,6 +766,48 @@ std::optional<int> App::startDeveloperLaunch() {
             return 1;
         }
         core.setPlayers(players::count());
+        // THE GUNS AS FROM THE LIBRARY (#575), by the library's own setup
+        // (setUpGuns, launch.h): an arcade light-gun game by its zip's name, or
+        // a home one by the console's own list, on a core the console puts the
+        // gun in for, with that core's gun options and MAME 0.289's crosshair
+        // off; any game on a core that puts its own gun in.
+        // The core by the catalogue's name for the file --core names, as the
+        // library has it (for MAME 2003-Plus not the file's stem), and the
+        // platform by the core, or for Genesis Plus GX by the game file's
+        // ending: a Master System or Game Gear game by its own, any other
+        // taken as a Genesis one. The gun the home list names for it, by what
+        // the file holds. Started as no gun starts it, so a home game's guns
+        // come in on their trigger (lightgun::gunsWaitForTrigger).
+        {
+            std::string file = corePath;
+            file.erase(0, file.find_last_of('/') + 1);
+            std::string name;
+            for (const auto& served : catalog::libretroCores())
+                if (catalog::coreFileName(served.first) == file) name = served.first;
+            std::string zip = romPath;
+            zip.erase(0, zip.find_last_of('/') + 1);
+            std::string ending = zip.substr(std::min(zip.size(), zip.find_last_of('.')));
+            for (char& ch : ending) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            const std::string slug = name == "snes9x"          ? "snes"
+                                     : name == "pcsx_rearmed"  ? "psx"
+                                     : name == "fceumm"        ? "nes"
+                                     : name == "beetle_saturn" ? "saturn"
+                                     : name == "opera"         ? "3do"
+                                     : name == "flycast"       ? "dc"
+                                     : ending == ".sms"        ? "sms"
+                                     : ending == ".gg"         ? "gamegear"
+                                                               : "genesis";
+            const lightgun::HomeGame home = lightgun::homeGame(slug, romPath, 0);
+            lightgun::GunGame game = home.gunGame();
+            if (!home.listed() && arcadematch::byName(zip, false).gun) game.kind = lightgun::Kind::Gun;
+            const GunStart guns = setUpGuns(core, name, slug, game,
+                                            game.kind != lightgun::Kind::None,
+                                            /*startedByGun=*/false, /*homeGame=*/home.listed(),
+                                            saveDir, romPath);
+            session.gunDevice = guns.device;
+            session.gunsByCore = guns.byCore;
+            if (guns.device) std::fprintf(stderr, "[frontend] %s is a light-gun game\n", zip.c_str());
+        }
         if (!core.loadGame(romPath, storage::biosDir(), saveDir)) {
             std::fprintf(stderr, "[frontend] %s\n", core.error().c_str());
             return 1;
@@ -806,7 +882,7 @@ void App::startBrowsing() {
         for (const auto& [id, name] : lib.platformNames) live.push_back(id);
         coverTidy = std::thread([live]() {
             covercache::sweep(live);
-            covercache::evict(covercache::kBudgetBytes);
+            covercache::evict(covercache::budget());
         });
     }
     if (SDL_JoystickID* ids = SDL_GetGamepads(&padCount)) {
@@ -837,49 +913,38 @@ void App::startSync() {
     shownChannels = romm::heardServerVersion().empty() ? -1 : romm::heardServerChannels();
 }
 
-// SAVES A POWER CUT LEFT ON A DRIVE: an Xbox game's folder still holding
-// the note beforeStart wrote. Its saves come off now and go up as if the
-// game had just ended; the note names the person's folder and the game.
-// Nothing evicts such a folder in the meantime (cache.cpp, candidates).
+// SAVES A POWER CUT LEFT IN A GAME'S FOLDER: an Xbox game's or a pinball
+// table's folder still holding the note beforeStart wrote. Its saves come
+// out now and go up as if the game had just ended; the note names the
+// person's folder, the game and the emulator (its core line). Nothing evicts
+// such a folder in the meantime (cache.cpp, candidates).
 void App::recoverPowerCutSaves() {
-    if (const cab::standalone::Emulator* xemu = cab::standalone::find("xemu")) {
-        for (const std::string& loc : storage::locations()) {
-            for (const std::string& half : {storage::cacheDir(loc), storage::romsDir(loc)}) {
-                for (const std::string& platform : listNames(half)) {
-                    for (const std::string& entry : listNames(half + "/" + platform))
-                        recoverDriveSaves(*xemu, half + "/" + platform + "/" + entry);
+    for (const std::string& loc : storage::locations()) {
+        for (const std::string& half : {storage::cacheDir(loc), storage::romsDir(loc)}) {
+            for (const std::string& platform : cab::listNames(half)) {
+                for (const std::string& entry : cab::listNames(half + "/" + platform)) {
+                    const std::string path = half + "/" + platform + "/" + entry;
+                    if (!cab::standalone::hasPlayingNote(path)) continue;
+                    const GameSession owed =
+                        sessionOfPlayingNote(cab::standalone::playingNote(path));
+                    if (const cab::standalone::Emulator* emu =
+                            cab::standalone::find(owed.core))
+                        recoverDriveSaves(*emu, path);
+                    else
+                        std::fprintf(stderr, "[saves] %s holds a note for %s, which is no "
+                                     "emulator here\n", path.c_str(), owed.core.c_str());
                 }
             }
         }
     }
-    // AND THE NOTES IN THIS PERSON'S OWN FOLDERS, `saves/<platform>/<rom
-    // id>/<core>/`: an Xbox 360, Wii U, Switch, PS3, Vita, Model 2 or Model 3
-    // game's (`notesPlaying`, the emulator writes there), an Xbox game's
-    // whose saves another person's start brought off the drive for them
-    // (recoverDriveSaves, below), and a game's in a core whose save is files (notePlaying:
-    // DS, Dreamcast, PlayStation 2, PSP, 3DS, GameCube, Wii, Saturn's backup cartridge).
-    // Only this person's, since the upload goes as them; anyone else's is
-    // finished when they next start that game here, or the console starts as
-    // them.
-    const std::string saves = storage::userDir(storage::currentUser()) + "/saves";
-    for (const std::string& platform : listNames(saves))
-        for (const std::string& rom : listNames(saves + "/" + platform))
-            for (const std::string& core : listNames(saves + "/" + platform + "/" + rom)) {
-                const std::string dir = saves + "/" + platform + "/" + rom + "/" + core;
-                if (!cab::standalone::hasPlayingNote(dir)) continue;
-                const cab::standalone::Emulator* program = nullptr;
-                for (const cab::standalone::Emulator* emu : cab::standalone::all())
-                    if (emu->core == core) program = emu;
-                if (program)
-                    finishInterruptedSave(*program, dir, uploader);
-                else
-                    finishInterruptedPlay(dir, uploader);
-            }
+    // And the notes in people's own save folders.
+    finishInterruptedPlays(storage::currentUser(), uploader);
 }
 
-// ONE XBOX GAME'S FOLDER, as above: true when it holds no note, or its
-// saves came off. False only while they stay on the drive because it would
-// not give them up: nothing may write that drive until they are off. A
+// ONE GAME'S FOLDER, as above (an Xbox game's drive, a pinball table's
+// folder): true when it holds no note, or its saves came out. False only
+// while they stay there because it would not give them up: nothing may write
+// that folder's saves until they are out. A
 // launch of the game runs it too, before beforeStart would put this
 // person's older copy over them (#398, EMU-12).
 //
@@ -894,7 +959,7 @@ void App::recoverPowerCutSaves() {
 // else until that person played it. Saves whose folder names nobody on this
 // console (the person was removed, and their folder with them) are treated
 // as removed with them: one line here, and the game starts.
-bool App::recoverDriveSaves(const cab::standalone::Emulator& xemu, const std::string& path) {
+bool App::recoverDriveSaves(const cab::standalone::Emulator& emu, const std::string& path) {
     if (!cab::standalone::hasPlayingNote(path)) return true;
     const std::string text = cab::standalone::playingNote(path);
     std::string dir;
@@ -908,7 +973,7 @@ bool App::recoverDriveSaves(const cab::standalone::Emulator& xemu, const std::st
             if (dir.compare(0, own.size(), own) == 0) known = true;
         }
         if (!known) {
-            std::fprintf(stderr, "[xbox] %s holds saves of nobody on this console any more "
+            std::fprintf(stderr, "[saves] %s holds saves of nobody on this console any more "
                          "(%s); removed with them\n", path.c_str(), dir.c_str());
             cab::standalone::removePlayingNote(path);
             return true;
@@ -920,25 +985,25 @@ bool App::recoverDriveSaves(const cab::standalone::Emulator& xemu, const std::st
         // zip over them (restoreDirSave).
         storage::makeDirs(dir);
         if (!cab::standalone::writePlayingNote(dir, text)) {
-            std::fprintf(stderr, "[xbox] saves left on %s: could not mark %s\n", path.c_str(),
+            std::fprintf(stderr, "[saves] saves left on %s: could not mark %s\n", path.c_str(),
                          dir.c_str());
             return false;
         }
     }
     owed.saveDir = dir;
-    owed.dirSaveRoot = cab::standalone::saveRoot(xemu, dir);
+    owed.dirSaveRoot = cab::standalone::saveRoot(emu, dir);
     owed.dirAtLaunch = cab::listTree(owed.dirSaveRoot);
     std::string aerr;
-    if (!cab::standalone::afterEnd(xemu, path, dir, &aerr)) {
-        std::fprintf(stderr, "[xbox] saves left on %s: %s\n", path.c_str(), aerr.c_str());
+    if (!cab::standalone::afterEnd(emu, path, dir, &aerr)) {
+        std::fprintf(stderr, "[saves] saves left on %s: %s\n", path.c_str(), aerr.c_str());
         return false;
     }
     if (theirs) {
-        std::fprintf(stderr, "[xbox] %s held another person's saves; copied into %s, to go "
+        std::fprintf(stderr, "[saves] %s held another person's saves; copied into %s, to go "
                      "up when the console next acts as them\n", path.c_str(), dir.c_str());
         return true;
     }
-    std::fprintf(stderr, "[xbox] finished what a stop left on %s\n", path.c_str());
+    std::fprintf(stderr, "[saves] finished what a stop left on %s\n", path.c_str());
     syncDirSave(owed);
     savepush::leave(owed, storage::currentUser(), uploader);
     return true;
@@ -953,6 +1018,7 @@ void App::applyStartColour() {
     darkFrom = savedHour("dark_from", 20);
     darkUntil = savedHour("dark_until", 7);
     applyAccountColour(true);
+    applyAccountSounds(accounts::activeId());
     if (lookColour) look::setColour(look::colourFromWord(lookColour), true);
     if (lookDark) appearance = look::Appearance::Dark;
     look::setDark(wantDark(), true);
@@ -1079,6 +1145,7 @@ int App::shutDown(char** argv) {
     stopOfflineSync();
 
     gExitStep = "the covers";
+    coversAhead.stop();
     images.shutdown();
     gExitStep = "the window";
     text.shutdown();

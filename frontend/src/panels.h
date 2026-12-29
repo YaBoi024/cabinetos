@@ -82,11 +82,6 @@ constexpr float kOverlayButtonRadius = 18.0f;
 constexpr float kOverlayButtonRestFill = 0.06f;
 constexpr float kOverlayButtonFocusFill = 0.16f;
 constexpr float kOverlayButtonRestText = 0.62f;
-// A focused row gets its own small shadow, so it sits above its neighbours
-// rather than merely being paler than them.
-constexpr float kOverlayButtonFocusShadowBlur = 22.0f;
-constexpr float kOverlayButtonFocusShadowY = 6.0f;
-constexpr float kOverlayButtonFocusShadowAlpha = 0.45f;
 
 // THE PAUSE MENU'S PANEL AND BUTTONS, as a recipe the console's other small
 // panels share: the PIN pad (pin.cpp) and the question panel (choice.cpp).
@@ -103,15 +98,21 @@ inline ui::Rect menuPanel(float x, float y, float w, float h, float a) {
                              fill.g * kOverlayPanelBottomDarken,
                              fill.b * kOverlayPanelBottomDarken,
                              kOverlayPanelFillBottom * a};
-    p.edgeLight = ui::Color::white(kOverlayPanelEdgeLight * a);
+    p.edgeLight = ui::Color::white(look::sheen(kOverlayPanelEdgeLight * a));
     p.border = kOverlayPanelBorder;
-    p.borderColor = ui::Color::white(kOverlayPanelBorderAlpha * a);
+    p.borderColor = ui::Color::white(look::sheen(kOverlayPanelBorderAlpha * a));
     p.shadowBlur = kOverlayPanelShadowBlur;
     p.shadowOffsetY = kOverlayPanelShadowY;
     p.shadowColor = ui::Color::black(kOverlayPanelShadowAlpha * a);
     return p;
 }
 // A button on it; `f` is focus, 0 to 1. Focus is the rim, as everywhere.
+// THE BOX KEEPS ITS STRENGTH IN DARK, as every box on a panel does (the
+// account and achievements lists' rows too): `sheen` does not turn it down.
+// At 6% white, turned down it was gone, and a PIN pad read as loose numbers
+// (MMagTech on the TV, 2026-12-04). AND NO SHADOW UNDER FOCUS: the
+// box is see-through, so a shadow under it showed through and made the
+// focused button darker than the rest.
 inline ui::Rect menuButton(float x, float y, float w, float h, float radius, float f,
                            float a) {
     ui::Rect b{x, y, w, h, radius,
@@ -121,9 +122,6 @@ inline ui::Rect menuButton(float x, float y, float w, float h, float radius, flo
         b.border = f * kFocusRimWidth;
         b.borderColor = ui::palette::kFocusRim;
         b.borderColor.a *= a;
-        b.shadowBlur = kOverlayButtonFocusShadowBlur;
-        b.shadowOffsetY = kOverlayButtonFocusShadowY;
-        b.shadowColor = ui::Color::black(kOverlayButtonFocusShadowAlpha * f * a);
     }
     return b;
 }

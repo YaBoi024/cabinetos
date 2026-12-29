@@ -17,6 +17,7 @@
 #include "accounts.h"
 #include "cache.h"
 #include "catalog.h"
+#include "convert.h"
 #include "covercache.h"
 #include "gonegames.h"
 #include "library.h"
@@ -127,14 +128,19 @@ static std::map<int, std::vector<romm::Channel>> channelsOfGames(romm::Client& c
 void backfillDrive(const std::string& address) {
     static std::atomic<bool> running{false};
     if (gStop.load() || running.exchange(true)) return;
-    const storage::User who = storage::currentUser();
+    // For Guest, the owner: the records and covers are the console's, and the
+    // saves it copies are the owner's own, in their folder.
+    const storage::User who = accounts::signInUser();
     std::lock_guard<std::mutex> lk(gThreads);
     // The last one has finished (running was false), so this join is quick.
     if (gBackfill.joinable()) gBackfill.join();
     gBackfill = std::thread([address, who]() {
         romm::Client c;
         std::string err;
-        if (!who.valid() || !c.setAddress(address, &err) || !accounts::loadActiveToken(c)) {
+        // Its sign-in is the person it is for, as its saves are, whoever
+        // is signed in by the time it asks.
+        if (!who.valid() || !c.setAddress(address, &err) ||
+            !c.loadToken(accounts::tokenPath(who.id))) {
             running = false;
             return;
         }
@@ -426,6 +432,10 @@ void App::followServer(float dt) {
                 }
             }
         }
+        // WHETHER RomM CONVERTS GAMES, heard the same way (#877), kept for a
+        // start with no server; what it greys follows by itself
+        // (followWhatPlaysOnScreen).
+        convert::remember();
         onlineAgainClock += dt;
         // THE SERVER WENT WHILE THE CONSOLE WAS ON: after a minute, so a
         // blip changes nothing, Home and the Library become the games on
@@ -456,20 +466,26 @@ void App::followServer(float dt) {
             onlineLoad.forAccount = accounts::activeId();
             if (onlineLoad.th.joinable()) onlineLoad.th.join();
             const std::string address = rommAddress;
-            onlineLoad.th = std::thread([this, address]() {
+            // WHO IT IS FOR, settled here on the frame thread: their login
+            // and their favourites both, so a switch of person while it
+            // reads cannot mix two people (#483, FILES-10). What it brings
+            // is not taken once they are not signed in (below).
+            const int forId = onlineLoad.forAccount;
+            const storage::User who = storage::currentUser();
+            onlineLoad.th = std::thread([this, address, forId, who]() {
                 romm::Client c;
                 std::string e;
                 Library fresh;
                 bool live = false;
-                if (c.setAddress(address, &e) && accounts::loadActiveToken(c)) {
-                    fresh = loadLibrary(c);
+                if (c.setAddress(address, &e) && accounts::signIn(forId, c)) {
+                    fresh = loadLibrary(c, who);
                     // THE LIVE CLIENT IS POINTED AT THE SERVER HERE TOO, NOT
                     // ON THE FRAME THREAD (#481, ROMM-37): its setAddress
                     // asks /api/heartbeat, up to 5 s per scheme tried (30 if
                     // the server connects and does not answer), and it froze
                     // Home when the server went again in between. The
                     // client's address is set under its own lock.
-                    if (!fresh.platformTiles.empty()) live = liveClient.setAddress(c.baseUrl(), &e);
+                    if (!noSystems(fresh)) live = liveClient.setAddress(c.baseUrl(), &e);
                 }
                 onlineLoad.lib = std::move(fresh);
                 onlineLoad.liveOk = live;
@@ -482,9 +498,13 @@ void App::followServer(float dt) {
             !launchJob.busy() && uploader.pending() == 0) {
             onlineLoad.ready = false;
             if (onlineLoad.th.joinable()) onlineLoad.th.join();
-            if (onlineLoad.forAccount != accounts::activeId()) {
+            if (!libFromDrive) {
+                // A SWITCH OF PERSON GOT THERE FIRST: it loaded Home from the
+                // server, so this one is not wanted.
+                std::fprintf(stderr, "[offline] library already loaded by a switch\n");
+            } else if (onlineLoad.forAccount != accounts::activeId()) {
                 std::fprintf(stderr, "[offline] library not loaded; trying again\n");
-            } else if (onlineLoad.lib.platformTiles.empty()) {
+            } else if (noSystems(onlineLoad.lib)) {
                 // A SERVER BACK WHOSE LIBRARY DOES NOT LOAD (its sign-in
                 // refused, or nothing here it can show) is asked again a
                 // minute later, not every five seconds for the life of the
@@ -506,19 +526,28 @@ void App::followServer(float dt) {
                 startCoverFill();
                 homeFromTheStart();
                 refreshKeeps();
-                libFromDrive = false;
-                images.forgetFailed();
                 // HOME ARRIVES AGAIN, as it does from the bar: the
                 // shelves fade in and rise (#88's agreed sequence, "the
                 // shelves fade in"). The change is the signal.
                 tabSince = 0.0f;
                 std::fprintf(stderr, "[offline] online again: %zu game(s) on Home\n",
                              cards.size());
-                owedClock = 0.0f;
-                uploader.resendOwed();
-                backfillDrive(rommAddress);
+                libraryFromServerAgain();
             }
             onlineLoad.lib = Library{};
         }
     }
+}
+
+// HOME CAME FROM THE SERVER AFTER COMING FROM THE DRIVE: by the reload above,
+// or by a switch of person once the server was back (accountsflow.cpp). Either
+// way it is not loaded again, covers that failed offline are asked again, and
+// what waited goes up (uploader.h, resendOwed) and the drive's records are
+// filled in, as on a start with the server there.
+void App::libraryFromServerAgain() {
+    libFromDrive = false;
+    images.forgetFailed();
+    owedClock = 0.0f;
+    uploader.resendOwed();
+    backfillDrive(rommAddress);
 }

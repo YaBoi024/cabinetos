@@ -40,13 +40,12 @@ void App::playedJustNow(int romId, const playtime::Session& played) {
     auto it = lib.byRomId.find(romId);
     if (it == lib.byRomId.end() || !catalog::playable(lib.games[it->second])) return;
     const int idx = it->second;
-    lib.playedHere[romId] = {played.endMs / 1000, played.playedMs >= playtime::kShortestMs};
-    shelf.erase(std::remove(shelf.begin(), shelf.end(), idx), shelf.end());
-    shelf.insert(shelf.begin(), idx);
-    if (shelf.size() > kRecentGames) shelf.resize(kRecentGames);
+    lib.playedHere[romId] = {played.endMs / 1000, played.playedMs >= playtime::kShortestMs &&
+                                                      storage::currentUser().valid()};
+    std::erase(lib.recentAll, idx);
+    lib.recentAll.insert(lib.recentAll.begin(), idx);
+    showPlayable(lib);
     shelfGlide[RowRecent].stop();
-    heroIndex = idx;
-    heroPlatform = lib.games[idx].platformName;
 }
 
 // A HOME WITH NOTHING ON IT: a new account that has played nothing and
@@ -140,6 +139,7 @@ void App::activateHome() {
         if (launchById(cards[heroIndex].id)) {
             forgetLaunchAsks();
             pendingResume = true;
+            launchJob.startedByPad = lastPressPad;   // it leads the game (players::startedBy)
         }
         return;
     }
@@ -252,7 +252,7 @@ auto App::homeKey(screens::Nav n) -> bool {
 // (MMagTech on the TV, 2026-10-04, entering it for Switch to Steam).
 void App::retargetHomePress() {
     const bool pressIsHomes = pressing && !pinScreen.isOpen() && !choiceScreen.isOpen() &&
-                              !downloadsPanel.isOpen() && !overlayOpen;
+                              !downloadsPanel.isOpen() && !overlayOpen && !whoScreen.isOpen();
     if (cardAt(focusRow, focusSlot))
         slotAnim(slotPress, focusRow, focusSlot)
             .retarget(pressIsHomes ? 1.0f : 0.0f, kPressDuration);
@@ -405,6 +405,14 @@ void App::drawHome(float dt, float sc) {
         }
         const float scroll =
             (rowId == RowRecent || rowId == RowFavorites) ? shelfScroll[rowId].value() : 0.0f;
+        // WHERE THE ROW IS HEADING, and the covers that far ahead of the
+        // margin asked for before they are drawn (screens::wantCover): a held
+        // direction runs at up to a dozen covers a second, faster than a
+        // cover two places away can be fetched.
+        const float travel = (rowId == RowRecent || rowId == RowFavorites)
+                                 ? shelfScroll[rowId].to - shelfScroll[rowId].value()
+                                 : 0.0f;
+        const float kAheadReach = pitch * 6.0f;
         auto cardBaseX = [&](size_t slot) {
             return kContentInset + static_cast<float>(slot) * pitch - scroll;
         };
@@ -413,7 +421,8 @@ void App::drawHome(float dt, float sc) {
                           float f, float alpha) {
             const float whole = renderer.contentAlpha();
             renderer.setContentAlpha(whole * alpha);
-            screens::drawCover(coverCtx, card, x, y, w, h, kCoverRadius * scale, f, /*rim=*/true);
+            screens::drawCover(coverCtx, card, x, y, w, h, kCoverRadius * scale, f, scale,
+                               /*rim=*/true);
             renderer.setContentAlpha(whole);
         };
         // What left the row as RomM changed fades out where it was, under what
@@ -469,7 +478,7 @@ void App::drawHome(float dt, float sc) {
 
             // THE GRID'S COVER, NOT A COPY OF IT. Home had its own, which
             // drifted: no grey for a game that cannot be played here, and a
-            // kept dot that grew with focus (#398, HOME-07).
+            // kept mark sized apart from the grid's (#398, HOME-07).
             drawAt(card, x, y, w, h, scale, f, moving.alpha);
 
             // No caption under the card: the focused card's title is in
@@ -483,6 +492,12 @@ void App::drawHome(float dt, float sc) {
 
     float rowY = shelfHeaderY;
     rowY += drawShelf("Recent", shelf, RowRecent, rowY);
+    // THE COVERS THAT MAY COME ONTO RECENT are loaded before they do (#896,
+    // Library::recentNext), so the row fills with pictures. Not while Home is
+    // still behind the start-up screen, which waits for every cover asked for.
+    if (!arriving)
+        for (const int i : lib.recentNext)
+            screens::wantCover(coverCtx, cards[static_cast<size_t>(i)]);
     // Only when there are any. An empty Favorites row is worse than none.
     if (haveFavorites()) drawShelf("Favorites", favorites, RowFavorites, rowY);
     // SAID, NOT LEFT BLANK, with the way out under it. The first version
@@ -493,7 +508,10 @@ void App::drawHome(float dt, float sc) {
         const char* title = "Nothing played yet";
         // One line. A second, pointing at the Library, was dropped on
         // MMagTech's word: Library is already lit in the bar.
-        const char* detail = "Games you play or favorite show up here.";
+        // Guest has no favorites (guest.h).
+        const char* detail = storage::currentUser().guest()
+                                 ? "Games you play show up here."
+                                 : "Games you play or favorite show up here.";
         const float tw = text.measure(title, ui::TextStyle::Title2, sc);
         const float dw = text.measure(detail, ui::TextStyle::Callout, sc);
         const float ty = ui::kCanvasHeight * 0.45f;
@@ -510,8 +528,10 @@ void App::drawHome(float dt, float sc) {
         // The A is drawn as a button badge, the way consoles prompt. It
         // dims while focus is up in the bar, where A means something else.
         const bool on = !barFocused && !accountsOpen;
+        homePromptLit.retarget(on ? 1.0f : 0.0f, kFocusDuration);
+        homePromptLit.tick(dt);
         drawPressPrompt(renderer, text, sc, "Press", "to open the Library",
                         ty + text.lineHeight(ui::TextStyle::Title2, sc) * 0.9f + 96.0f,
-                        on ? 1.0f : 0.45f);
+                        0.45f + 0.55f * homePromptLit.value());
     }
 }

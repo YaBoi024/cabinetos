@@ -5,6 +5,7 @@
 #include <string>
 
 #include "app.h"
+#include "guest.h"
 #include "prefs.h"
 
 namespace look {
@@ -80,28 +81,28 @@ constexpr float kDarkSurface = 0.60f;  // panels
 constexpr float kDarkArtFill = 0.50f;  // the game-art glow, kept
 constexpr float kDarkArtScrim = 0.20f; // added to the black over it
 constexpr float kDarkRestDim = 0.18f;  // added to the black over a resting cover
-
-constexpr float kChangeSeconds = 1.5f;
+constexpr float kDarkSheen = 0.55f;    // every white surface drawn on top (sheen)
 
 const char* const kAppearanceNames[kAppearanceCount] = {"Standard", "Dark", "Scheduled"};
 const char* const kAppearanceWords[kAppearanceCount] = {"standard", "dark", "scheduled"};
 
 struct Fade {
     float from = 0, to = 0, t = 1;   // t runs 0 to 1
+    float seconds = kChangeSeconds;
     void go(float target, bool instant) {
         from = instant ? target : value();
         to = target;
         t = instant ? 1.0f : 0.0f;
     }
-    void tick(float dt) { t = std::min(1.0f, t + dt / kChangeSeconds); }
+    void tick(float dt) { t = std::min(1.0f, t + dt / seconds); }
     float value() const {
         const float e = t * t * (3.0f - 2.0f * t);   // ease in and out
         return from + (to - from) * e;
     }
 };
 
-Colour gColour = Colour::Purple, gColourFrom = Colour::Purple;
-Fade gColourFade;   // 0 is gColourFrom, 1 is gColour
+Colour gColour = Colour::Purple;
+Fade gColourFade;   // 0 is gFromBackdrop and gFromSurface, 1 is gColour
 Fade gDark;
 bool gIsDark = false;
 
@@ -114,6 +115,27 @@ ui::Color scale(ui::Color c, float k) { return ui::Color{c.r * k, c.g * k, c.b *
 const Swatch& swatch(Colour c) {
     const int i = static_cast<int>(c);
     return kSwatches[(i >= 0 && i < kColourCount) ? i : 0];
+}
+
+// WHAT THE CHANGE STARTED FROM, as it was drawn, before dark. Another change
+// in the middle of one goes on from the mix on the screen; it went on from
+// whichever of the two colours was nearer, which jumped as the highlight
+// moved quickly along Who's playing?.
+ui::Gradient gFromBackdrop = kSwatches[0].backdrop;
+ui::Color gFromSurface = kSwatches[0].surface;
+
+ui::Gradient mixedBackdrop() {
+    const Swatch& to = swatch(gColour);
+    const float k = gColourFade.value();
+    ui::Gradient g;
+    g.top = mix(gFromBackdrop.top, to.backdrop.top, k);
+    g.mid = mix(gFromBackdrop.mid, to.backdrop.mid, k);
+    g.bottom = mix(gFromBackdrop.bottom, to.backdrop.bottom, k);
+    g.midStop = gFromBackdrop.midStop + (to.backdrop.midStop - gFromBackdrop.midStop) * k;
+    return g;
+}
+ui::Color mixedSurface() {
+    return mix(gFromSurface, swatch(gColour).surface, gColourFade.value());
 }
 
 }  // namespace
@@ -153,17 +175,17 @@ std::string hourName(int hour) {
     return std::to_string(hour % 12) + (hour < 12 ? " AM" : " PM");
 }
 
-void setColour(Colour c, bool instant) {
+void setColour(Colour c, bool instant, float seconds) {
     if (instant) {
-        gColour = gColourFrom = c;
+        gColour = c;
         gColourFade.go(1.0f, true);
         return;
     }
     if (c == gColour) return;
-    // A change mid-fade starts from where it is, near enough: whichever of the
-    // two it was closer to.
-    gColourFrom = gColourFade.value() < 0.5f ? gColourFrom : gColour;
+    gFromBackdrop = mixedBackdrop();
+    gFromSurface = mixedSurface();
     gColour = c;
+    gColourFade.seconds = seconds;
     gColourFade.go(0.0f, true);
     gColourFade.go(1.0f, false);
 }
@@ -184,28 +206,22 @@ void tick(float dt) {
 float darkness() { return gDark.value(); }
 
 ui::Gradient backdrop() {
-    const Swatch& a = swatch(gColourFrom);
-    const Swatch& b = swatch(gColour);
-    const float k = gColourFade.value();
     const float d = darkness();
-    ui::Gradient g;
-    g.top = scale(mix(a.backdrop.top, b.backdrop.top, k), 1.0f - (1.0f - kDarkTop) * d);
-    g.mid = scale(mix(a.backdrop.mid, b.backdrop.mid, k), 1.0f - (1.0f - kDarkMid) * d);
-    g.bottom =
-        scale(mix(a.backdrop.bottom, b.backdrop.bottom, k), 1.0f - (1.0f - kDarkBottom) * d);
-    g.midStop = b.backdrop.midStop;
+    ui::Gradient g = mixedBackdrop();
+    g.top = scale(g.top, 1.0f - (1.0f - kDarkTop) * d);
+    g.mid = scale(g.mid, 1.0f - (1.0f - kDarkMid) * d);
+    g.bottom = scale(g.bottom, 1.0f - (1.0f - kDarkBottom) * d);
     return g;
 }
 
 ui::Color surface() {
-    const float k = gColourFade.value();
-    return scale(mix(swatch(gColourFrom).surface, swatch(gColour).surface, k),
-                 1.0f - (1.0f - kDarkSurface) * darkness());
+    return scale(mixedSurface(), 1.0f - (1.0f - kDarkSurface) * darkness());
 }
 
 float artFill(float standard) { return standard * (1.0f - (1.0f - kDarkArtFill) * darkness()); }
 float artScrim(float standard) { return std::min(1.0f, standard + kDarkArtScrim * darkness()); }
 float restDim(float standard) { return std::min(1.0f, standard + kDarkRestDim * darkness()); }
+float sheen(float standard) { return standard * (1.0f - (1.0f - kDarkSheen) * darkness()); }
 
 }  // namespace look
 
@@ -227,6 +243,7 @@ bool App::wantDark() {
 }
 
 look::Colour App::accountColour(int id) {
+    if (id == storage::kGuestId) return look::colourFromWord(guest::colour());
     for (const accounts::Account& a : accounts::all())
         if (a.id == id) return look::colourFromWord(a.colour);
     return look::Colour::Purple;

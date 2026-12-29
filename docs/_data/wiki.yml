@@ -3,24 +3,26 @@
 # title with a comma in it is quoted, or YAML ends it at the comma.
 #
 # Each group has one rule, so a new page has one place to go:
-#   Set it up  what a new owner does once, in order.
-#   Playing    what everyone uses from day to day.
-#   Systems    about one kind of game: its files, its folders, its quirks.
-#   Settings   what is changed once and left.
-#   Help       for looking things up.
+#   Get started                   what a new owner does once, in order.
+#   Playing                       what everyone uses from day to day.
+#   Controllers, guns and Kinect  what is held, worn or stood in front of.
+#   Games and systems             one kind of game: its files, its quirks.
+#   Remote Play, LinkUp, Steam    playing from somewhere else, or Steam's games.
+#   Console settings              what is changed once and left.
+#   Help                          for looking things up.
+# The wiki's front page (docs/wiki/README.md) lists the same pages under the
+# same groups: change both.
 # A group with no section name draws no heading. A page that is not .md (the
-# controls guide) is in the side list but not in the previous and next links.
+# controls guide, the instruction booklet) is in the side list but not in the
+# previous and next links.
 - pages:
     - { file: README.md, title: Wiki home }
-- section: Set it up
+- section: Get started
   pages:
     - { file: install.md, title: Install }
     - { file: portable.md, title: Run from a USB drive }
     - { file: first-run.md, title: First run }
     - { file: romm.md, title: Your RomM server }
-    - { file: controllers.md, title: Controllers and Bluetooth }
-    - { file: network.md, title: Wi-Fi and network }
-    - { file: drives.md, title: Drives and storage }
 - section: Playing
   pages:
     - { file: library.md, title: The library }
@@ -29,23 +31,39 @@
     - { file: players.md, title: Players and accounts }
     - { file: screenshots.md, title: Screenshots }
     - { file: achievements.md, title: Achievements }
-    - { file: remote-play.md, title: Remote Play }
-    - { file: linkup.md, title: LinkUp }
-    - { file: steam.md, title: Steam }
-- section: Systems
+- section: "Controllers, guns and Kinect"
+  pages:
+    - { file: controllers.md, title: Controllers and Bluetooth }
+    - { file: light-guns.md, title: Sinden light guns }
+    - { file: kinect.md, title: Kinect }
+    - { file: navigation.md, title: Buttons and shortcuts }
+- section: Games and systems
   pages:
     - { file: systems.md, title: "Systems, formats and BIOS" }
     - { file: arcade.md, title: Arcade }
+    - { file: linux-arcade.md, title: Linux Arcade }
+    - { file: windows-arcade.md, title: Windows Arcade }
+    - { file: pinball.md, title: Pinball }
+    - { file: openbor.md, title: OpenBOR }
     - { file: discs.md, title: Games on several discs }
-- section: Settings
+    - { file: game-updates-and-dlc.md, title: Game updates and DLC }
+- section: "Remote Play, LinkUp, Steam"
+  pages:
+    - { file: remote-play.md, title: Remote Play }
+    - { file: linkup.md, title: LinkUp }
+    - { file: steam.md, title: Steam }
+- section: Console settings
   pages:
     - { file: picture.md, title: Display and Sound }
-    - { file: updates.md, title: Updates }
+    - { file: network.md, title: Wi-Fi and network }
+    - { file: drives.md, title: Drives and storage }
     - { file: file-access.md, title: File access }
     - { file: game-events.md, title: Game events }
+    - { file: game-events-discord-status.md, title: Your Discord status }
+    - { file: updates.md, title: System updates }
 - section: Help
   pages:
-    - { file: navigation.md, title: Buttons and shortcuts }
-    - { file: controls.pdf, title: Controls guide }
     - { file: troubleshooting.md, title: When something is wrong }
+    - { file: booklet.pdf, title: Instruction booklet }
+    - { file: controls.pdf, title: Controls guide }
     - { file: changelog.md, title: What's new }

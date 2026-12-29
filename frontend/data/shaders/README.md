@@ -19,7 +19,13 @@ into the frontend.
 They are copied by `tools/fetch-shaders.py`, run from the repository root
 (it needs `gh`). The looks the console offers are listed in
 `frontend/src/looks.cpp`, and the script's `PRESETS` must list the same ones.
+Beside each look that curves the picture, `looks.cpp` names the parameters
+that draw it flat in a light-gun game (#575), by the names its shader gives
+them.
 
 To update: change `COMMIT` in `tools/fetch-shaders.py`, delete the copied
 folders here (the script keeps any file that is already present), run it,
-and change the hash above and in docs/LICENCES.md.
+and change the hash above and in docs/LICENCES.md. Then run the frontend's
+`--screen-look-test` from `frontend/`: it fails when a parameter `looks.cpp`
+sets is gone or out of its range, or a look has started to curve the picture
+with nothing to draw it flat.

@@ -1,6 +1,7 @@
 #include "saves.h"
 
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
@@ -280,6 +281,10 @@ bool folderFits(const OwnForm& own, const std::vector<cab::ZipFile>& files, std:
             if (!isHex(p, 0, 8) || p.size() < 10 || p[8] != '/' ||
                 (!startsWith(p.substr(9), "user/") && !startsWith(p.substr(9), "meta/")))
                 return no(p + " is not in a Wii U title's save");
+        } else if (core == "shadps4") {
+            // `<title>/<save>/...`, as PS3's and Vita's.
+            if (!catalog::inDirectorySave("shadps4", own.platform, "", p))
+                return no(p + " is not in a PS4 save");
         } else if (top.empty()) {
             return no(p + " is in no save folder");
         }
@@ -780,18 +785,68 @@ cab::ZipShape zipShapeOf(const std::string& core, const std::string& platform,
     return cab::ZipShape::Folder;
 }
 
-std::string wiiKindOf(const std::string& titleId) {
-    if (titleId.size() == 16) {
-        std::string kind = titleId.substr(0, 8);
-        for (char& c : kind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return kind;
+void setStrayWiiSaveAside(const storage::User& user, int romId, const std::string& saveDir,
+                          const std::string& titles, const std::string& titleId,
+                          const std::string& kind) {
+    const std::string code = wii::codeFolder(titleId);
+    if (code.empty()) return;
+    const std::string right = titles + "/" + kind + "/" + code;
+    for (const char* other : wii::kDiscKinds) {
+        const std::string stray = titles + "/" + other + "/" + code;
+        if (other == kind || !storage::exists(stray) || wii::madeByDolphin(titles, other, code))
+            continue;
+        // The game has saved nothing here yet: the stray is its save, moved in
+        // one step, so a start cut short never leaves half of it there.
+        if (cab::listTree(right + "/data").empty()) {
+            storage::makeDirs(right);
+            if (std::rename((stray + "/data").c_str(), (right + "/data").c_str()) != 0) {
+                std::fprintf(stderr, "[save] could not move %s to %s; it stays\n", stray.c_str(),
+                             right.c_str());
+                continue;
+            }
+            std::fprintf(stderr, "[save] game %d's save moved from %s to %s, where the game reads "
+                                 "it\n", romId, stray.c_str(), right.c_str());
+            if (::rmdir(stray.c_str()) == 0) continue;
+        }
+        // A save still owed that was zipped from both folders, which RomM
+        // refuses for good: made again from the game's own.
+        cache::OwedPush owed;
+        std::vector<cab::ZipFile> files;
+        std::string err;
+        if (cache::owedPush(user, romId, &owed) && owed.hasSave &&
+            cab::readZip(cab::readBytes(owed.savePath), &files, &err)) {
+            std::set<std::string> names;
+            for (const cab::ZipFile& f : files) names.insert(f.relPath);
+            if (names.size() < files.size()) {
+                files.clear();
+                for (const cab::DirEntry& e : cab::listTree(right + "/data"))
+                    files.push_back({code + "/data/" + e.relPath,
+                                     cab::readBytes(right + "/data/" + e.relPath)});
+                std::vector<uint8_t> zip;
+                if (!cab::zipFiles(files, &zip, &err) || !cab::writeBytes(owed.savePath, zip)) {
+                    std::fprintf(stderr, "[save] could not make %s again: %s\n",
+                                 owed.savePath.c_str(), err.c_str());
+                    return;
+                }
+                std::fprintf(stderr, "[save] game %d's save waiting for RomM was made of two "
+                                     "folders; made again from %s\n", romId, right.c_str());
+            }
+        }
+        const std::string aside = saveDir + "/wrong-wii-folder/" + other;
+        std::string to = aside + "/" + code;
+        for (int n = 2; storage::exists(to); ++n) to = aside + "/" + code + "-" + std::to_string(n);
+        storage::makeDirs(aside);
+        if (std::rename(stray.c_str(), to.c_str()) == 0)
+            std::fprintf(stderr, "[save] %s is not where this game keeps its save; set aside at "
+                                 "%s\n", stray.c_str(), to.c_str());
+        else
+            std::fprintf(stderr, "[save] could not set %s aside\n", stray.c_str());
     }
-    return "00010000";
 }
 
 void restoreDirSave(const SaveFetch& fetched, const char* tag, const std::string& root,
                     const std::string& title, const std::string& oldCard, StartNotes* notes,
-                    cab::ZipShape shape, const std::string& place) {
+                    cab::ZipShape shape, const std::string& place, const std::string& alone) {
     const From from = sourceOf(fetched);
     const std::vector<uint8_t>* picked = nullptr;
     std::string fileName;
@@ -877,6 +932,38 @@ void restoreDirSave(const SaveFetch& fetched, const char* tag, const std::string
         } else {
             std::fprintf(stderr, "[save] could not write %s\n", oldCard.c_str());
         }
+    } else if (!alone.empty() && !data.empty()) {
+        // ONE FILE AS IT IS (SaveForm::aloneAsItIs), back into the folder
+        // under the name the emulator gives it, whatever RomM named it; only
+        // a file whose name ends as that one does.
+        const std::string ending = alone.substr(alone.find_last_of('.'));
+        if (fileName.size() < ending.size() ||
+            fileName.compare(fileName.size() - ending.size(), ending.size(), ending) != 0) {
+            std::fprintf(stderr, "[save] %s is neither a zip nor a %s file; left alone\n",
+                         fileName.c_str(), ending.c_str());
+            return;
+        }
+        const std::string to = root + "/" + alone;
+        const std::vector<uint8_t> own = cab::readBytes(to);
+        if (own == data) {
+            std::fprintf(stderr, "[save] %s already holds %s; nothing to put back\n",
+                         to.c_str(), fileName.c_str());
+        } else {
+            if (!own.empty()) keepAside(notes, alone, own);
+            storage::makeDirs(root);
+            if (!cab::writeBytes(to, data)) {
+                std::fprintf(stderr, "[save] could not write %s\n", to.c_str());
+                return;
+            }
+            std::fprintf(stderr, "[save] %s (%zu bytes) put back as %s\n", fileName.c_str(),
+                         data.size(), to.c_str());
+        }
+        if (usesPicked(from) && notes) {
+            notes->tookPick = true;
+            if (own != data) notes->changedOwn = true;
+        }
+        if (from == From::OldRows && notes)
+            notes->oldRowsTaken.push_back({newest->id, savepick::OldRowTaken::As::Folder, "", 0});
     } else if (!data.empty()) {
         std::fprintf(stderr, "[save] %s is not a zip (%02x %02x %02x %02x) — left alone\n",
                      fileName.c_str(), data[0], data[1],
@@ -902,6 +989,14 @@ std::vector<cab::DirEntry> listDirSave(const GameSession& sess) {
 // The name a folder save's zip has on this console, in the person's save
 // folder for the game and in the copy a start keeps aside.
 std::string dirSaveZipName(const std::string& title) { return sanitisedStem(title) + ".zip"; }
+
+std::string aloneInFolder(const GameSession& sess) {
+    if (!catalog::saveForm(sess.dirSaveCore.c_str(), sess.dirSavePlatform).aloneAsItIs) return {};
+    const std::vector<cab::DirEntry> files = listDirSave(sess);
+    return files.size() == 1 && files.front().relPath.find('/') == std::string::npos
+               ? files.front().relPath
+               : std::string();
+}
 
 // A directory save, zipped: PSP, Wii, GameCube, and the folder saves of the
 // five separate emulators (Switch, PS3, Xbox, Xbox 360, Wii U). See dirsave.h
@@ -940,11 +1035,17 @@ void syncDirSave(GameSession& sess) {
     std::vector<uint8_t> zip;
     std::string zerr;
     // In RomM's shape for the system (dirsave.h, ZipShape), else as the
-    // folder is.
+    // folder is; or, where one file travels as it is (aloneInFolder), that
+    // file.
     const cab::ZipShape shape =
         zipShapeOf(sess.dirSaveCore, sess.dirSavePlatform, sess.dirSaveTitleId);
+    const std::string alone = aloneInFolder(sess);
     bool zipped = false;
-    if (shape == cab::ZipShape::Folder) {
+    if (!alone.empty()) {
+        zip = cab::readBytes(sess.dirSaveRoot + "/" + alone);
+        zipped = !zip.empty();
+        if (!zipped) zerr = alone + " does not read";
+    } else if (shape == cab::ZipShape::Folder) {
         zipped = cab::zipTree(sess.dirSaveRoot, paths, &zip, &zerr);
     } else {
         std::vector<cab::ZipFile> files;
@@ -957,20 +1058,40 @@ void syncDirSave(GameSession& sess) {
         std::fprintf(stderr, "[save] could not archive the save folder: %s\n", zerr.c_str());
         return;
     }
+    // AN ARCADE GAME'S FOLDER WRITTEN AGAIN WITH WHAT IT HELD (#353): MAME
+    // 0.289 writes its board's memory as every game closes, changed or not, so
+    // a file's time says nothing. A folder that is the save this console last
+    // had from RomM, with none still owed, is no new save: one only looked at
+    // while RomM was away would later go on top of what another console saved
+    // meanwhile. The files a core writes compare their bytes (syncFileSaves).
+    if (const storage::User who = storage::currentUser(); sess.arcade && who.valid()) {
+        savemirror::Held held;
+        cache::OwedPush owed;
+        if (savemirror::getHeld(who, sess.romId, &held) &&
+            held.saveHash == romm::contentHash(zip) &&
+            !(cache::owedPush(who, sess.romId, &owed) && owed.hasSave)) {
+            std::fprintf(stderr, "[save] %zu file(s) written again with what they held; no new "
+                                 "save\n", paths.size());
+            sess.dirAtLaunch = now;
+            return;
+        }
+    }
     // Local first, always. The network is the part that can fail, and a save
     // that only exists in a pending upload is a save that can be lost.
-    const std::string path = sess.saveDir + "/" + dirSaveZipName(sess.title);
+    const std::string path =
+        sess.saveDir + "/" + (alone.empty() ? dirSaveZipName(sess.title) : alone);
     if (!cab::writeBytes(path, zip)) {
         std::fprintf(stderr, "[save] could not write %s\n", path.c_str());
         return;
     }
-    std::fprintf(stderr, "[save] %zu file(s), %zu folder(s) changed, %zu bytes zipped to %s\n",
-                 paths.size(), touchedFolders.size(), zip.size(), path.c_str());
+    std::fprintf(stderr, "[save] %zu file(s), %zu folder(s) changed, %zu bytes %s %s\n",
+                 paths.size(), touchedFolders.size(), zip.size(),
+                 alone.empty() ? "zipped to" : "kept as it is at", path.c_str());
     sess.dirAtLaunch = now;   // this is the new baseline; do not gather it twice
     sess.saveChanged = true;
 }
 
-// A GAME WHOSE SAVES NEVER GOT ZIPPED: Xbox 360, Wii U, Switch, PS3, Vita, Model 2 or Model 3,
+// A GAME WHOSE SAVES NEVER GOT ZIPPED: Xbox 360, Wii U, Switch, PS3, PS4, Vita, Model 2 or Model 3,
 // where the emulator writes straight into the person's folder and a note says a game is running
 // there (`notesPlaying`, standalone::beforeStart). The console went down, or the frontend did,
 // before the end of the game. The whole folder is zipped now, as if the game
@@ -983,19 +1104,32 @@ void syncDirSave(GameSession& sess) {
 // place, is how an Xbox game's saves reach the server when another person's
 // start brought them off the drive into this person's folder
 // (App::recoverDriveSaves, #484).
-void finishInterruptedSave(const cab::standalone::Emulator& emu,
-                           const std::string& saveDir, Uploader& up) {
+//
+// ONLY WHAT WAS WRITTEN SINCE, WHERE THE NOTE SAYS SINCE WHEN: that of
+// somebody a Kinect game listed beside the one who pressed Play
+// (kinectpeople.h). They may never have played, and a folder nothing was
+// written in is no save of theirs.
+void finishInterruptedSave(const cab::standalone::Emulator& emu, const std::string& saveDir,
+                           const storage::User& who, Uploader& up) {
     GameSession owed = sessionOfPlayingNote(cab::standalone::playingNote(saveDir));
     owed.saveDir = saveDir;
-    owed.dirSaveRoot = cab::standalone::saveRoot(emu, saveDir);   // no baseline: all of it
+    owed.dirSaveRoot = cab::standalone::saveRoot(emu, saveDir);
     owed.dirSaveCore = emu.core;
     owed.dirSavePlatform = owed.platformSlug;
     owed.dirSaveProfile = cab::standalone::saveProfile(emu);
-    std::fprintf(stderr, "[save] %s was never zipped after its last game; sending it all\n",
-                 saveDir.c_str());
+    if (owed.playingSince > 0) {
+        for (const cab::DirEntry& e : listDirSave(owed))
+            if (e.mtimeNs <= owed.playingSince) owed.dirAtLaunch.push_back(e);
+        std::fprintf(stderr, "[save] %s was never looked at after its last game; sending it if "
+                             "that wrote in it\n", saveDir.c_str());
+    } else {   // no baseline: all of it
+        std::fprintf(stderr, "[save] %s was never zipped after its last game; sending it all\n",
+                     saveDir.c_str());
+    }
     if (owed.romId > 0 && !owed.title.empty()) {
+        cab::standalone::mendSaves(emu, saveDir);
         syncDirSave(owed);
-        savepush::leave(owed, storage::currentUser(), up);
+        savepush::leave(owed, who, up);
     }
     cab::standalone::finished(emu, saveDir);
 }
@@ -1064,6 +1198,37 @@ bool finishInterruptedPlay(const std::string& saveDir, Uploader& up) {
     savepush::leave(sess, who, up);
     cab::standalone::removePlayingNote(saveDir);
     return changed;
+}
+
+// THE NOTES LEFT IN `saves/<platform>/<rom id>/<core>/`: an Xbox 360, Wii U,
+// Switch, PS3, PS4, Vita, Model 2 or Model 3 game's (`notesPlaying`, the emulator
+// writes there), an Xbox game's or a table's whose saves another person's
+// start brought out for them (App::recoverDriveSaves), and a game's in a core
+// whose save is files (notePlaying: DS, Dreamcast, PlayStation 2, PSP, 3DS,
+// GameCube, Wii, Saturn's backup cartridge). Only this person's; anyone else's
+// is finished when they next start that game here, or the console starts as
+// them. BUT IN A KINECT GAME'S FOLDER, everybody's: all of them were in the
+// game that was cut off, whoever pressed Play (kinectpeople.h), and each one's
+// goes up as them.
+void finishInterruptedPlays(const storage::User& me, Uploader& up) {
+    std::vector<storage::User> people = storage::knownUsers();
+    if (std::none_of(people.begin(), people.end(),
+                     [&](const storage::User& u) { return u.id == me.id; }))
+        people.push_back(me);
+    for (const storage::User& who : people) {
+        const std::string saves = storage::userDir(who) + "/saves";
+        for (const std::string& platform : cab::listNames(saves))
+            for (const std::string& rom : cab::listNames(saves + "/" + platform))
+                for (const std::string& core : cab::listNames(saves + "/" + platform + "/" + rom)) {
+                    if (who.id != me.id && core != "xenia-kinect") continue;
+                    const std::string dir = saves + "/" + platform + "/" + rom + "/" + core;
+                    if (!cab::standalone::hasPlayingNote(dir)) continue;
+                    if (const cab::standalone::Emulator* program = cab::standalone::find(core))
+                        finishInterruptedSave(*program, dir, who, up);
+                    else
+                        finishInterruptedPlay(dir, up);
+                }
+    }
 }
 
 // THE NOTE AN EMULATOR RUN AS A PROGRAM IS STARTED WITH (standalone.h), and
@@ -1149,9 +1314,10 @@ std::string saveRowName(const std::string& fsStem, const std::string& region) {
 // aside first (keepAside). Failing both, whatever is on this disk plays.
 //
 // A SNAPSHOT'S SAVE, FOR THESE CORES (saves.h): one file as it is, which is
-// the first of the core's save files and never a cartridge (Saturn's one
-// file is its battery, restoreBatterySave's); or a zip, each of the core's
-// files in it under its path in the save folder (or under its name alone).
+// the core's file its name ends as, else the first, and never a cartridge
+// (catalog::bareFile; Saturn's one file is its battery, restoreBatterySave's);
+// or a zip, each of the core's files in it under its path in the save folder
+// (or under its name alone).
 //
 // RomM's saves are what the launch worker fetched (fetchSaves); nothing is
 // asked here.
@@ -1214,7 +1380,7 @@ std::vector<cab::FileSaveState> restoreFileSaves(
         } else if (usesPicked(source)) {
             incomingName = pickedName(fetched);
             if (!pickedIsZip) {
-                if (&spec == &specs.front() && spec.region != "cart") incoming = &fetched.picked;
+                if (catalog::bareFile(specs, incomingName) == &spec) incoming = &fetched.picked;
             } else {
                 const std::string base = spec.path.substr(spec.path.find_last_of('/') + 1);
                 for (const cab::ZipFile& z : pickedFiles)

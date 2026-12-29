@@ -61,6 +61,10 @@ private:
     bool hasFocus_ = true;
     design::Animated appear_;
     design::Animated focus_;
+    // What focus just left: 0 for the pill, a tile as its index + 1, and
+    // -1 while focus is up in the bar (focusKey()).
+    design::LeftFocus left_;
+    int focusKey() const { return hasFocus_ ? at_ + 1 : -1; }
     design::Animated scroll_;
     float sinceChange_ = 1.0f;   // since the list went from nobody to somebody, or back
 };

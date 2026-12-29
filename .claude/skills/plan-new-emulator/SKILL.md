@@ -1,6 +1,6 @@
 ---
 name: plan-new-emulator
-description: Before a new emulator, core or system is built, settle every choice with the maintainer and list the work it brings, so the build starts with nothing left to decide. Use when adding an emulator, core or system is proposed.
+description: Before a new emulator, core or system is built, settle every choice with the maintainer, list the work it brings, and end with a build brief, so the build starts with nothing left to decide. Use when adding an emulator, core or system is proposed.
 argument-hint: [system or emulator]
 model: opus
 ---
@@ -33,8 +33,7 @@ plan is recorded on that issue.
    serves. A game fact such as a disc count comes from libretro-database's
    Redump files, never from memory.
 5. **What it leans on that it does not promise:** settings keys, log lines,
-   window titles. Each becomes a row in docs/ARCHITECTURE.md, "What leans on
-   other projects", with a check (CONTRIBUTING.md, "Duties that come with
+   window titles. Each becomes a row in docs/reference/other-projects.md, with a check (CONTRIBUTING.md, "Duties that come with
    some changes").
 6. **Any change to its source** is named to MMagTech before it is built
    (docs/WORKING.md, "Patches to an emulator's code").
@@ -99,10 +98,17 @@ One list on the issue:
 - the save kinds to prove, one real game each, and the system's rows in
   `--save-pick-test` (its form, its check, its name in Sigil);
 - the wiki page, and a changelog entry that says how to use it;
-- the phases: research, build, television run, testing push. Each phase is
-  a fresh session with a short brief that names the files and what done
-  looks like;
+- the phases: research, build, television run, testing push, each a fresh
+  session;
 - the checks for the television.
 
-Nothing is built until every choice has an answer. A change after that is a
-new piece of work.
+Planning ends with a build brief for each phase, written as
+docs/WORKING.md, "Build briefs", says, shown to MMagTech and posted on the
+issue on his yes. Its Read list starts from CLAUDE.md's row for adding an
+emulator or core, and adds this emulator's rows in docs/ARCHITECTURE.md,
+"frontend/src", its section in docs/lessons/emulators.md, and the
+self-tests it touches in docs/reference/self-tests.md. The build session
+reads the brief, not this issue's thread.
+
+Nothing is built until every choice has an answer and the brief is posted.
+A change after that is a new piece of work, with a new brief.

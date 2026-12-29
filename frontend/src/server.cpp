@@ -33,7 +33,7 @@ Check check(const std::string& address, std::string* detail) {
     // Accepted, as somebody else. Only possible if two servers share a
     // signing secret; still not the same server as far as this console's
     // saves are concerned.
-    if (me.id != accounts::activeId()) {
+    if (me.id != accounts::signInId()) {
         if (detail) *detail = "the token belongs to user " + std::to_string(me.id) + " there";
         return Check::Different;
     }
@@ -97,12 +97,13 @@ void finishSignOut() {
     remove(storage::configDir() + "/user.json");
     // What the console learned about that server's games, filed by rom id:
     // their records, the codes read off their files (wii.cpp, wiiu.cpp) and
-    // the per-game picture and widescreen choices (quality.cpp, ps2.cpp).
+    // the per-game picture, widescreen and score choices (quality.cpp,
+    // ps2.cpp, standalone_vpx.cpp).
     // RomM numbers every server's games from 1, so the next server's games
     // would take them over (#398, FILES-12).
     remove(storage::gamesDir());
-    for (const char* f : {"wii-codes.txt", "wiiu-codes.txt", "picture-quality.json",
-                          "ps2-widescreen.json"})
+    for (const char* f : {"wii-codes-2.txt", "wiiu-codes.txt", "picture-quality.json",
+                          "ps2-widescreen.json", "vpinball-score.json"})
         remove(storage::configDir() + "/" + f);
     accounts::forgetEveryone();
     firstrun::forgetServerAddress();

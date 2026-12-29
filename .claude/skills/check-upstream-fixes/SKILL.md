@@ -1,6 +1,6 @@
 ---
 name: check-upstream-fixes
-description: List every fix CabinetOS is waiting for from another project (a patch, a workaround, a RomM feature) and say which have landed upstream, in a stable release, or in our pin. Use when asked to check patches or upstream fixes.
+description: List every fix CabinetOS is waiting for from another project (a patch, a workaround, a RomM feature) and say which have landed upstream, in a stable release, or in our pin, and which of our own reports and pull requests there have a reply waiting on us. Use when asked to check patches or upstream fixes.
 model: sonnet
 ---
 
@@ -8,14 +8,15 @@ model: sonnet
 
 CabinetOS carries patches and workarounds until another project fixes
 something, and leaves features out until RomM ships them. This skill finds each
-of those waits and says which have moved. It reads GitHub only. It changes,
+of those waits and says which have moved, and which of our own reports have a
+reply waiting on us. It reads GitHub only. It changes,
 posts, closes and files nothing: what to do about a moved wait is the
 maintainer's call. It keeps no list of its own; the waits are found fresh each
 time.
 
 ## Find the waits
 
-1. **Patches:** the rows of `docs/ARCHITECTURE.md`, "Moved by a pin of ours",
+1. **Patches:** the rows of `docs/reference/other-projects.md`, "Moved by a pin of ours",
    that name a patch, with the issue and upstream report each names. A row
    that says the patch is not an upstream fault, or that upstream declined
    it, is not a wait. A patch row
@@ -36,7 +37,8 @@ time.
    workaround, a patch or a missing feature is a wait; one cited only as
    history is not.
 4. **`docs/NEXT-SESSION.md`, "Waiting on others"**, for waits kept on closed
-   issues.
+   issues. A line there can be stale: when its own issue is closed as done
+   and nothing it names is still waited on, leave it out.
 
 Merge the four into one list: one line per upstream report, with every place
 in CabinetOS that waits on it.
@@ -67,26 +69,55 @@ in CabinetOS that waits on it.
    `ahead` or `identical` means it holds the fix; `behind` means the fix came
    after. A project that makes no releases is judged on its default branch. A
    project whose code is not on GitHub gets its report's state only.
+4. **A reply waiting on us,** for a report MMagTech opened, or an open one he
+   has written in: who spoke last. Read its comments, and for a pull request
+   its reviews and review comments too:
 
-## Sort and report
+       gh api --paginate "repos/<owner>/<repo>/issues/<n>/comments?per_page=100" --jq '.[] | "\(.created_at) \(.user.login) \(.user.type)"'
+       gh api --paginate "repos/<owner>/<repo>/pulls/<n>/reviews?per_page=100" --jq '.[] | "\(.submitted_at) \(.user.login) \(.state)"'
+       gh api --paginate "repos/<owner>/<repo>/pulls/<n>/comments?per_page=100" --jq '.[] | "\(.created_at) \(.user.login) \(.user.type)"'
 
-Each wait is one of:
+   Leave out bots (`user.type` `Bot`). When the newest of all of them is not
+   MMagTech's, a reply is waiting on us: give its author, date and the gist
+   in a sentence, and say what it asks for (a change, an answer, a test). A
+   report someone else opened and he never wrote in is theirs to answer.
+5. **What moved,** for every wait, ours or not: read its recent comments,
+   reviews, cross-referenced pull requests and, for a pull request, its last
+   commit (the same calls as step 4, and the timeline of step 2). Say what
+   changed and when, in a sentence. The state alone is not enough: a report
+   can stay open after a maintainer writes that it is fixed, or after a
+   commit names it. Then that comment's or commit's fix counts as the fix,
+   checked as in steps 2 and 3.
 
-- **In our pin already:** the workaround can go without moving anything.
-- **Released:** in a stable release, not in our pin. For something we pin, the
-  next step is `check-emulator-update <name>` (reason D, for a patch). For
-  RomM, which we do not pin, say from which version the console could use
-  it; whether it should is the maintainer's call, judged on RomM's
-  documentation.
-- **Fixed, not released:** merged, but in no stable release yet, or only in
-  pre-releases. Nothing to do yet.
-- **Closed without a fix:** closed as not planned, or no fix was found. The
-  workaround stays unless the maintainer says otherwise.
-- **Still waiting:** the report is open.
-- **Cannot be checked:** no upstream report is named, or the project's code is
-  not on GitHub. Whether to file a report upstream is the maintainer's call.
+## Report
 
-Report them in that order, so what moved comes first. Give one line each: the
-upstream report, our issue, every place in CabinetOS that waits on it, and the
-evidence (the fix's pull request, and the release or pin that holds it). Write
-it so it can be pasted on our issue as it is, and give it to whoever asked.
+The report is for the maintainer to act on, so it says plainly what he can
+do and leaves out what is settled: a wait whose issue is closed as done, or
+one he already decided and where nothing has moved since (the decision is on
+its issue). Four parts, in this order, each "Nothing." when it is empty:
+
+1. **A reply waiting on us:** someone else spoke last on our own report or
+   pull request (step 4). Who, when, what they ask for. What to answer is the
+   maintainer's call; offer to draft it.
+2. **Can drop:** a patch or workaround whose fix is in our pin already (it
+   can go now, nothing moves), or in a stable release or on the default
+   branch of a project we pin by commit (it can go with an update: `check-emulator-update <name>`, reason D). Name it and where it
+   lives in CabinetOS.
+3. **Fixes a broken game or adds games:** a fix in a stable release, or on the
+   default branch of a project we pin by commit, that makes a game we know is
+   broken play, or brings games that did not play. Name the games and the
+   next step, `check-emulator-update <name>`. For RomM, which we do not pin,
+   say from which release the console could use it; whether it should is the
+   maintainer's call, judged on RomM's documentation.
+4. **For your information, nothing for you:** every other wait, one line
+   each, in a player's words first: what it is, what moved and when (step 5),
+   and where it stands: in a release we can take at the next update of that
+   emulator, fixed but not released, still open upstream, closed without a
+   fix, or cannot be checked (no report named, or the code is not on GitHub).
+   Name each of our issues by its title as well as its number.
+
+End with one line saying whether anything needs the maintainer. Whether a
+pin moves is his call under
+`docs/decisions/2026-10-23-when-an-emulator-pin-moves.md`; a fix in part 4
+is not put to him as a reason on its own. Give the report to whoever asked;
+on an issue, the same four parts paste as they are.

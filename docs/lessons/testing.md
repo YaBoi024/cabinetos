@@ -492,6 +492,15 @@ minute and guessing at it for twenty.
   restore it after, or test with the game that is already first. Kill with
   SIGKILL before two minutes and no play session is recorded.
 
+- **A copy of a console's settings sends its owner's game events.** A scratch
+  storage root with `config/` copied from the console told his house a game
+  had started: lights, Discord and a clock (2026-12-23, #871). Blank
+  `game_events_address` in the copy's `settings.json` before the first run.
+
+- **Two PCSX2 runs started at the same instant: one aborts** with "Failed to
+  allocate GS memory storage", because both make one shared memory of one
+  fixed name. Start them three seconds apart (2026-12-23, #871).
+
 - **A headless run on the A9 reads the real controllers.** Pads and Wii
   Remotes go to every frontend on the machine, not only the one on the TV.
   2026-10-05: while MMagTech played at the TV, a headless test copy took his

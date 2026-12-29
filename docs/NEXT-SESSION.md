@@ -1,7 +1,6 @@
 # Next session
 
-Every session: `docs/lessons/README.md` (ten rules), then the lessons file
-named on the item. New here? `CONTRIBUTING.md`, then `docs/ARCHITECTURE.md`.
+Every session: what CLAUDE.md's "Read first" names for its job, or the build brief if it has one.
 `docs/decisions/` is what is decided and why, one small file each, with an
 index; `docs/PROJECT.md` is the older record, frozen on 2026-10-23: look up
 the question in hand (its index, at the top, gives every section and
@@ -14,12 +13,38 @@ source of truth for anything on RomM's data.
 
 ## Where things stand
 
-**2026-11-23.** The newest release is 2026.11.13.2. The last image with a
-change a player can see is 2026.11.24.2: #745, "Xbox saves go back onto the
-drive with the right time (#728)", which closed #728. Read the newest image
-from the registry, not from here. Before it, the same day: #744, "Home and the
-Library keep up with RomM without a restart (#730)" (2026.11.24), which closed
-#730, and #528, "Revoke the console's RomM token on re-pair, Remove account
+**2026-11-27.** The newest release is 2026.11.13.2. The last image with a
+change a player can see is 2026.11.28: #764, "Arcade: Windows arcade board
+games play in windowsarcadeloader (#762)", which closed #762. Read the newest
+image from the registry, not from here. Its room checks came from a read of
+every route's ask before a download; what that read found and this change
+did not close is #766, "A full drive leaves no room for saves, save states
+or a system update", #767, "A game kept as a zip inside a folder unpacks
+without asking for room", #768, "Xbox: a full disc dump is cut down without
+asking for room" and #769, "Download chooses a drive by a zipped game's zip
+size, not by what it unpacks to". When windowsarcadeloader's pin or its
+runner (GE-Proton) next moves, run the
+image's install script as root in a container before the testing push
+(the first testing image for #764 stopped there twice). The day before,
+2026.11.26.4: #759, "Arcade: Sega Lindbergh games play in Linux Loader
+(#620)", which closed #620. Before it, the same day, #756, "Arcade:
+Sega Chihiro games play in xemu-chihiro (#619)" (2026.11.26.3), which closed
+#619; #755, "Naomi, Naomi 2 and Atomiswave games earn RetroAchievements
+(#740)" (2026.11.26.2), which closed #740; #754,
+"Reports hide a PS3 game's licence key and save data keys (#750)"
+(2026.11.26), which closed #750; #753, "PS3 trials play as the full game, and
+installed games download only the game (#748, #749)" (2026.11.25.3), which
+closed #748 and #749; #752, "Arcade high
+scores and every file of a board's save go to RomM (#353)" (2026.11.25.2),
+which closed #353; and #751,
+"FinalBurn Neo games keep high scores, and CPS3 save states load clean (#608)"
+(2026.11.25), which closed #608; on 2026-11-24: #747,
+"Screenshot and Save state no longer stop the game (#726)" (2026.11.24.4), which
+closed #726; and on 2026-11-23: #746, "Vertical arcade games,
+and the pictures sent to RomM, get the game's own shape (#725)" (2026.11.24.3),
+which closed #725; #745, "Xbox saves go back onto the drive with the right time
+(#728)" (2026.11.24.2), which closed #728; #744, "Home and the Library keep up with
+RomM without a restart (#730)" (2026.11.24), which closed #730; and #528, "Revoke the console's RomM token on re-pair, Remove account
 and Sign out (#545; waiting on RomM)" (2026.11.23.3), which closed #545 and
 carried #743, "Checks from RomM and Sigil: a new test is seen failing, a memory
 check, the RomM API check (#729)" and #739, "Fix the NoCore comment: Switch,
@@ -36,10 +61,7 @@ an emulator closes sends the console straight back to Home" (2026.11.23).
 updates", landed with them, docs only. Save channels need RomM 5.5 or newer; a console on an older RomM holds it back (#721). What players
 should know is kept in the pinned Discussion #731, "Save channels: known
 gaps", updated as RomM and Sigil land. docs/wiki/changelog.md lists every
-image with a change a player can see. Open: #590, "A Wii Remote turned
-on after a Wii game starts is ignored by the game", waits in Later; fix it
-only in the console's own code, never by patching Dolphin (MMagTech,
-2026-10-25). What the A9 runs now is not written here: read it from the
+image with a change a player can see. What the A9 runs now is not written here: read it from the
 console before a test. The machines' addresses are in his local notes. His
 standing rule: every check and every comment is written out in full each
 time it is asked for, never referred to.
@@ -61,10 +83,6 @@ RomM: keep test launches under a minute, or have his go.
    - When a RomM release carries rommapp/romm#5719 and the console needs
      that release: ask him whether aa2dcea0's rule stays (a state RomM
      refuses no longer holds the save back).
-   - #353, "Three kinds of save never reach RomM": the Saturn cartridge
-     and the cartridge clocks shipped with save channels (step 11); only
-     the arcade high scores remain. The issue's title and a comment saying
-     so, on his word.
    - The diagnostic report's privacy filter turns every "LinkUp" into
      `<linkup server name>` when a person's LinkUp server is named
      "LinkUp" (since #654). It errs safe; only the report reads worse.
@@ -95,19 +113,25 @@ RomM: keep test launches under a minute, or have his go.
 
 - **Needs the TV or a device:** #575, "Sinden light guns: plug in and
   play gun games (waiting on the guns)".
-- **Waiting on others:** #297 (Sunshine), the arcade high scores of #353,
-  "Three kinds of save never reach RomM: Saturn cartridge, arcade high
-  scores, cartridge clocks", and #362, "Discuss later: sharing a save with
-  another person on the server" (revisit mid-January 2027), #181, "Updates and DLC
-  as separate files in RomM (Switch, PS3, Xbox 360)" (kept open on
-  2026-11-11 to wait for RomM 5.5), #534 (the Azahar patch,
-  azahar-emu/azahar#2694),
+- **Waiting on others:** #297 (Sunshine), #362, "Discuss later: sharing a save
+  with another person on the server", the Azahar patch
+  (azahar-emu/azahar#2694, unanswered; #534 closed),
   eden-emulator/Issue-Reports#739 (a Switch controller connected mid-game),
   Eden's close crash and hang, fixed in its development code on 2026-09-11
   (`c95ad020fb`, Eden's pull request 4395) and in no release yet: move the Flathub pin
   when flathub/dev.eden_emu.eden builds a release after v0.2.1 (lessons,
   emulators, "Switch (Eden)"),
-  #203 closed until libretro/dolphin#508 moves.
+  #203 closed until libretro/dolphin#508 moves; and Flycast's fixed state
+  size (flyinghead/flycast#2561, in its code since 2026-10-20 and in no
+  release): #222, "A failed save state says "No save states for this system";
+  Flycast may refuse a state now and then", closed, waits for it by MMagTech's
+  decision of 2026-11-23. When our Flycast moves past it, check that a
+  Dreamcast or Naomi state is never refused, and that the bigger states (36,
+  76 and 108 MiB) are fine; its numbers are on #222. And RomM's first
+  release after 5.5.0-beta.1, which carries rommapp/romm#5746 and #5747: then
+  Recalculate hashes on the Naomi2 and NaomiGD folders, and the five Naomi
+  games with a CHD gain their achievements (#740); nothing changes on the
+  console.
 - **Filed, not scheduled:** #675, "Arcade: a Naomi or Atomiswave game with
   a plain joystick moves only on the d-pad", the fix agreed in principle on
   2026-10-28 and written on the issue.

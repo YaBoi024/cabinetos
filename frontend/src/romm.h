@@ -96,7 +96,11 @@ public:
 
     // A token read back from a file an account keeps (accounts.h). It is a
     // credential, so it does not belong anywhere near the repository.
-    bool loadToken(const std::string& path);
+    // `forGuest`: the owner's, for Guest to browse and download with
+    // (guest.h). Until another token is loaded this client reads nothing that
+    // is a person's (their saves, states, save channels, favourites and play
+    // time) and SENDS NOTHING: each is refused before it is asked.
+    bool loadToken(const std::string& path, bool forGuest = false);
     // A token in hand rather than in an account's file: one this console is
     // done with, going out to revoke itself (tokenrevoke.h).
     void useToken(const std::string& token);
@@ -210,6 +214,11 @@ public:
     // 5.0 answers its `/api/roms/{id}` route, which refuses the word.
     bool fetchGameIds(std::vector<int>* out, std::string* err);
 
+    // The ids of every game a filter matches ("platform_ids=6&platform_ids=9")
+    // and nothing else of them, in one answer: RomM's `rom_id_index`, sent
+    // beside the one entry it has to be asked for. False when RomM sent none.
+    bool fetchIdsOf(const std::string& filter, std::vector<int>* out, std::string* err);
+
     // A few facts about a game from RomM's merged metadata (`metadatum`), for
     // the launch screen: the year, the first company named, how many can
     // play. Any can be missing; a game RomM never matched has none.
@@ -244,8 +253,12 @@ public:
     //
     // PLAY HISTORY LIVES ON THE SERVER, not on the console. A game played on
     // another device is recent here the moment this console is paired, which is what
-    // fills Recent on a machine that has never launched anything.
-    bool fetchRecent(int limit, std::vector<Game>* out, std::string* err);
+    // fills Recent on a machine that has never launched anything. `among`, when
+    // given, is a filter of its own ("&platform_ids=5"), for the systems a
+    // person has not hidden (hiddensystems.h). `offset` leaves out that many
+    // of the newest, for the ones before them (#896).
+    bool fetchRecent(int limit, std::vector<Game>* out, std::string* err,
+                     const std::string& among = "", int offset = 0);
 
     // The games marked favourite, in RomM's title order: RomM keeps no date
     // for a favourite. Home's second shelf, in the console's own order
@@ -262,7 +275,7 @@ public:
     // A game's own files (`GET /api/roms/{id}`), the one its save channels
     // belong to marked (RomFile::channelFile), and the server path that
     // fetches one of them as it is, for fetchToFile.
-    bool fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err);
+    bool fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err) const;
     static std::string romFilePath(int romId, const RomFile& f);
     // The files a game's save channels can be on (ChannelFiles), from the
     // same entry: fetchRomFiles read by channelFilesOf.
@@ -349,14 +362,18 @@ public:
     // fetchToFile.
     std::vector<uint8_t> fetchBytes(const std::string& path) const;
 
-    // The first `bytes` of a game's file, by an HTTP range: how the console
-    // reads a Wii game's code itself when RomM has none (wii.h). Empty on any
+    // The first `bytes` of a game's file, by an HTTP range. Empty on any
     // failure, which the caller must not take for an answer.
     std::vector<uint8_t> fetchHead(const Game& g, size_t bytes) const;
-    // `bytes` from `offset`, the same way: how the console reads a Wii U
-    // game's product code off the end of its file (wiiu.h). A server that
-    // ignores the range gets no answer here unless `offset` is 0.
+    // `bytes` from `offset`, the same way: how the console reads a Wii or
+    // GameCube game's code off the start of a one-file game and a Wii U
+    // game's product code off the end of its file (romm_codes.cpp). A server
+    // that ignores the range gets no answer here unless `offset` is 0.
     std::vector<uint8_t> fetchRange(const Game& g, uint64_t offset, size_t bytes) const;
+    // The same off one of a folder game's own files, by its id (romFilePath):
+    // the game's own path serves the whole folder as a zip RomM makes (#863).
+    std::vector<uint8_t> fetchRange(int romId, const RomFile& f, uint64_t offset,
+                                    size_t bytes) const;
 
     // Streams a body straight to disk, never holding more than a buffer of it.
     //
@@ -365,17 +382,38 @@ public:
     // returns false to abort — that is how a cancel reaches a download that is
     // already running. It is called on whatever thread drove the request, so it
     // must not touch the UI directly.
+    //
+    // `noRoom`, when given, says whether it failed for want of room on the
+    // drive (cab::noRoom), by the error its own write, flush or close got.
+    //
+    // ONLY A 200 IS THE FILE. RomM answers 202 with nothing in it while it
+    // converts one (convert.h), which any-status-under-300 saved as an empty
+    // game. `status`, when given, is the answer's, 0 when none came; an answer
+    // that is not the file is told to `onProgress` as no bytes of no total.
     using ProgressFn = std::function<bool(int64_t got, int64_t total)>;
     bool fetchToFile(const std::string& path, const std::string& destPath,
-                     const ProgressFn& onProgress, std::string* err) const;
+                     const ProgressFn& onProgress, std::string* err,
+                     bool* noRoom = nullptr, long* status = nullptr) const;
 
 private:
     // Gives every Wii and GameCube game in `games` from `first` on a code:
     // RomM's, else one this console read before, else read now off the file
     // (wii.h). And every
-    // Wii U game its product code, which RomM does not have (fillWiiUCode).
-    void fillWiiCodes(std::vector<Game>& games, size_t first = 0) const;
+    // Wii U game its product code, which RomM does not have (fillWiiUCode),
+    // and every Xbox 360 game whether it needs a Kinect (fillKinectTitle).
+    void fillCodes(std::vector<Game>& games, size_t first = 0) const;
     void fillWiiUCode(Game& g) const;
+    void fillKinectTitle(Game& g) const;
+    // The file a game's code is read off, its size and a reader of it: the
+    // game's own, or one of a folder game's files (romm_codes.cpp, #863);
+    // `wua` asks for a Wii U `.wua`. False with `*why` when there is none, and
+    // `*again` when asking later may find one (its files could not be listed).
+    using ReadAt = std::function<std::vector<uint8_t>(uint64_t offset, size_t bytes)>;
+    bool codeFile(const Game& g, bool wua, uint64_t* size, ReadAt* read, std::string* why,
+                  bool* again) const;
+    // `bytes` from `offset` of what `path` serves, by an HTTP range: both
+    // fetchRanges.
+    std::vector<uint8_t> rangeAt(const std::string& path, uint64_t offset, size_t bytes) const;
     bool fetchFiltered(const std::string& filter, int limit, std::vector<Game>* out,
                        std::string* err);
     // One part of a multipart/form-data body: a file, or a plain field when
@@ -419,12 +457,13 @@ private:
         std::shared_ptr<void> hold;
         std::chrono::steady_clock::time_point by;
         const std::atomic<bool>* stop = nullptr;   // stopWhen's, or nothing
+        bool guest = false;                        // loadToken's forGuest
     };
     Where where() const;
     // The only place this client's token changes: the token, its hold and
     // its number together, and the device forgotten, since a device belongs
     // to a token.
-    void setToken(std::string token, int id);
+    void setToken(std::string token, int id, bool forGuest = false);
     // get, sent to whatever `at` names. probe asks a candidate this way
     // without making it the address until it has answered, and says whether
     // what it met is reported (`report`, as probe's). A redirect off the
@@ -441,6 +480,7 @@ private:
     std::string token_;
     std::shared_ptr<void> hold_;     // while this client has it (tokenHeld)
     int tokenId_ = 0;
+    bool forGuest_ = false;
     mutable std::string deviceId_;   // the token's device, once asked (deviceId)
     std::string serverVersion_;
     std::chrono::steady_clock::time_point by_{};   // giveUpBy
@@ -481,6 +521,12 @@ std::string heardServerVersion();
 // the same block). Heard with the version, from the same heartbeat; false
 // before the first.
 bool heardServerChannels();
+// WHETHER THAT SERVER CONVERTS A GAME AS IT IS DOWNLOADED (#877): its converter
+// runs (the heartbeat's `CONVERTO.ENABLED`) and its owner has turned download
+// conversion on (`/api/config`, `CONVERTO.download_conversion_enabled`). False
+// before the first heartbeat, and on a RomM with neither. convert::on() is
+// what the console asks, which also knows an earlier start's answer.
+bool heardServerConverts();
 // WHETHER A SAVE OR A STATE IS ASKED OF THE SERVER AT ALL (#346, step 9;
 // decision 7 of 2026-11-15, answer 4 of 2026-11-17): only while it is there
 // (serverAway) and has said it has save channels. A RomM too old for them is
@@ -512,11 +558,26 @@ std::string channelsJson(const std::vector<Channel>& channels);
 // against RomM's own (romm_snapshots_test.cpp). No network. 0 when it passes.
 int snapshotsTest();
 
+// `--game-codes-test`: the codes read off a Wii, GameCube or Wii U game's file
+// (romm_codes.cpp), a folder game's off its own file by its id, against a
+// stand-in RomM on loopback inside the test (romm_codes_test.cpp). 0 when it
+// passes.
+int codesTest();
+
 // True for addresses that are obviously on a local network, which decides
 // whether http or https is tried first. A hostname with no dots is local by
 // construction, and so is anything in the private ranges, Tailscale's
 // 100.64.0.0/10, or .local/.lan.
 bool looksLocal(const std::string& host);
+
+// A COVER'S SIZES, as RomM names them in its path: `small` (162x216) and
+// `big` (810x1080) side by side in the game's cover folder, and `tile`, the
+// console's own copy of the big one shrunk to the size a tile shows it at,
+// filed beside them though RomM never serves it (covertiles.h). The path
+// with its size changed, or empty when `path` is not a RomM cover of size
+// `from`.
+enum class CoverSize { Small, Big, Tile };
+std::string coverOfSize(const std::string& path, CoverSize from, CoverSize to);
 
 // One path SEGMENT, a file name RomM gave us, escaped whole: everything but
 // the unreserved characters becomes %XX, so `#`, `?`, `&`, `%2F` and a space

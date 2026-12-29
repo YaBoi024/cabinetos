@@ -112,6 +112,28 @@ bool Renderer::init() {
     tloc_.clipRadius = glGetUniformLocation(texturedProgram_, "uClipRadius");
     tloc_.rot = glGetUniformLocation(texturedProgram_, "uRot");
 
+    const uint8_t white[4] = {255, 255, 255, 255};
+    glGenTextures(1, &whiteTex_);
+    glBindTexture(GL_TEXTURE_2D, whiteTex_);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    uint8_t ramp[256];
+    for (int i = 0; i < 256; ++i) {
+        const float t = static_cast<float>(i) / 255.0f;
+        ramp[i] = static_cast<uint8_t>(255.0f * t * t * (3.0f - 2.0f * t) + 0.5f);
+    }
+    glGenTextures(1, &rampTex_);
+    glBindTexture(GL_TEXTURE_2D, rampTex_);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 1, 0, GL_RED, GL_UNSIGNED_BYTE, ramp);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
     // GLES 3 still requires a bound vertex array even when every attribute is
     // derived from gl_VertexID and nothing is read from a buffer.
     glGenVertexArrays(1, &vao_);
@@ -149,6 +171,27 @@ void Renderer::drawTextured(float x, float y, float w, float h, GLuint texture,
     glBindTexture(GL_TEXTURE_2D, texture);
     glUniform1i(tloc_.tex, 0);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+// A shape's inside reaches the screen with its colour multiplied by its
+// alpha twice, once in kQuadFS and once by the blend; drawTextured multiplies
+// the alpha by the screen's fade and the blend does the rest.
+void Renderer::fillExact(float x, float y, float w, float h, const Color& c) {
+    const float k = c.a * contentAlpha_;
+    drawTextured(x, y, w, h, whiteTex_, 0, 0, 1, 1, Color{c.r * k, c.g * k, c.b * k, c.a}, false);
+}
+
+// Three pictures of one ramp, edge to edge: a picture's own edge is not
+// softened, so nothing shows where they meet.
+void Renderer::drawLight(const Rect& row, float from, float to, float soft, const Color& c) {
+    const auto part = [&](float x0, float x1, float u0, float u1) {
+        if (x1 > x0)
+            drawTextured(x0, row.y, x1 - x0, row.h, rampTex_, u0, 0.5f, u1, 0.5f, c, true, 0.0f,
+                         row.x, row.y, row.w, row.h, row.radius);
+    };
+    part(from - soft, from, 0.0f, 1.0f);
+    part(from, to, 1.0f, 1.0f);
+    part(to, to + soft, 1.0f, 0.0f);
 }
 
 void Renderer::setScissor(float x, float y, float w, float h) {
@@ -217,6 +260,10 @@ void Renderer::shutdown() {
     if (texturedProgram_) glDeleteProgram(texturedProgram_);
     if (blurProgram_) glDeleteProgram(blurProgram_);
     if (glowProgram_) glDeleteProgram(glowProgram_);
+    if (whiteTex_) glDeleteTextures(1, &whiteTex_);
+    whiteTex_ = 0;
+    if (rampTex_) glDeleteTextures(1, &rampTex_);
+    rampTex_ = 0;
     if (sceneFBO_) glDeleteFramebuffers(1, &sceneFBO_);
     if (sceneTex_) glDeleteTextures(1, &sceneTex_);
     sceneFBO_ = sceneTex_ = 0;

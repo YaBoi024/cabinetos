@@ -95,6 +95,12 @@ public:
     // LinkUp's next game: who the session is with, as a heading in the switcher's place.
     // Empty for none.
     void setSessionLine(std::string line);
+    // Whether any system, or any collection, is out of the tiles only because
+    // the person hid it (#886): what a tab with none says instead.
+    void setHidden(bool systems, bool collections) {
+        systemsHidden_ = systems;
+        collectionsHidden_ = collections;
+    }
 
     // FOCUS LANDS ON THE SWITCHER THE FIRST TIME AND ONLY THE FIRST TIME.
     // Re-entering from a pushed screen must leave focus where back-navigation
@@ -189,6 +195,7 @@ private:
     int tab_ = 0;              // 0 platforms, 1 collections
     bool platformsOnly_ = false;
     std::string sessionLine_;
+    bool systemsHidden_ = false, collectionsHidden_ = false;
     bool entered_ = false;     // has this screen ever been arrived at
     // Row 0 is the switcher; rows 1.. are the tile grid.
     int row_ = 0;

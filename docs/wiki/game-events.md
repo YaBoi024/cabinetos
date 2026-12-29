@@ -16,7 +16,7 @@ everything else. The app can be on your home network or on your
 
 ## Turn it on
 
-Settings, **System**, **Game events** (the PIN, if one is set). The keyboard
+Settings, **Network**, **Game events** (the PIN, if one is set). The keyboard
 opens with `http://` already in it: type the rest of your app's address, for
 example `http://n8n.local:5678/webhook/games`, and press Done. The console
 sends the app a test message first, which names nobody. If the app answers,
@@ -124,7 +124,8 @@ path, which is hard to type with a controller. After any change in n8n,
 you publish again, and a just-published workflow can answer 404 for a few
 seconds. A workflow's **Executions** list shows each message the console sent
 and what came of it. Each example was tried on the reference console with
-n8n 2.47.7: Discord, Telegram and Philips Hue.
+n8n 2.47.7: Discord, Telegram and Philips Hue. Philips Hue was tried again on
+n8n 3, which takes only the newer version of the box that shrinks the cover.
 
 ### Start here: game starts to Discord
 
@@ -175,8 +176,8 @@ do not want.
 ### Your Discord status
 
 The game you are playing, under your name in Discord, the way a computer
-game shows it. The steps and the workflow are on GitHub:
-[Game events: your Discord status](https://github.com/MMagTech/cabinetos/blob/main/docs/wiki/game-events-discord-status.md).
+game shows it. The steps and the workflow have a page of their own:
+[Game events: your Discord status](game-events-discord-status.md).
 
 ### Telegram
 
@@ -243,8 +244,7 @@ post to Discord and work the lights, for example: open the second file's
 link, select all of it and copy it, then click the first workflow's canvas
 and paste. Delete the pasted **From the console** box, and drag a line from
 the first one's **From the console** to the box the deleted one led to. Save,
-then **Publish**. The Discord status is the exception: [its
-steps](https://github.com/MMagTech/cabinetos/blob/main/docs/wiki/game-events-discord-status.md#with-another-example) say how to add it.
+then **Publish**. The Discord status is the exception: [its steps](game-events-discord-status.md#with-another-example) say how to add it.
 
 ## Build your own
 

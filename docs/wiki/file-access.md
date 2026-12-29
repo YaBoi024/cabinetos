@@ -47,3 +47,27 @@ appears. It opens a full shell over SSH on port 2222, with the same user name
 and password. It needs a PIN: with none set, the owner is asked to choose one,
 and anyone else sees *Needs a PIN from* the owner's name. Seven more presses on
 Version hide it and turn it off.
+
+### Change the forgotten PIN number
+
+**7319** clears a [forgotten PIN](players.md#forgot-your-pin) on every console.
+To use a number of your own on yours:
+
+1. Turn on Developer access, above, and press **A** on its row. It shows the
+   console's address and the password.
+2. On a computer on the same network, open a terminal (on Windows, PowerShell)
+   and type this, with the address from the TV in place of `ADDRESS`. It asks
+   for the password.
+
+   ```bash
+   ssh -p 2222 cabinet@ADDRESS
+   ```
+
+3. Run this with four digits of your own:
+
+   ```bash
+   cabinetos-frontend --set-forgot-pin 4821
+   ```
+
+7319 then stops working on that console, so write yours down. To go back, run it
+again with 7319.

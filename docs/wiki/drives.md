@@ -13,7 +13,9 @@
 - Downloads go one at a time. The button you pressed becomes the progress bar,
   and a ring on the top bar shows a download from any screen. To stop one,
   press the bar, then **Stop**.
-- Zip, 7z, rar and gz files are unpacked on the console. CHD and RVZ play as
+- Zip, 7z, rar and gz files are unpacked on the console, except for the
+  systems that take the archive as it is
+  ([File formats](systems.md#file-formats-in-short)). CHD and RVZ play as
   they are.
 - A game's manual is kept beside it, in its system's `Manuals` folder, and is
   cleared, kept or removed with the game.
@@ -57,7 +59,9 @@ at a time, or all at once. This removes them for every person on the console.
 
 ## When space runs out
 
-- A Download that does not fit says how much more space it needs.
+- A Download that does not fit says how much more space it needs, counting
+  what a zipped game unpacks to.
 - *Storage almost full* appears after a download when less than 10% is left.
-- The console keeps a reserve for itself and for saves that downloads cannot
-  use.
+- The console keeps a reserve for itself (8 GB, for system updates) and for
+  saves that downloads cannot use. Games you only played are cleared to keep it free, before each game
+  comes down and before a system update.

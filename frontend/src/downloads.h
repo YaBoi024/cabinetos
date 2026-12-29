@@ -100,11 +100,18 @@ private:
     std::set<int> ticked_;             // rom ids
     int row_ = 0;
     int top_ = 0;                      // first list row shown
+    // top_ eased, as every list that scrolls glides (choice.cpp). Opening
+    // the panel or a level starts where it is (scrollFresh_); a move glides.
+    design::Animated scroll_;
+    bool scrollFresh_ = true;
     std::vector<int> remove_;
     std::string removeTitle_, removeDetail_;
     bool removingAll_ = false;
     design::Animated appear_;
     design::Animated focus_;
+    // The row focus just left, keyed by level and row so a row of the list
+    // you came from never fades in the one you are in.
+    design::LeftFocus left_;
 };
 
 }  // namespace screens

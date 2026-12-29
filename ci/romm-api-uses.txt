@@ -19,6 +19,10 @@
 GET /api/heartbeat
   read SYSTEM.VERSION text
   read SAVE_SYNC object
+  read CONVERTO.ENABLED yesno
+
+GET /api/config
+  read CONVERTO.download_conversion_enabled yesno
 
 POST /api/auth/device/init
   send client_device_identifier text
@@ -85,8 +89,9 @@ GET /api/collections/smart
 GET /api/roms
   query limit offset platform_ids collection_id smart_collection_id search_term
   query favorite last_played order_by order_dir updated_after
-  query with_filter_values with_rom_id_index with_char_index
+  query with_rom_id_index with_char_index
   read total number
+  read rom_id_index list
   read items[].id number
   read items[].platform_id number
   read items[].platform_slug text
@@ -156,7 +161,7 @@ GET /api/roms/identifiers
   read [] number
 
 GET /api/roms/{id}/content/{file_name}
-  query file_ids
+  query file_ids format
 
 GET /api/firmware
   query platform_id

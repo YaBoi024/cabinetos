@@ -9,7 +9,7 @@
 #
 # What it asserts: the source is at the pinned commit, every flag and setting
 # the console writes is in the source, the program finds SDL2_net in its own
-# lib/, and every library it still asks the system for is in Fedora 44, the
+# lib/, and every library it still asks the system for is in Fedora 45, the
 # image's base. With it, its catalogue (cores/arcade-sets.sh), which the
 # arcade match reads beside the cores. What it cannot: that a game runs. That
 # is judged on the A9.

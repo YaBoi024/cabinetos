@@ -63,6 +63,26 @@ void rememberCode(int romId, const std::string& code);
 // a game RomM read look the same to everything after.
 std::string titleIdOf(const std::string& code);
 
+// THE FOLDER A TITLE'S SAVE GOES IN (#881). Dolphin keeps a save in
+// `User/Wii/title/<kind>/<code>/data/`, both eight small hex digits, and takes
+// the kind from the game itself: `00010001` for WiiWare, `00010000` for most
+// discs, `00010004` for a disc that installs a channel (Mario Kart Wii, Wii Fit
+// Plus). RomM's zip leaves the kind out, so a start asks for it here: from a
+// channel's sixteen digits, else off the game's file through Sigil, which reads
+// the ticket Dolphin reads (docs/decisions/2026-12-24-sigil-says-where-a-save-
+// belongs.md); for a file it cannot read, the folder Dolphin made for the game
+// on this console; and `00010000` when there is none. `titles` is the game's
+// `User/Wii/title`.
+std::string saveKind(const std::string& titleId, const std::string& gamePath,
+                     const std::string& titles);
+// The kinds a disc can have, and the code's own folder: `52465045` for `RFPE`,
+// empty when the title ID holds no code.
+constexpr const char* kDiscKinds[] = {"00010000", "00010004"};
+std::string codeFolder(const std::string& titleId);
+// Whether Dolphin made this title's folder: it puts the title's own record in
+// each one it makes, and a save the console put back has none.
+bool madeByDolphin(const std::string& titles, const std::string& kind, const std::string& code);
+
 // GameTDB's letters for a code (tools/wii-controls.py names them: c Classic
 // Controller, g GameCube pad, w Wii Remote, n Nunchuk ...). A four-letter code
 // gathers every listed ID that starts with it: a disc is listed as SUKE01, and
@@ -74,6 +94,11 @@ std::string controls(const std::string& code);
 // GameCube pad when it takes only that, and 0 when it takes neither and needs
 // a Wii Remote.
 unsigned padDevice(const std::string& code);
+
+// Whether a Wii Remote can play this game at all, alone or with a Nunchuk. Not
+// so for some Virtual Console games, which take only a Classic Controller or a
+// GameCube pad: a Remote may start one, and never leads it (#873).
+bool takesRemote(const std::string& code);
 
 // Whether GameTDB says the game requires MotionPlus (`M`; an optional one is
 // `m`). Such a game plays only on a Remote whose MotionPlus works here

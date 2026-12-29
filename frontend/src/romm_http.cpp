@@ -1,7 +1,9 @@
 // The RomM client's transport: every request goes out from here (get,
-// postJson and sendJson, postMultipart, fetchToFile, fetchBytes, fetchRange),
-// each on its own CURL handle, with the console-wide flag that says whether
-// the server is away. One does not: setFavorite makes a person's first
+// postJson and sendJson, postMultipart, fetchToFile, fetchBytes, fetchRange,
+// and fetchSaveAs, a save in another emulator's form), each on its own CURL
+// handle, with the console-wide flag that says whether the server is away,
+// the time a client gives up by or the flag that stops it (giveUpBy,
+// stopWhen), and which tokens are still in use (tokenHeld). One does not: setFavorite makes a person's first
 // Favorites collection on a handle of its own (romm_playdata.cpp). The client's other files (romm_pairing.cpp,
 // romm_library.cpp, romm_playdata.cpp, romm_snapshots.cpp, romm_codes.cpp)
 // ask through these.
@@ -22,6 +24,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -212,12 +215,13 @@ bool tokenHeld(const std::string& token) {
     return it != gHolds.end() && !it->second.expired();
 }
 
-void Client::setToken(std::string token, int id) {
+void Client::setToken(std::string token, int id, bool forGuest) {
     std::shared_ptr<void> hold = holdOf(token);
     std::lock_guard<std::mutex> lock(mu_);
     token_ = std::move(token);
     hold_.swap(hold);    // the last one's is let go after the lock
     tokenId_ = id;
+    forGuest_ = forGuest;
     deviceId_.clear();
 }
 
@@ -237,12 +241,23 @@ void Client::copySignIn(const Client& other) {
         std::lock_guard<std::mutex> lock(mu_);
         base_ = at.base;
     }
-    setToken(at.token, 0);
+    setToken(at.token, 0, at.guest);
 }
 
 Client::Where Client::where() const {
     std::lock_guard<std::mutex> lock(mu_);
-    return {base_, token_, hold_, by_, stop_};
+    return {base_, token_, hold_, by_, stop_, forGuest_};
+}
+
+// WHAT GUEST IS REFUSED (guest.h), at every door a request leaves by. A read
+// of what is a person's, the owner's here, whose sign-in it is: by its
+// address, so a new caller is refused with the rest.
+static bool isAPersons(const std::string& path) {
+    for (const char* own : {"/api/saves", "/api/states", "/api/channels", "/api/snapshots",
+                            "/api/play-sessions", "/api/screenshots"})
+        if (path.rfind(own, 0) == 0) return true;
+    return path.find("favorite=true") != std::string::npos ||
+           path.find("last_played=true") != std::string::npos;
 }
 
 namespace {
@@ -289,6 +304,7 @@ bool Client::getAt(const Where& at, const std::string& path, std::string* body,
                    std::string* err, bool report, std::string* movedTo,
                    long* statusOut) const {
     if (statusOut) *statusOut = 0;
+    if (at.guest && isAPersons(path)) { if (err) *err = kNotForGuest; return false; }
     CURL* c = curl_easy_init();
     if (c) tlsca::apply(c);
     if (!c) { if (err) *err = "curl init failed"; return false; }
@@ -346,10 +362,12 @@ bool Client::postJson(const std::string& path, const std::string& json,
 
 bool Client::sendJson(const char* method, const std::string& path, const std::string& json,
                       std::string* body, long* status, std::string* err) const {
+    const Where at = where();
+    if (status) *status = 0;
+    if (at.guest) { if (err) *err = kNotForGuest; return false; }
     CURL* c = curl_easy_init();
     if (c) tlsca::apply(c);
     if (!c) { if (err) *err = "curl init failed"; return false; }
-    const Where at = where();
     const std::string url = at.base + path;
     curl_slist* hdrs = curl_slist_append(nullptr, "Content-Type: application/json");
     if (!at.token.empty())
@@ -381,6 +399,8 @@ bool Client::postMultipart(const std::string& path, const std::vector<Part>& par
                            std::string* err, std::string* replyOut, long* statusOut) const {
     if (statusOut) *statusOut = 0;
     if (replyOut) replyOut->clear();
+    const Where at = where();
+    if (at.guest) { if (err) *err = kNotForGuest; return false; }
     CURL* c = curl_easy_init();
     if (c) tlsca::apply(c);
     if (!c) { if (err) *err = "curl init failed"; return false; }
@@ -408,7 +428,6 @@ bool Client::postMultipart(const std::string& path, const std::vector<Part>& par
 
     curl_slist* hdrs = curl_slist_append(
         nullptr, ("Content-Type: multipart/form-data; boundary=" + boundary).c_str());
-    const Where at = where();
     if (!at.token.empty())
         hdrs = curl_slist_append(hdrs, ("Authorization: Bearer " + at.token).c_str());
 
@@ -450,15 +469,20 @@ namespace {
 struct FileSink {
     FILE* f = nullptr;
     const Client::ProgressFn* progress = nullptr;
+    CURL* curl = nullptr;
     int64_t got = 0;
     int64_t total = 0;
     bool aborted = false;
+    int failed = 0;   // the errno of a write the drive refused
 };
 
 size_t writeToFile(char* p, size_t sz, size_t n, void* user) {
     auto* s = static_cast<FileSink*>(user);
     const size_t bytes = sz * n;
-    if (std::fwrite(p, 1, bytes, s->f) != bytes) return 0;   // short write aborts curl
+    if (std::fwrite(p, 1, bytes, s->f) != bytes) {   // a short write aborts curl
+        s->failed = errno;
+        return 0;
+    }
     s->got += static_cast<int64_t>(bytes);
     return bytes;
 }
@@ -469,14 +493,20 @@ int reportProgress(void* user, curl_off_t dlTotal, curl_off_t dlNow, curl_off_t,
     if (s->progress && *s->progress) {
         // A non-zero return aborts the transfer, which is what makes cancelling
         // a three gigabyte download possible at all.
-        if (!(*s->progress)(dlNow, dlTotal)) { s->aborted = true; return 1; }
+        long status = 0;
+        curl_easy_getinfo(s->curl, CURLINFO_RESPONSE_CODE, &status);
+        const bool file = status == 200;
+        if (!(*s->progress)(file ? dlNow : 0, file ? dlTotal : 0)) { s->aborted = true; return 1; }
     }
     return 0;
 }
 }  // namespace
 
 bool Client::fetchToFile(const std::string& path, const std::string& destPath,
-                         const ProgressFn& onProgress, std::string* err) const {
+                         const ProgressFn& onProgress, std::string* err, bool* noRoom,
+                         long* statusOut) const {
+    if (noRoom) *noRoom = false;
+    if (statusOut) *statusOut = 0;
     CURL* c = curl_easy_init();
     if (c) tlsca::apply(c);
     if (!c) { if (err) *err = "curl init failed"; return false; }
@@ -488,11 +518,13 @@ bool Client::fetchToFile(const std::string& path, const std::string& destPath,
     FileSink sink;
     sink.f = std::fopen(partPath.c_str(), "wb");
     if (!sink.f) {
+        if (noRoom) *noRoom = cab::noRoom(errno);
         if (err) *err = "cannot write " + partPath;
         curl_easy_cleanup(c);
         return false;
     }
     sink.progress = &onProgress;
+    sink.curl = c;
 
     const Where at = where();
     const std::string url = encodeUrl(at.base + path);
@@ -522,6 +554,7 @@ bool Client::fetchToFile(const std::string& path, const std::string& destPath,
     noteTransport(c, rc);
     long status = 0;
     curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    if (statusOut) *statusOut = rc == CURLE_OK ? status : 0;
     // LISTED BEFORE IT TAKES ITS NAME (#559, fileio.h). The size is what
     // "already downloaded" checks, and on an exFAT or NTFS drive a renamed
     // file can be at its size after a power cut with its bytes never written.
@@ -530,11 +563,15 @@ bool Client::fetchToFile(const std::string& path, const std::string& destPath,
     // it waits for the drive. On btrfs and ext4 a cut file comes back short,
     // so neither is needed. A body that failed is thrown away, so only a
     // whole one is written out.
-    const bool whole = !sink.aborted && rc == CURLE_OK && status < 300;
-    const bool written = whole && std::fflush(sink.f) == 0 &&
-                         (cab::keepsSizeWithBytes(partPath) || unsettled::note({destPath}) ||
+    const bool whole = !sink.aborted && rc == CURLE_OK && status == 200;
+    bool written = whole && std::fflush(sink.f) == 0;
+    if (whole && !written) sink.failed = errno;
+    written = written && (cab::keepsSizeWithBytes(partPath) || unsettled::note({destPath}) ||
                           ::fsync(fileno(sink.f)) == 0);
+    if (whole && !written && !sink.failed) sink.failed = errno;
     const bool closed = std::fclose(sink.f) == 0;
+    if (!closed && !sink.failed) sink.failed = errno;
+    if (noRoom) *noRoom = cab::noRoom(sink.failed);
     if (hdrs) curl_slist_free_all(hdrs);
     curl_easy_cleanup(c);
 
@@ -543,7 +580,7 @@ bool Client::fetchToFile(const std::string& path, const std::string& destPath,
         if (err) *err = "cancelled";
         return false;
     }
-    if (rc != CURLE_OK || status >= 300) {
+    if (!whole) {
         std::remove(partPath.c_str());
         if (err) {
             *err = rc != CURLE_OK ? curl_easy_strerror(rc)
@@ -566,6 +603,8 @@ bool Client::fetchToFile(const std::string& path, const std::string& destPath,
 
 std::vector<uint8_t> Client::fetchBytes(const std::string& path) const {
     std::vector<uint8_t> data;
+    const Where at = where();
+    if (at.guest && isAPersons(path)) return data;
     CURL* c = curl_easy_init();
     if (c) tlsca::apply(c);
     if (!c) return data;
@@ -573,7 +612,6 @@ std::vector<uint8_t> Client::fetchBytes(const std::string& path) const {
     // A whole address is taken only when it is on the RomM server, and a
     // path must be one: "@host/x" after the address would name another host
     // (#380).
-    const Where at = where();
     const bool whole = path.find("://") != std::string::npos;
     if (whole ? originOf(path) != originOf(at.base) : path.empty() || path[0] != '/') {
         std::fprintf(stderr, "[covers] not asked: an address off the RomM server, %s\n",
@@ -658,9 +696,10 @@ std::string answerField(const std::vector<uint8_t>& body, const std::string& fie
 
 SaveAnswer Client::fetchSaveAs(int saveId, const std::string& query) const {
     SaveAnswer a;
+    const Where at = where();
+    if (at.guest) return a;
     CURL* c = curl_easy_init();
     if (!c) return a;
-    const Where at = where();
     const std::string url = at.base + "/api/saves/" + std::to_string(saveId) + "/content" +
                             (query.empty() ? std::string() : "?" + query);
     curl_slist* hdrs = nullptr;
@@ -717,16 +756,28 @@ std::vector<uint8_t> Client::fetchHead(const Game& g, size_t bytes) const {
 }
 
 std::vector<uint8_t> Client::fetchRange(const Game& g, uint64_t offset, size_t bytes) const {
-    std::vector<uint8_t> data;
-    if (bytes == 0 || g.id == 0) return data;
+    if (g.id == 0) return {};
     // The name in the path is RomM's and is escaped whole (encodeSegment):
     // `Sonic & Sega All-Stars Racing` must not become a query.
-    const std::string name = encodeSegment(g.fsName);
+    return rangeAt("/api/roms/" + std::to_string(g.id) + "/content/" + encodeSegment(g.fsName),
+                   offset, bytes);
+}
+
+std::vector<uint8_t> Client::fetchRange(int romId, const RomFile& f, uint64_t offset,
+                                        size_t bytes) const {
+    if (romId == 0 || f.id == 0) return {};
+    return rangeAt(romFilePath(romId, f), offset, bytes);
+}
+
+std::vector<uint8_t> Client::rangeAt(const std::string& path, uint64_t offset,
+                                     size_t bytes) const {
+    std::vector<uint8_t> data;
+    if (bytes == 0) return data;
     CURL* c = curl_easy_init();
     if (c) tlsca::apply(c);
     if (!c) return data;
     const Where at = where();
-    const std::string url = at.base + "/api/roms/" + std::to_string(g.id) + "/content/" + name;
+    const std::string url = at.base + path;
     const std::string range = std::to_string(offset) + "-" + std::to_string(offset + bytes - 1);
     curl_slist* hdrs = nullptr;
     if (!at.token.empty())

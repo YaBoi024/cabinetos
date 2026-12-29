@@ -1,0 +1,10 @@
+# Roll back from Settings, and a boot menu only after a bad start
+
+- **Decided:** Settings, System offers "Roll back to <version>": bootc's other version, only when it is older and only when it has this feature itself. The version left is never offered again; any other version is an update as usual, and there is no way to take the skipped one. The boot menu is hidden on a normal start and shows for five seconds on the start after one that did not reach two minutes of Home.
+- **Date:** 2026-12-22 (MMagTech)
+- **Why:** A player with a bad update had no way back but a shell. bootc keeps the version before on the drive but has no way to skip one: with the channel still on the bad image, its next upgrade stages it again. So root writes down what was left, and our check and our download both refuse it. An older version without the feature would take the bad one straight back, so the row first shows two updates after it ships; its sign is the rollback unit itself, `cabinetos-update-rollback.service`. The version in the record is refused, not every version up to it, so the fix is offered the day it is out. The boot menu is for a version too broken to reach Settings: it needs a keyboard, and nobody else should wait on it.
+- **How the boot menu fails:** towards showing. GRUB's own files are left alone: one line in `custom.cfg`, which bootupd's `grub.cfg` reads and the portable image already uses, reads ours, and a mark in `grubenv` that GRUB takes back at every start says the last one was good. No mark, no file or a file GRUB cannot read is the menu. A console whose GRUB cannot write `grubenv` keeps the menu it had.
+- **The names in it:** ours to put right. ostree writes its entries again only when a kernel, its arguments or the commit's version changes, and our images' commits carry no version, so after a rollback between two versions with one kernel each name stood on the other one, and picking the good version started the bad one.
+- **Not in it:** a version picked in the boot menu is started once and not kept from Settings, and nothing the bad version wrote is undone.
+- **Numbers:** #862
+- **Replaces:** none

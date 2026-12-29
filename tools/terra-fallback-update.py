@@ -25,11 +25,17 @@ import sys
 import tempfile
 import urllib.request
 
-BASE = "https://repos.fyralabs.com/terra44/"
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+# terra's repository for the base's Fedora release, read from the builder's
+# FROM line, which a base update moves with the base (ci/check-base-update.sh).
+with open(os.path.join(ROOT, "frontend", "Containerfile")) as f:
+    RELEASE = re.search(r"^FROM\s+\S*fedora:(\d+)", f.read(), re.M).group(1)
+BASE = f"https://repos.fyralabs.com/terra{RELEASE}/"
 PACKAGES = ["gamescope-session", "gamescope-session-steam"]
-HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build_files",
-                    "terra-fallback")
-KEY = os.path.join(HERE, "RPM-GPG-KEY-terra44")
+HERE = os.path.join(ROOT, "build_files", "terra-fallback")
+# terra's key for that release, from terra's own repository on GitHub
+# (terrapkg/packages, anda/terra/gpg-keys/), stored beside the packages.
+KEY = os.path.join(HERE, f"RPM-GPG-KEY-terra{RELEASE}")
 
 
 def fetch(url):

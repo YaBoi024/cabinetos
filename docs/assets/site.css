@@ -174,12 +174,18 @@ footer.foot a { color: var(--text-dim); }
 
 .wiki { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 44px; padding-top: 34px; }
 .side { position: sticky; top: 84px; align-self: start; max-height: calc(100vh - 100px); overflow-y: auto; padding-bottom: 20px; }
-.side h5 { margin: 18px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.13em; color: var(--amber); }
-.side h5:first-child { margin-top: 0; }
-.side a { display: block; padding: 5px 10px; border-radius: 9px; color: var(--text-dim); text-decoration: none; font-size: 15px; }
+.side.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 70px), transparent); mask-image: linear-gradient(#000 calc(100% - 70px), transparent); }
+.side .group { margin-top: 8px; }
+.side .group summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px; border-radius: 9px; font-size: 15px; font-weight: 700; color: var(--text); cursor: pointer; list-style: none; }
+.side .group summary::-webkit-details-marker { display: none; }
+.side .group summary::after { content: ""; flex: none; width: 7px; height: 7px; border-right: 2px solid; border-bottom: 2px solid; transform: rotate(-45deg); opacity: 0.45; }
+.side .group[open] summary::after { transform: rotate(45deg); }
+.side .group summary:hover { background: rgba(255, 255, 255, 0.06); }
+.side .group a { margin-left: 10px; }
+.side a { display: block; padding: 3px 10px; border-radius: 9px; color: var(--text-dim); text-decoration: none; font-size: 14.5px; }
 .side a:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); }
 .side a.on { background: rgba(88, 232, 246, 0.12); color: var(--text); font-weight: 600; }
-.side details { display: none; }
+.side > details { display: none; }
 
 .doc { min-width: 0; padding-bottom: 30px; }
 .doc h1 { font-size: clamp(30px, 4vw, 40px); line-height: 1.15; margin: 0 0 18px; letter-spacing: -0.015em; }
@@ -207,9 +213,10 @@ footer.foot a { color: var(--text-dim); }
 @media (max-width: 900px) {
   .wiki { grid-template-columns: 1fr; gap: 0; padding-top: 18px; }
   .side { position: static; max-height: none; overflow: visible; }
+  .side.more { -webkit-mask-image: none; mask-image: none; }
   .side .list { display: none; }
-  .side details { display: block; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgba(36, 26, 61, 0.6); }
-  .side details summary { cursor: pointer; font-weight: 600; }
+  .side > details { display: block; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgba(36, 26, 61, 0.6); }
+  .side > details > summary { cursor: pointer; font-weight: 600; }
 }
 
 /* ---------- Wiki search (assets/search.js, on the wiki's front page) ---------- */

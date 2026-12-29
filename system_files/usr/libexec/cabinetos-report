@@ -19,6 +19,13 @@
 #     controllers and Bluetooth, sound, network and Tailscale, Remote Play,
 #     Steam, updates and the emulators from Flathub, the server, File access
 #     and Developer access, services
+#   - each person's save records (#346): per game, the snapshot and channel
+#     this console holds, what it still owes RomM and how often sending it
+#     failed in the two boots, RomM's save channels as last seen, and the
+#     save a start kept aside, read from the disk alone
+#   - each Switch, PS3 and Xbox 360 game's updates and DLC at its last Play:
+#     each file used, or left out and why, and which update each person's
+#     saves of it were made on (#181)
 #   - everything the console said during each game played in the two boots,
 #     and each emulator's own last log
 #   - the whole system log of this boot and the one before, so a crash that
@@ -37,8 +44,9 @@
 #   2. A safety net by pattern for what no list knows: email addresses,
 #      network addresses, MAC and Bluetooth addresses (the maker's half is
 #      kept, it says what the device is), serial numbers, Tailscale names and
-#      sign-in links, Steam IDs, tokens and passwords in key=value form, and
-#      the text the on-screen keyboard logged before it stopped.
+#      sign-in links, Steam IDs, a PS3 game's licence key and save data keys
+#      as RPCS3 logs them, tokens and passwords in key=value form, and the
+#      text the on-screen keyboard logged before it stopped.
 # Each distinct value gets its own stable placeholder (<profile 1>, <wifi 2>,
 # <lan ip 3>), so the log still reads. Measured on the A9, 2026-10-10, before
 # this existed: Tailscale writes the account's email into the log in plain
@@ -649,6 +657,17 @@ class Scrubber:
                       lambda m: self.placeholder(m.group(0).lower(), "tailscale name"), text)
         # Steam IDs.
         text = re.sub(r"\b7656119\d{10}\b", lambda m: self.placeholder(m.group(0), "steam id"), text)
+        # A PS3 game's keys (#750), in whichever log they are. RPCS3 logs a
+        # downloaded game's licence key when the game checks its licence
+        # ("npDrmIsAvailable(): KLicense key or KLIC=0x..."), and the key of
+        # each protected file of its save data ("cellSaveData: SECUREFILE:
+        # <file> -> 0x..."), both 128 bits written as 0x and 32 hex digits,
+        # or a bare 0 when the key is zero (RPCS3's Utilities/StrFmt.cpp),
+        # which is nobody's and stays.
+        text = re.sub(r"(\bKLIC=)0x([0-9A-Fa-f]+)",
+                      lambda m: m.group(1) + self.placeholder(m.group(2).lower(), "licence key"), text)
+        text = re.sub(r"(\bSECUREFILE: [^\n]* -> )0x([0-9A-Fa-f]+)",
+                      lambda m: m.group(1) + self.placeholder(m.group(2).lower(), "save data key"), text)
         # MAC and Bluetooth addresses, with :, - or _ between the bytes.
         # Not part of a longer run of hex: BlueZ's "dev_AA_BB_.." is caught,
         # a longer colon-separated hex string is not a MAC.
@@ -809,8 +828,15 @@ def section_summary(root, settings, frontend_lines):
     else:
         feats.append("Steam not set up")
     first_run = read_json(os.path.join(root, "config", "first-run.json")) or {}
+    # The last rollback (#862), as /usr/libexec/cabinetos-update wrote it down.
+    rolled = dict(l.split("=", 1) for l in
+                  (read("/var/lib/cabinetos-update/rolled-back") or "").splitlines() if "=" in l)
     pairs = [
         ("CabinetOS", version),
+        ("Rolled back", "from %s to %s, %s" % (
+            rolled.get("from", "?"), rolled.get("to", "?"),
+            time.strftime("%Y-%m-%d %H:%M", time.localtime(int(rolled.get("at") or 0))))
+         if rolled else "never"),
         ("Image", (booted_ref.group(1) if booted_ref else "unknown")),
         ("Digest", digest.group(1) if digest else "unknown"),
         ("Bazzite", "%s %s" % (info.get("image-name", ""), info.get("version", info.get("image-tag", "")))),
@@ -1445,9 +1471,97 @@ def section_games(frontend_lines):
     return note + ".\n\n" + "\n\n".join("\n".join(g) for g in reversed(blocks)) + "\n"
 
 
+UPDATES_LINE = re.compile(r"^\[updates\] (.+?) \| (?:(.+?) \| )?(.+)$")
+
+
+def save_update_notes(root):
+    # WHICH UPDATE EACH PERSON'S SAVES OF A GAME WERE MADE ON (#181): the
+    # console's own short history at the top of their save folder for the
+    # game, `.cabinetos-update` (frontend/src/updates.h, noteSaveUpdate),
+    # read from the disk, so it reaches back past these two boots. A person
+    # is shown by their number on this console, never their name.
+    out = []
+    for path in sorted(glob.glob(os.path.join(root, "users", "*", "saves", "*", "*", "*",
+                                              ".cabinetos-update"))):
+        parts = path.split(os.sep)
+        person, platform, rid = parts[-6], parts[-4], parts[-3]
+        try:
+            rid = int(rid)
+        except ValueError:
+            continue
+        lines = [l for l in (read(path) or "").splitlines() if l.strip()]
+        if not lines:
+            continue
+        out.append("")
+        out.append("%s, person %s" % (game_name(root, rid, platform), person.split(" ")[0]))
+        out.extend("  " + l for l in lines)
+    if not out:
+        return ""
+    return ("\nWhich update each person's saves were made on (newest last; a change means "
+            "a save from before it may need the update it was made on):\n" + "\n".join(out) + "\n")
+
+
+def section_updates_dlc(root, frontend_lines):
+    # A SWITCH, PS3 OR XBOX 360 GAME'S UPDATES AND DLC (#181): what the
+    # console did with each file at that game's last Play in these two boots,
+    # used or left out and why, a PS3 game installed again and a Play made
+    # offline. The console says it once per file per Play, as
+    # "[updates] <game's folder> | <file> | <what>" (frontend/src/updates.h);
+    # never on the screen, so this is where a player's "my update is not
+    # working" is answered.
+    games, order, fresh = {}, [], set()
+    for l in frontend_lines:
+        if GAME_START.match(l):
+            fresh = set()
+            continue
+        m = UPDATES_LINE.match(l)
+        if not m:
+            continue
+        game, file, what = m.group(1), m.group(2) or "", m.group(3)
+        if game not in fresh:
+            fresh.add(game)
+            games[game] = []
+            if game in order:
+                order.remove(game)
+            order.append(game)
+        games[game].append((file, what))
+    notes = save_update_notes(root)
+    if not order:
+        return "(no game with updates or DLC played in these two boots)\n" + notes
+    out = ["%s with updates or DLC in these two boots; each one's last Play, newest last."
+           % plural(len(order), "game")]
+    for game in order:
+        out.append("")
+        out.append(game)
+        width = max((len(f) for f, _ in games[game]), default=0)
+        for f, what in games[game]:
+            out.append("  " + (f.ljust(width) + "  " if f else "") + what)
+    return "\n".join(out) + "\n" + notes
+
+
 def section_emulator_logs(root):
     files = glob.glob(os.path.join(root, "logs", "*.log"))
-    files += glob.glob(os.path.join(root, "emulators", "**", "*.log"), recursive=True)
+    # NO LINK IS FOLLOWED, and windowsarcadeloader's folder is left out: its
+    # Windows setup holds a link to the whole disk (Wine's Z: drive), which a
+    # walk that follows links never comes back from, and its only logs there
+    # are the Windows installers' own, of no use in a report. What it prints
+    # is in logs/, like every emulator's. NOR IS THE FOLDER OF FACES the Kinect
+    # emulator has saved (#890): nothing in it ever leaves the console.
+    left_out = {os.path.join(root, "emulators", *p) for p in
+                (("windowsarcadeloader",), ("xenia-kinect", "nui"))}
+    for folder, dirs, names in os.walk(os.path.join(root, "emulators"), followlinks=False):
+        dirs[:] = [d for d in dirs if os.path.join(folder, d) not in left_out]
+        files += [os.path.join(folder, n) for n in names if n.endswith(".log")]
+    # THE LAST WINDOWS ARCADE GAME'S OWN LOG: windowsarcadeloader also writes one
+    # from inside the game, into the game's run folder, which is in the
+    # person's layer over the Windows setup (frontend/src/standalone_windows.cpp).
+    # It says what the launcher's output cannot: what went wrong once the game
+    # was running. The newest one on the console; a person's next start of a
+    # Windows game clears theirs.
+    own = glob.glob(os.path.join(root, "users", "*", "saves", "*", "*", "windowsarcadeloader",
+                                 "save", "prefix", "drive_c", "wal", "*", "*", "wal-*.log"))
+    if own:
+        files.append(max(own, key=os.path.getmtime))
     # logs/<emulator>.own.log is a link to the emulator's own log
     # (frontend/src/standalone.cpp), which may also be under emulators/: each
     # file once, named where it is.
@@ -1507,6 +1621,7 @@ def build(root, how, frontend_bin):
         ("Same-name games", lambda: section_same_names(root, frontend_bin)),
         ("File access and Developer access", section_access),
         ("Services", section_services),
+        ("Game updates and DLC", lambda: section_updates_dlc(root, frontend)),
         ("Games in these two boots", lambda: section_games(frontend)),
         # EVERY EMULATOR'S LAST LOG, whenever it ran: each is one file,
         # replaced by the next run, so together they are small, and a fault

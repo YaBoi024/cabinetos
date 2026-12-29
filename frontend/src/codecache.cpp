@@ -3,13 +3,15 @@
 
 #include "codecache.h"
 
+#include <cstdio>
 #include <fstream>
 
 #include "storage.h"
 
 namespace cab {
 
-CodeCache::CodeCache(const char* fileName) : fileName_(fileName) {}
+CodeCache::CodeCache(const char* fileName, const char* drops)
+    : fileName_(fileName), drops_(drops) {}
 
 std::string CodeCache::path() const { return storage::configDir() + "/" + fileName_; }
 
@@ -17,6 +19,7 @@ std::string CodeCache::path() const { return storage::configDir() + "/" + fileNa
 void CodeCache::read() {
     if (read_) return;
     read_ = true;
+    if (drops_) std::remove((storage::configDir() + "/" + drops_).c_str());
     std::ifstream in(path());
     int id;
     std::string code;

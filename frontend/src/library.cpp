@@ -1,11 +1,16 @@
 #include "library.h"
 
+#include "lindberghprograms.h"
+
 #include <SDL3/SDL.h>
 #include <json-c/json.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <string_view>
 #include <utility>
 
@@ -14,7 +19,10 @@
 #include "cache.h"
 #include "catalog.h"
 #include "favorites.h"
+#include "guest.h"
 #include "platform.h"
+#include "prefs.h"
+#include "savetable.h"
 #include "storage.h"
 #include "timewords.h"
 #include "wii.h"
@@ -31,10 +39,10 @@ constexpr size_t kFavoriteGames = 40;
 // (catalog::coverageFor). Worked out once, when the game was first fetched,
 // pairing the first Remote left Kirby greyed at the end of the Wii grid while
 // its page offered Play.
-static std::string greyedReason(const romm::Game& g) {
-    const catalog::Coverage cov = catalog::coverageFor(g);
+static std::string greyedReason(const catalog::Coverage& cov) {
     return catalog::shownGreyed(cov.support) ? cov.reason : std::string();
 }
+static std::string greyedReason(const romm::Game& g) { return greyedReason(catalog::coverageFor(g)); }
 
 // What RomM says of a game, onto its card: everything but the colour stand-in,
 // which is the first name's and stays.
@@ -47,10 +55,30 @@ static void dress(Card& c, const romm::Game& g) {
     c.wii = g.platformSlug == "wii";
     c.needsRemote = c.wii && wii::padDevice(wii::codeFromTitleId(g.titleId)) == 0;
     c.tagLabel = g.tagLabel;
-    c.unavailable = greyedReason(g);
+    const catalog::Coverage cov = catalog::coverageFor(g);
+    c.unavailable = greyedReason(cov);
+    c.lightGun = cov.lightGun;
     if (c.cover != g.coverPath) c.coverWas = std::exchange(c.cover, g.coverPath);
     if (c.coverLarge != g.coverLargePath)
         c.coverLargeWas = std::exchange(c.coverLarge, g.coverLargePath);
+}
+
+// Whether a game's system is one the person has hidden (#886).
+static bool hiddenHere(const Library& lib, const romm::Game& g) {
+    return hiddensystems::hides(lib.hidden, g.platformSlug);
+}
+
+// Whether a game is in Home's rows before what plays now is taken from them
+// (Library::recentAll): one that plays here, or shows greyed.
+static bool shownHere(const romm::Game& g) {
+    const catalog::Support s = catalog::coverageFor(g).support;
+    return s == catalog::Support::Playable || catalog::shownGreyed(s);
+}
+
+// Whether a game plays here whatever is plugged in or turned on, a stream or
+// not: the ones that keep Recent full as the others go (#896).
+static bool playsAlways(const romm::Game& g) {
+    return catalog::playable(g) && !catalog::needsAccessory(g);
 }
 
 // Adds a game to the store if it is not already there, and answers where it is.
@@ -105,7 +133,7 @@ bool loadTileGames(romm::Client& client, Library& lib, screens::Tile& tile) {
     std::vector<romm::Game> games;
     std::string err;
     int total = 0;
-    if (!readFirstPage(client, tile.query, &games, &total, &err)) {
+    if (!readFirstPage(client, hiddensystems::ask(lib, tile.query), &games, &total, &err)) {
         std::fprintf(stderr, "[library] %s: %s\n", tile.title.c_str(), err.c_str());
         return false;
     }
@@ -142,6 +170,8 @@ void takeFirstPage(Library& lib, screens::Tile& tile, std::vector<romm::Game> ga
     tile.total = std::max(games.size(), static_cast<size_t>(std::max(total, 0)));
     int unplayable = 0;
     for (const auto& g : games) {
+        // Not asked for (hiddensystems::ask), and never counted if it came.
+        if (hiddenHere(lib, g)) continue;
         // A collection can hold games from systems this console cannot run.
         // Platform grids cannot, since the tile would not be enterable, but
         // the check is cheap and the two paths share it.
@@ -189,8 +219,12 @@ void takeFirstPage(Library& lib, screens::Tile& tile, std::vector<romm::Game> ga
 // so the order holds as pages arrive. Split from the tile's own list, which
 // stays in the server's order, so a game that stops being greyed goes back
 // to its place among the letters rather than to the end of the playable ones.
+//
+// And without a hidden system's (#886): a collection's list was read before it
+// was hidden, and RomM may not be there to read it again.
 std::vector<int> gridOrder(Library& lib, const screens::Tile& tile) {
     std::vector<int> order = tile.cards;
+    std::erase_if(order, [&](int i) { return hiddenHere(lib, lib.games[static_cast<size_t>(i)]); });
     for (int i : order)
         lib.cards[static_cast<size_t>(i)].unavailable =
             greyedReason(lib.games[static_cast<size_t>(i)]);
@@ -305,7 +339,39 @@ static const screens::Tile* tileLike(const std::vector<screens::Tile>& in, const
     return nullptr;
 }
 
-// The Library's platform tiles, from RomM's list in hand (lib.platforms).
+// By name, ignoring case: a server owner's "Playstation" sorts with
+// "PlayStation 2", not after every capital P.
+static bool byTitle(const screens::Tile& a, const screens::Tile& b) {
+    return std::lexicographical_compare(
+        a.title.begin(), a.title.end(), b.title.begin(), b.title.end(),
+        [](unsigned char x, unsigned char y) { return std::tolower(x) < std::tolower(y); });
+}
+
+// Playable systems first, then alphabetically inside each group. The
+// alternative — one flat alphabet — puts a system this console cannot play
+// in the first tile on the screen, which is the wrong thing to lead with on
+// a console whose whole job is the games it CAN run. The unplayable ones
+// are still all there, below, saying why.
+void arrangePlatformTiles(Library& lib) {
+    std::vector<screens::Tile> all = std::move(lib.platformTiles);
+    for (screens::Tile& t : lib.hiddenTiles) all.push_back(std::move(t));
+    lib.platformTiles.clear();
+    lib.hiddenTiles.clear();
+    std::stable_sort(all.begin(), all.end(), [](const screens::Tile& a, const screens::Tile& b) {
+        return a.enterable != b.enterable ? a.enterable : byTitle(a, b);
+    });
+    for (screens::Tile& t : all) {
+        const bool hidden = hiddensystems::hides(lib.hidden, t.slug);
+        // Its cover may have been on its way: asked for again if it comes back.
+        if (hidden) t.coverAsked = !t.cover.empty();
+        (hidden ? lib.hiddenTiles : lib.platformTiles).push_back(std::move(t));
+    }
+}
+
+bool noSystems(const Library& lib) { return lib.platformTiles.empty() && lib.hiddenTiles.empty(); }
+
+// The Library's platform tiles, from RomM's list in hand (lib.platforms),
+// those of hidden systems too (arrangePlatformTiles sets them aside).
 //
 // THE PLATFORMS THIS CONSOLE CANNOT PLAY ARE LEFT OUT, and that is a decision
 // rather than an oversight — see catalog.h. A console must not offer a game it
@@ -313,7 +379,9 @@ static const screens::Tile* tileLike(const std::vector<screens::Tile>& in, const
 // What it must not do is drop them silently, so every exclusion is reported on
 // stderr with its reason, once, as the library loads (`say`).
 static void buildPlatformTiles(Library& lib, bool say) {
-    const std::vector<screens::Tile> was = std::move(lib.platformTiles);
+    std::vector<screens::Tile> was = std::move(lib.platformTiles);
+    for (screens::Tile& t : lib.hiddenTiles) was.push_back(std::move(t));
+    lib.hiddenTiles.clear();
     const std::map<int, covercache::Tile> cacheWas = std::move(lib.tileCache);
     lib.platformTiles.clear();
     lib.tileCache.clear();
@@ -405,9 +473,9 @@ static void buildPlatformTiles(Library& lib, bool say) {
             if (const auto c = lib.counted.find(p.id); c != lib.counted.end())
                 shown = c->second.shown;
         char count[48];
-        std::snprintf(count, sizeof count, "%d game%s", shown, shown == 1 ? "" : "s");
+        std::snprintf(count, sizeof count, "%d game%s", romCount, romCount == 1 ? "" : "s");
         tile.detail = count;
-        tile.counted = shown;
+        tile.counted = romCount;
         // `tile.cover` is deliberately left empty. It used to be the first
         // cover among the platform's games, which cost a fetch per platform —
         // 1.55 s of a 1.8 s boot, measured against the reference server. The
@@ -419,31 +487,23 @@ static void buildPlatformTiles(Library& lib, bool say) {
         // A PLATFORM THAT CHANGED is asked for its cover again at the next
         // start (covercache.h), so its row forgets the one it has; now, only
         // when its tile has none.
-        covercache::Tile row{"", updatedAt, shown};
+        covercache::Tile row{"", updatedAt, romCount};
         if (const auto c = cacheWas.find(p.id); c != cacheWas.end()) {
-            if (c->second.updatedAt == updatedAt && c->second.romCount == shown) row = c->second;
+            if (c->second.updatedAt == updatedAt && c->second.romCount == romCount) row = c->second;
             else tile.coverAsked = false;
         }
         lib.tileCache[p.id] = row;
         lib.platformTiles.push_back(std::move(tile));
     }
 
-    // Playable systems first, then alphabetically inside each group. The
-    // alternative — one flat alphabet — puts a system this console cannot play
-    // in the first tile on the screen, which is the wrong thing to lead with on
-    // a console whose whole job is the games it CAN run. The unplayable ones
-    // are still all there, below, saying why.
-    std::stable_sort(lib.platformTiles.begin(), lib.platformTiles.end(),
-                     [](const screens::Tile& a, const screens::Tile& b) {
-                         if (a.enterable != b.enterable) return a.enterable;
-                         // Ignoring case: a server owner's "Playstation" sorts
-                         // with "PlayStation 2", not after every capital P.
-                         return std::lexicographical_compare(
-                             a.title.begin(), a.title.end(), b.title.begin(), b.title.end(),
-                             [](unsigned char x, unsigned char y) {
-                                 return std::tolower(x) < std::tolower(y);
-                             });
-                     });
+    arrangePlatformTiles(lib);
+}
+
+// The platform a game's cover path names (".../roms/6/3627/cover/small.png",
+// RomM 5.5.2), or 0.
+static int coverPlatform(const std::string& path) {
+    const size_t at = path.find("/roms/");
+    return at == std::string::npos ? 0 : std::atoi(path.c_str() + at + 6);
 }
 
 // The collections' tiles, from RomM's two lists in hand. The membership used
@@ -466,7 +526,20 @@ static void buildPlatformTiles(Library& lib, bool say) {
 // for); then each other person's shared ones under "From <name>",
 // people A to Z and each A to Z. If the server would not say who this
 // person is (lib.me), it is one A to Z list.
-static void buildCollectionTiles(Library& lib) {
+//
+// WITH SYSTEMS HIDDEN (#886) a collection is what is left of it: its count is
+// exact before it is opened, its picture is one of a game still shown, and
+// with nothing left it has no tile until a system in it comes back. One that
+// is empty on RomM keeps its greyed tile, as it always has.
+void buildCollectionTiles(Library& lib) {
+    const std::string hiddenNow = hiddensystems::hiddenQuery(lib.platforms, lib.hidden);
+    std::set<int> hiddenIds;
+    for (const romm::Platform& p : lib.platforms)
+        if (hiddensystems::hides(lib.hidden, p.slug)) hiddenIds.insert(p.id);
+    auto pictureHidden = [&](const std::string& path) {
+        return !hiddenIds.empty() && hiddenIds.count(coverPlatform(path)) > 0;
+    };
+    lib.collectionsHidden = 0;
     const std::vector<screens::Tile> was = std::move(lib.collectionTiles);
     lib.collectionTiles.clear();
     const int me = lib.me;
@@ -493,6 +566,11 @@ static void buildCollectionTiles(Library& lib) {
                      });
     for (const romm::Collection* shown : collections) {
         const romm::Collection& col = *shown;
+        const int games = hiddensystems::left(col, lib.hiddenGames, hiddenNow);
+        if (games == 0 && col.romCount > 0) {
+            ++lib.collectionsHidden;
+            continue;
+        }
         screens::Tile tile;
         tile.id = col.id;
         tile.query = (col.smart ? "smart_collection_id=" : "collection_id=") +
@@ -501,29 +579,92 @@ static void buildCollectionTiles(Library& lib) {
         if (!mine(col))
             tile.group = "From " + (col.ownerName.empty() ? std::string("another account")
                                                           : col.ownerName);
-        tile.cover = col.coverPath;
+        // Its games' covers, when it has no art of its own (romm_types.h).
+        std::vector<std::string> pictures = col.covers;
+        std::erase_if(pictures, pictureHidden);
+        tile.cover = col.covers.empty() ? col.coverPath
+                     : pictures.empty() ? std::string()
+                                        : pictures.front();
         char count[48];
-        std::snprintf(count, sizeof count, "%d game%s", col.romCount,
-                      col.romCount == 1 ? "" : "s");
+        std::snprintf(count, sizeof count, "%d game%s", games, games == 1 ? "" : "s");
         tile.detail = count;
-        tile.counted = col.romCount;
-        // The server's count, not how many are playable here — that is not
-        // known until it is opened, and loadTileGames rewrites the line to
-        // "4 of 12" at that point if the two differ.
-        tile.enterable = col.romCount > 0;
+        tile.counted = games;
+        // The server's count less what is hidden, not how many are playable
+        // here — that is not known until it is opened, and loadTileGames
+        // rewrites the line to "4 of 12" at that point if the two differ.
+        tile.enterable = games > 0;
         if (const screens::Tile* before = tileLike(was, tile)) {
             // A PICTURE STAYS WHILE RomM STILL LISTS IT: a collection with no
             // art of its own has its games' covers, in no order (romm_types.h),
             // and one picked again each time would change by itself.
             auto path = [](std::string_view c) { return c.substr(0, c.find('?')); };
             const std::string_view had = path(before->cover);
-            if (std::any_of(col.covers.begin(), col.covers.end(),
+            if (std::any_of(pictures.begin(), pictures.end(),
                             [&](const std::string& c) { return path(c) == had; }))
                 tile.cover = before->cover;
             carryTile(tile, *before);
+            if (!col.covers.empty() && pictureHidden(tile.cover)) tile.cover.clear();
         }
         lib.collectionTiles.push_back(std::move(tile));
     }
+}
+
+// SEARCH FOLLOWS THE TILE (#758): a game greyed in its system's grid is in
+// Search's results too, dimmed and saying why, and opens the same page.
+// Left out, a search for a game in the library said "Nothing matches".
+// Greyed ones go last, as in the grid (gridOrder); the rest keep the
+// answer's order. A hidden system's are left out, whatever answered (#886).
+std::vector<int> searchOrder(Library& lib, const std::vector<romm::Game>& found) {
+    std::vector<int> order;
+    order.reserve(found.size());
+    for (const romm::Game& g : found)
+        if (shownHere(g) && !hiddenHere(lib, g)) order.push_back(appendGame(lib, g));
+    std::stable_partition(order.begin(), order.end(), [&](int i) {
+        return lib.cards[static_cast<size_t>(i)].unavailable.empty();
+    });
+    return order;
+}
+
+bool showPlayable(Library& lib) {
+    const std::vector<int> recentWas = lib.shelf, favoritesWas = lib.favorites;
+    auto plays = [&](int i) {
+        if (i < 0 || static_cast<size_t>(i) >= lib.games.size()) return true;
+        const romm::Game& g = lib.games[static_cast<size_t>(i)];
+        lib.cards[static_cast<size_t>(i)].unavailable = greyedReason(g);
+        // A hidden system's is kept aside with them (recentAll), so it comes
+        // back in its place with no read of RomM.
+        return catalog::playable(g) && !hiddenHere(lib, g);
+    };
+    // Once sixteen that always play are passed the row is full whatever goes,
+    // and nothing after them can come onto it.
+    lib.shelf.clear();
+    lib.recentNext.clear();
+    std::vector<int> others;
+    size_t always = 0;
+    for (const int i : lib.recentAll) {
+        if (always >= kRecentGames) break;
+        const bool now = plays(i);
+        const romm::Game* g =
+            i >= 0 && static_cast<size_t>(i) < lib.games.size() ? &lib.games[static_cast<size_t>(i)]
+                                                                : nullptr;
+        const bool any = now && (!g || playsAlways(*g));
+        always += any;
+        if (now && lib.shelf.size() < kRecentGames) lib.shelf.push_back(i);
+        else if (any) lib.recentNext.push_back(i);
+        else if (now || (g && !hiddenHere(lib, *g) &&
+                         catalog::coverageFor(*g).support == catalog::Support::NeedsController))
+            others.push_back(i);
+    }
+    for (const int i : others)
+        if (lib.recentNext.size() < kRecentNext) lib.recentNext.push_back(i);
+    lib.favorites.clear();
+    for (const int i : lib.favoritesAll)
+        if (lib.favorites.size() < kFavoriteGames && plays(i)) lib.favorites.push_back(i);
+    lib.heroIndex = lib.shelf.empty() ? -1 : lib.shelf.front();
+    lib.heroPlatform = lib.heroIndex < 0 || static_cast<size_t>(lib.heroIndex) >= lib.games.size()
+                           ? ""
+                           : lib.games[static_cast<size_t>(lib.heroIndex)].platformName;
+    return lib.shelf != recentWas || lib.favorites != favoritesWas;
 }
 
 // Recent and the hero, from the server's play history rather than from
@@ -557,14 +698,16 @@ static void buildRecent(Library& lib, const LibraryRead& read) {
         // A recent game on a platform this console cannot play is skipped,
         // not shown greyed: Home must not offer a Resume that cannot run.
         // The reference library exercises this — the most recent "Altered
-        // Beast" is the Game & Watch one, which this console leaves out.
-        if (!catalog::playable(g)) continue;
+        // Beast" is the Game & Watch one, which this console leaves out. One
+        // greyed here is kept aside (recentAll), and left off the row too
+        // (showPlayable), until it plays: a light-gun game as a gun comes.
+        if (!shownHere(g)) continue;
         recent.emplace_back(at, appendGame(lib, g));
     }
     std::vector<std::pair<int64_t, int>> here;
     for (const auto& [id, p] : lib.playedHere)
         if (const auto it = lib.byRomId.find(id);
-            it != lib.byRomId.end() && catalog::playable(lib.games[static_cast<size_t>(it->second)]))
+            it != lib.byRomId.end() && shownHere(lib.games[static_cast<size_t>(it->second)]))
             here.emplace_back(p.at, it->second);
     std::sort(here.begin(), here.end());
     for (const auto& h : here) {
@@ -574,17 +717,14 @@ static void buildRecent(Library& lib, const LibraryRead& read) {
         while (to != recent.end() && to->first > h.first) ++to;
         recent.insert(to, h);
     }
-    lib.shelf.clear();
-    for (const auto& r : recent)
-        if (lib.shelf.size() < kRecentGames) lib.shelf.push_back(r.second);
+    lib.recentAll.clear();
+    for (const auto& r : recent) lib.recentAll.push_back(r.second);
     // THE MOST RECENT ONE STAYS ON THE SHELF — changed 2026-09-21.
     //
     // `heroIndex` is what Home focuses on when it opens, which is the
     // whole of "resume-first". It is an index into the shelf's first
-    // slot rather than a separate object on the screen.
-    lib.heroIndex = lib.shelf.empty() ? -1 : lib.shelf.front();
-    lib.heroPlatform =
-        lib.heroIndex < 0 ? "" : lib.games[static_cast<size_t>(lib.heroIndex)].platformName;
+    // slot rather than a separate object on the screen (showPlayable).
+    showPlayable(lib);
 }
 
 // Favorites: which games RomM says, in the console's order (favorites.cpp,
@@ -593,7 +733,8 @@ static void buildRecent(Library& lib, const LibraryRead& read) {
 // off, one added stays on, until sent. Kept for the offline Home (#88). A
 // heart pressed while RomM was being asked wins too, sent or not.
 //
-// Home's shelf holds the first 40 this console can play.
+// Home's shelf holds the first 40 this console can play, the greyed ones and
+// the hidden systems' among them kept aside (favoritesAll) for when they show.
 static void buildFavorites(Library& lib, const LibraryRead& read, const storage::User& who) {
     std::vector<int> order = read.favorites;
     for (const auto& [id, on] : read.hearts) {
@@ -601,21 +742,77 @@ static void buildFavorites(Library& lib, const LibraryRead& read, const storage:
         if (on) order.insert(order.begin(), id);
     }
     if (who.valid()) order = keepFavorites(who, order);
-    lib.favorites.clear();
+    lib.favoritesAll.clear();
+    size_t playing = 0;
     for (const int id : order) {
-        if (lib.favorites.size() >= kFavoriteGames) break;
-        const auto it = lib.byRomId.find(id);
-        if (it != lib.byRomId.end()) {
-            if (catalog::playable(lib.games[static_cast<size_t>(it->second)]))
-                lib.favorites.push_back(it->second);
-            continue;
+        if (playing >= kFavoriteGames) break;
+        int idx = -1;
+        if (const auto it = lib.byRomId.find(id); it != lib.byRomId.end()) {
+            if (shownHere(lib.games[static_cast<size_t>(it->second)])) idx = it->second;
+        } else {
+            for (const romm::Game& g : read.games)
+                if (g.id == id && shownHere(g)) {
+                    idx = appendGame(lib, g);
+                    break;
+                }
         }
-        for (const romm::Game& g : read.games)
-            if (g.id == id && catalog::playable(g)) {
-                lib.favorites.push_back(appendGame(lib, g));
-                break;
-            }
+        if (idx < 0) continue;
+        lib.favoritesAll.push_back(idx);
+        const romm::Game& g = lib.games[static_cast<size_t>(idx)];
+        playing += catalog::playable(g) && !hiddenHere(lib, g);
     }
+    showPlayable(lib);
+}
+
+// More of what was played last onto RomM's answer, each game once, newest first.
+static void addRecent(std::vector<romm::Game>* recent, std::vector<romm::Game> more) {
+    for (romm::Game& g : more)
+        if (std::none_of(recent->begin(), recent->end(),
+                         [&](const romm::Game& r) { return r.id == g.id; }))
+            recent->push_back(std::move(g));
+    std::stable_sort(recent->begin(), recent->end(), [](const romm::Game& a, const romm::Game& b) {
+        return isoMicros(a.lastPlayed) > isoMicros(b.lastPlayed);
+    });
+}
+
+// WHAT WAS PLAYED LAST, AS FAR BACK AS KEEPS HOME'S ROW FULL (#896): asked for
+// sixteen at a time until sixteen are in hand that play whatever is plugged in.
+// A game that needs a Wii Remote, a light gun or a Kinect goes off the row as
+// it does, or as a stream starts, and an older one takes its place at once,
+// with nothing read. Somebody whose last sixteen all play is asked for once.
+//
+// A HIDDEN SYSTEM'S GAMES TAKE NO PLACE ON RECENT (#886): with any in the first
+// answer, the rest are the last played on the systems still shown, from the
+// newest. The hidden ones are kept, so they are there when they come back.
+//
+// False when RomM did not answer at all. An answer after the first that does
+// not come leaves what did, with `err` saying why.
+static bool readRecent(romm::Client& client, const std::vector<romm::Platform>& platforms,
+                       const hiddensystems::List& hidden, const std::function<bool()>& over,
+                       std::vector<romm::Game>* recent, int* asked, std::string* err) {
+    constexpr int kAtATime = static_cast<int>(kRecentGames);
+    err->clear();
+    *asked = 1;
+    if (!client.fetchRecent(kAtATime, recent, err)) return false;
+    auto hides = [&](const romm::Game& g) { return hiddensystems::hides(hidden, g.platformSlug); };
+    auto enough = [&] {
+        return std::count_if(recent->begin(), recent->end(), [&](const romm::Game& g) {
+                   return !hides(g) && playsAlways(g);
+               }) >= kAtATime;
+    };
+    const std::string among = hiddensystems::ask(platforms, hidden, "");
+    // By what was asked for, never by how many games came of it.
+    int offset = std::any_of(recent->begin(), recent->end(), hides) ? 0 : kAtATime;
+    bool more = recent->size() >= kRecentGames;
+    while (more && !enough() && *asked < kRecentAsks && !over()) {
+        std::vector<romm::Game> older;
+        ++*asked;
+        if (!client.fetchRecent(kAtATime, &older, err, among, offset)) break;
+        more = older.size() >= kRecentGames;
+        offset += kAtATime;
+        addRecent(recent, std::move(older));
+    }
+    return true;
 }
 
 LibraryAsk askAgain(const Library& lib, const storage::User& who) {
@@ -623,8 +820,9 @@ LibraryAsk askAgain(const Library& lib, const storage::User& who) {
     ask.who = who;
     ask.whole = false;
     ask.since = lib.newestUpdate;
-    ask.counted = lib.counted;
-    for (const auto& [id, idx] : lib.byRomId) ask.inHand.insert(id);
+    ask.hidden = lib.hidden;
+    for (const auto& [id, idx] : lib.byRomId)
+        ask.inHand[id] = !hiddenHere(lib, lib.games[static_cast<size_t>(idx)]);
     for (const auto& [id, p] : lib.playedHere) ask.playedHere.push_back(id);
     return ask;
 }
@@ -651,11 +849,13 @@ LibraryAsk askAgain(const Library& lib, const storage::User& who) {
 //
 // AGAIN (#730) IT IS FIVE CALLS: the platforms, the two lists of collections,
 // the last sixteen played, and the favourites RomM changed since the last time
-// it was asked, which is usually none. Which games are favourites is on the
-// person's own Favorites collection, so their entries (23 KB each) are not
-// asked for again. What more it asks for is what it has none of: a new
-// favourite's entry, a count of a platform that hides some of its games when
-// RomM's moved, and a game played here that RomM's history does not have.
+// it was asked, which is usually none. Up to five more for what was played
+// before those, when some of them do not always play (readRecent). Which games
+// are favourites is on the person's own Favorites collection, so their entries
+// (23 KB each) are not asked for again. What more it asks for is what it has
+// none of: a new favourite's entry, a count of a platform that hides some of
+// its games when RomM's moved, and a game played here that RomM's history does
+// not have.
 LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask, const std::atomic<bool>* stop) {
     LibraryRead r;
     r.whole = ask.whole;
@@ -677,21 +877,35 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask, const std::
         if (ask.whole || over()) return r;
     }
     r.reached = true;
+    for (const romm::Platform& p : r.platforms) newer(p.updatedAt);
+
+    // EACH LINDBERGH GAME'S PROGRAM AND EACH WINDOWS ARCADE GAME'S ID, asked
+    // of RomM once per game, so a grid can tell a gun game before anything is
+    // downloaded (lindberghprograms.h). RomM's list is asked again each read;
+    // only a game not yet kept on the disk costs its entry, one RomM listed
+    // nothing inside at every read.
     for (const romm::Platform& p : r.platforms) {
-        newer(p.updatedAt);
-        if (!catalog::hidesSomeGames(p) || p.romCount <= 0 || !catalog::playable(p)) continue;
-        // One request, only for such a platform, and again only when RomM's
-        // count of it moved.
-        if (const auto c = ask.counted.find(p.id);
-            c != ask.counted.end() && c->second.listed == p.romCount)
-            continue;
+        const bool windows = arcadematch::isWindowsSlug(p.slug);
+        if ((!windows && p.slug != "lindbergh") || p.romCount <= 0) continue;
         if (over()) return r;
         std::vector<romm::Game> games;
-        if (!client.fetchGames(p.id, &games, &err)) { failed("a system's games"); continue; }
-        Counted c{p.romCount, 0};
-        for (const romm::Game& g : games)
-            if (catalog::coverageFor(g).support != catalog::Support::Hidden) ++c.shown;
-        r.counted[p.id] = c;
+        if (!client.fetchGames(p.id, &games, &err)) {
+            failed(windows ? "Windows Arcade's games" : "Lindbergh's games");
+            continue;
+        }
+        lindberghprograms::learnAll(client,
+                                    windows ? lindberghprograms::Kind::Windows
+                                            : lindberghprograms::Kind::Lindbergh,
+                                    games, over);
+    }
+
+    // WHICH GAMES ARE THE HIDDEN SYSTEMS' (#886), asked only while something is
+    // hidden: the collections' counts leave them out. Without it they are
+    // RomM's own.
+    if (const std::string of = hiddensystems::hiddenQuery(r.platforms, ask.hidden); !of.empty()) {
+        if (over()) return r;
+        r.gotHidden = hiddensystems::fetchGames(client, of, &r.hiddenGames, &err);
+        if (!r.gotHidden) failed("the hidden systems' games");
     }
 
     if (over()) return r;
@@ -704,7 +918,12 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask, const std::
     if (!r.gotCollections) failed("collections");
     // Who "this person" is costs one request, at start only: a library in hand
     // is whose it is.
-    if (ask.whole && !(r.collections.empty() && r.smartCollections.empty())) {
+    // GUEST HAS NONE OF WHAT FOLLOWS (guest.h): no collection is theirs, so
+    // nobody's Favorites is shown as one, and nothing was played or starred on
+    // RomM. What a guest played here comes with `playedHere`.
+    const bool forGuest = ask.who.guest();
+    if (forGuest) r.me = ask.who.id;
+    if (!forGuest && ask.whole && !(r.collections.empty() && r.smartCollections.empty())) {
         romm::User u;
         if (client.fetchCurrentUser(&u, &err)) r.me = u.id;
         else failed("who is this");
@@ -717,11 +936,15 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask, const std::
     // in the log said which.
     if (over()) return r;
     const Uint64 tRecent = SDL_GetTicks();
-    r.gotRecent = client.fetchRecent(static_cast<int>(kRecentGames), &r.recent, &err);
-    if (ask.whole)
-        std::fprintf(stderr, "[library] play history in %llu ms\n",
-                     static_cast<unsigned long long>(SDL_GetTicks() - tRecent));
+    int asked = 0;
+    r.gotRecent =
+        forGuest || readRecent(client, r.platforms, ask.hidden, over, &r.recent, &asked, &err);
+    if (ask.whole && !forGuest)
+        std::fprintf(stderr, "[library] play history in %llu ms, %zu game(s), asked %d time(s)\n",
+                     static_cast<unsigned long long>(SDL_GetTicks() - tRecent), r.recent.size(),
+                     asked);
     if (!r.gotRecent) failed("play history");
+    else if (!err.empty()) failed("older play history");
     for (const romm::Game& g : r.recent) newer(g.updatedAt);
 
     // ALL OF THE FAVOURITES ARE ASKED FOR, up to 200, not the shelf's 40
@@ -731,8 +954,9 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask, const std::
     // RomM changed since: a name, a cover or a manual.
     if (over()) return r;
     const Uint64 tFavs = SDL_GetTicks();
-    r.gotFavoriteEntries = client.fetchFavorites(200, &r.games, &err, ask.whole ? "" : ask.since);
-    if (ask.whole)
+    r.gotFavoriteEntries =
+        forGuest || client.fetchFavorites(200, &r.games, &err, ask.whole ? "" : ask.since);
+    if (ask.whole && !forGuest)
         std::fprintf(stderr, "[library] favourites in %llu ms\n",
                      static_cast<unsigned long long>(SDL_GetTicks() - tFavs));
     if (!r.gotFavoriteEntries) failed("favourites");
@@ -764,11 +988,17 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask, const std::
     if (r.gotFavorites)
         for (const int id : ask.who.valid() ? favoriteOrder(ask.who, r.favorites) : r.favorites) {
             if (shown >= kFavoriteGames || over()) break;
-            if (ask.inHand.count(id)) { ++shown; continue; }
-            if (const romm::Game* g = inHand(id)) { shown += catalog::playable(*g); continue; }
+            auto onHome = [&](const romm::Game& g) {
+                return catalog::playable(g) && !hiddensystems::hides(ask.hidden, g.platformSlug);
+            };
+            if (const auto it = ask.inHand.find(id); it != ask.inHand.end()) {
+                shown += it->second;
+                continue;
+            }
+            if (const romm::Game* g = inHand(id)) { shown += onHome(*g); continue; }
             romm::Game g;
             if (romm::gameFromJson(cache::gameRecord(id), &g) || client.fetchGame(id, &g, nullptr)) {
-                shown += catalog::playable(g);
+                shown += onHome(g);
                 r.games.push_back(std::move(g));
             }
         }
@@ -843,7 +1073,6 @@ LibraryChanges putLibrary(Library& lib, LibraryRead read, const storage::User& w
         }
         lib.platforms = std::move(read.platforms);
         if (!sameList) savePlatforms(lib.platforms);
-        for (const auto& [id, c] : read.counted) lib.counted[id] = c;
         buildPlatformTiles(lib, /*say=*/read.whole);
         // A SYSTEM RENAMED IN RomM is renamed on every card of its games: a
         // favourite's entry is asked for only when the game itself changed.
@@ -859,17 +1088,23 @@ LibraryChanges putLibrary(Library& lib, LibraryRead read, const storage::User& w
         }
     }
 
+    // The hidden systems' games, when they are the ones hidden now: something
+    // may have been hidden or brought back since this was asked.
+    const bool counts = read.gotHidden && read.hiddenGames.of ==
+                                              hiddensystems::hiddenQuery(lib.platforms, lib.hidden);
+    if (counts) lib.hiddenGames = std::move(read.hiddenGames);
     if (read.gotCollections || read.gotSmart) {
         if (read.gotCollections) lib.collections = std::move(read.collections);
         if (read.gotSmart) lib.smartCollections = std::move(read.smartCollections);
         lib.me = read.me;
-        buildCollectionTiles(lib);
     }
+    if (read.gotCollections || read.gotSmart || counts) buildCollectionTiles(lib);
 
-    // Entries of games already in hand; the rest are added only where a shelf
-    // has a place for them.
+    // Entries of games already in hand, and of those played here, which a guest
+    // played before this start (loadLibrary); the rest are added only where a
+    // shelf has a place for them.
     for (const romm::Game& g : read.games)
-        if (lib.byRomId.count(g.id)) appendGame(lib, g);
+        if (lib.byRomId.count(g.id) || lib.playedHere.count(g.id)) appendGame(lib, g);
     if (read.gotRecent) buildRecent(lib, read);
     if (read.gotFavorites) buildFavorites(lib, read, who);
     if (read.gotFavoriteEntries && read.newest > lib.newestUpdate) lib.newestUpdate = read.newest;
@@ -894,10 +1129,19 @@ LibraryChanges putLibrary(Library& lib, LibraryRead read, const storage::User& w
     return out;
 }
 
-Library loadLibrary(romm::Client& client, std::string* platformsErr) {
+Library loadLibrary(romm::Client& client, const storage::User& who, std::string* platformsErr) {
     Library lib;
+    lib.hidden = hiddensystems::of(who);
     LibraryAsk ask;
-    ask.who = storage::currentUser();
+    ask.who = who;
+    ask.hidden = lib.hidden;
+    // What a guest played here before the last start, or before somebody else
+    // was signed in: RomM was never told.
+    if (who.guest())
+        for (const auto& [id, at] : guest::played()) {
+            lib.playedHere[id] = {at, false};
+            ask.playedHere.push_back(id);
+        }
     LibraryRead read = readLibrary(client, ask);
     if (!read.failed.empty())
         std::fprintf(stderr, "[library] not read: %s\n", read.failed.c_str());
@@ -932,13 +1176,14 @@ Library loadLibrary(romm::Client& client, std::string* platformsErr) {
 // THE LIBRARY WITH NO SERVER (#88): the games on the drive, downloaded or
 // cached, whoever got them there. MMagTech, 2026-10-05: offline is the normal
 // console with fewer games. So Recent is the games on the drive played most
-// recently by anyone (the entry's own time, a launch touches it), capped as
-// the server's is; the Library has a tile per system with games on the drive,
-// each holding only those, and one Arcade tile for every arcade folder's, as
-// online (tileGroups); there are no favourites or collections, which are
-// the server's. A game with no record cannot be shown (its folder carries no
-// platform slug to launch it with); while online the console fetches the
-// missing ones (backfillDrive), so that is only a game never seen online.
+// recently by anyone, or for Guest by guests (the entry's own time, a launch
+// touches it), capped as the server's is; the Library has a tile per system
+// with games on the drive, each holding only those, and one Arcade tile for
+// every arcade folder's, as online (tileGroups); there are no favourites or
+// collections, which are the server's. A game with no record cannot be shown
+// (its folder carries no platform slug to launch it with); while online the
+// console fetches the missing ones (backfillDrive), so that is only a game
+// never seen online.
 Library offlineLibrary() {
     Library lib;
     const Uint64 t0 = SDL_GetTicksNS();
@@ -946,7 +1191,7 @@ Library offlineLibrary() {
     // Platform id -> cards, with every arcade folder's under 0 (no platform's
     // id), the Arcade tile.
     std::map<int, std::vector<int>> byPlatform;
-    std::map<int, std::string> platformTitle;
+    std::map<int, std::string> platformTitle, platformSlug;
     const std::map<int, romm::Platform> known = savedPlatforms();
     // The Arcade tile names every arcade folder the server had, as its
     // online query does, so reading it again once the server is back
@@ -958,38 +1203,53 @@ Library offlineLibrary() {
     for (const cache::OnDrive& d : drive) {
         romm::Game g;
         if (d.record.empty() || !romm::gameFromJson(d.record, &g)) { ++noRecord; continue; }
-        if (!catalog::playable(g)) { ++notHere; continue; }
+        // A game greyed here is on the drive's lists too, greyed in its grid
+        // as online and off Home's rows until it plays (showPlayable): a
+        // light-gun game as a gun comes.
+        if (!shownHere(g)) { ++notHere; continue; }
         const int idx = appendGame(lib, g);
-        if (lib.shelf.size() < kRecentGames) lib.shelf.push_back(idx);
-        if (lib.heroIndex < 0) {
-            lib.heroIndex = idx;
-            lib.heroPlatform = g.platformName;
-        }
+        lib.recentAll.push_back(idx);
         const bool arcade = arcadematch::isArcadeSlug(g.platformSlug);
         if (arcade) arcadeIds.push_back(g.platformId);
         const int key = arcade ? 0 : g.platformId;
         byPlatform[key].push_back(idx);
         platformTitle[key] = catalog::systemName(g);
+        platformSlug[key] = g.platformSlug;
         lib.platformNames[g.platformId] = catalog::systemName(g);
+    }
+    // GUEST'S RECENT IS THEIR OWN (guest.h), offline too: what somebody else
+    // played is not shown to them.
+    if (storage::currentUser().guest()) {
+        std::vector<std::pair<int, int64_t>> theirs = guest::played();
+        std::sort(theirs.begin(), theirs.end(),
+                  [](const auto& a, const auto& b) { return a.second > b.second; });
+        lib.recentAll.clear();
+        for (const auto& [id, at] : theirs)
+            if (auto it = lib.byRomId.find(id); it != lib.byRomId.end())
+                lib.recentAll.push_back(it->second);
     }
     // FAVORITES: this person's, as last seen online, that are on the drive,
     // in their order (MMagTech, 2026-10-05). None on the drive: no shelf, as
     // online with none.
-    if (const storage::User& who = storage::currentUser(); who.valid())
+    if (const storage::User& who = storage::currentUser(); who.hasFolder()) {
+        lib.hidden = hiddensystems::of(who);
         for (const int id : favoriteList(who))
             if (auto it = lib.byRomId.find(id); it != lib.byRomId.end())
-                lib.favorites.push_back(it->second);
+                lib.favoritesAll.push_back(it->second);
+    }
+    showPlayable(lib);
     for (auto& [pid, idxs] : byPlatform) {
         screens::Tile tile;
         tile.id = pid;
         tile.query = "platform_ids=" + std::to_string(pid);
         tile.title = platformTitle[pid];
+        tile.slug = platformSlug[pid];
         if (pid == 0) {
             tile.query = platformsQuery(arcadeIds);
             tile.id = *std::min_element(arcadeIds.begin(), arcadeIds.end());
             tile.namesFolder = true;
         } else if (auto k = known.find(pid); k != known.end()) {
-            // The same name the online tile has (loadLibrary).
+            // The same name the online tile has (buildPlatformTiles).
             tile.title = catalog::displayName(k->second);
             lib.platformNames[pid] = tile.title;
         }
@@ -1019,14 +1279,7 @@ Library offlineLibrary() {
         tile.detail = count;
         lib.platformTiles.push_back(std::move(tile));
     }
-    std::stable_sort(lib.platformTiles.begin(), lib.platformTiles.end(),
-                     [](const screens::Tile& a, const screens::Tile& b) {
-                         return std::lexicographical_compare(
-                             a.title.begin(), a.title.end(), b.title.begin(), b.title.end(),
-                             [](unsigned char x, unsigned char y) {
-                                 return std::tolower(x) < std::tolower(y);
-                             });
-                     });
+    arrangePlatformTiles(lib);
     std::fprintf(stderr,
                  "[offline] %zu game(s) on the drive: %zu shown, %d with no record, %d not "
                  "playable here; %zu system(s), %zu favourite(s); %.1f ms\n",
@@ -1117,6 +1370,20 @@ std::string gameRecordJson(const romm::Game& g) {
         }
         json_object_object_add(o, "files", list);
     }
+    // What of the game is here converted (convert.h), kept the same way.
+    const std::vector<romm::ConvertedFile>& converted =
+        !g.converted.empty() || !haveKept ? g.converted : kept.converted;
+    if (!converted.empty()) {
+        json_object* list = json_object_new_array();
+        for (const romm::ConvertedFile& c : converted) {
+            json_object* e = json_object_new_object();
+            json_object_object_add(e, "file", json_object_new_string(c.file.c_str()));
+            json_object_object_add(e, "from", json_object_new_int64(c.from));
+            json_object_object_add(e, "size", json_object_new_int64(c.size));
+            json_object_array_add(list, e);
+        }
+        json_object_object_add(o, "converted_files", list);
+    }
     const std::string out = json_object_to_json_string_ext(o, JSON_C_TO_STRING_PRETTY);
     json_object_put(o);
     return out;
@@ -1158,6 +1425,32 @@ romm::ChannelFiles rememberedChannelFiles(int romId) {
                                                             : romm::ChannelFiles{};
 }
 
+bool findGameWithSave(romm::Client& client, int platformId, const std::string& key,
+                      const char* tag, const std::function<bool(const romm::Game&)>& is,
+                      int* romId, std::string* title) {
+    if (!romm::serverAway() && client.haveToken() && platformId > 0) {
+        std::vector<romm::Game> games;
+        std::string err;
+        if (client.fetchRoms("platform_ids=" + std::to_string(platformId), 1000, &games, &err)) {
+            std::string id, name;
+            for (const romm::Game& g : games)
+                if (is(g)) {
+                    id = std::to_string(g.id);
+                    name = g.name.empty() ? g.fsName : g.name;
+                    break;
+                }
+            if (prefs::get(key, "") != id) prefs::set(key, id);
+            if (prefs::get(key + "_title", "") != name) prefs::set(key + "_title", name);
+        } else {
+            std::fprintf(stderr, "[%s] could not list the platform's games: %s\n", tag,
+                         err.c_str());
+        }
+    }
+    *romId = std::atoi(prefs::get(key, "").c_str());
+    *title = prefs::get(key + "_title", "");
+    return *romId > 0 && !title->empty();
+}
+
 // ---- The kept badges on the store's cards (#398) --------------------------
 // A member of the App (app.h), moved out of main.cpp in batch (d).
 
@@ -1170,7 +1463,7 @@ romm::ChannelFiles rememberedChannelFiles(int romId) {
 // grid or Search had no dot until this ran again.
 void App::refreshKeeps() {
     const storage::User me = storage::currentUser();
-    if (!me.valid()) return;
+    if (!me.hasFolder()) return;
     const std::vector<int> kept = cache::keptRoms(me);
     lib.kept = std::set<int>(kept.begin(), kept.end());
     for (Card& c : cards) c.kept = lib.kept.count(c.id) > 0;
@@ -1200,6 +1493,8 @@ int arcadeTileTest() {
         platform(45, "arcade", "MAME2003", "Arcade"),
         platform(66, "neogeomvs", "NeoGeoMVS", "Neo Geo MVS"),
         platform(62, "model3", "Model3", "Sega Model 3"),
+        platform(70, "teknoparrot", "TeknoParrot", "TeknoParrot"),
+        platform(69, "triforce", "Triforce", "Triforce"),
     };
     const auto groups = tileGroups(server);
     check(groups.size() == 2 + 1, "every arcade folder is one tile, every other platform its own");
@@ -1207,8 +1502,9 @@ int arcadeTileTest() {
     for (const auto& g : groups)
         if (g.size() > 1)
             for (const romm::Platform& p : g) arcade.push_back(p.id);
-    check(arcade == std::vector<int>({45, 55, 58, 62, 66}),
-          "the Arcade tile holds every arcade label, RomM's and the boards', in id order");
+    check(arcade == std::vector<int>({45, 55, 58, 62, 66, 69, 70}),
+          "the Arcade tile holds every arcade label, RomM's and the boards', Triforce's, and "
+          "the Windows arcade games' folder, in id order");
     bool alone = true;
     for (const auto& g : groups)
         if (g.size() == 1 && arcadematch::isArcadeSlug(g[0].slug)) alone = false;
@@ -1220,10 +1516,24 @@ int arcadeTileTest() {
           "the Arcade tile's query names each folder once, in id order");
     check(platformsQuery({5}) == "platform_ids=5", "and any other tile's is its one platform");
     check(catalog::displayName(server[2]) == "Arcade" &&
-              catalog::displayName(server[1]) == "Arcade",
+              catalog::displayName(server[1]) == "Arcade" &&
+              catalog::displayName(server[7]) == "Arcade" &&
+              catalog::displayName(server[8]) == "Arcade",
           "every arcade folder is called Arcade, whatever RomM names it");
     check(catalog::displayName(server[0]) == "Super Nintendo Entertainment System",
           "any other platform keeps RomM's name");
+
+    // THE ARCADE CATALOGUE, written here: FinalBurn Neo's, a light-gun game
+    // and one that is not.
+    std::error_code ec;
+    const std::filesystem::path catDir =
+        std::filesystem::temp_directory_path(ec) / ("cabinetos-tile-test-" + std::to_string(::getpid()));
+    std::filesystem::create_directories(catDir, ec);
+    if (FILE* f = std::fopen((catDir / "fbneo_libretro.catalogue").c_str(), "w")) {
+        std::fputs("# fbneo\nsf2 w - 00000001:100\nopwolf w g 0000000a:10\n", f);
+        std::fclose(f);
+    }
+    arcadematch::setDirectory(catDir.string());
 
     romm::Game mvs;
     mvs.id = 1;
@@ -1250,6 +1560,53 @@ int arcadeTileTest() {
     check(card.platform == "Arcade" && card.folder == "NeoGeoMVS",
           "its card says Arcade where a list names the system, and keeps the folder for the "
           "Arcade tile's line");
+
+    // A LIGHT-GUN GAME'S CARD says it is one (#575), greyed or not, so a LinkUp
+    // friend is never invited to it (linkup::friendCanPlay).
+    romm::Game wolf = mvs;
+    wolf.id = 2;
+    wolf.name = "Operation Wolf";
+    wolf.fsName = "opwolf.zip";
+    wolf.platformSlug = "arcade";
+    romm::Game fighter = wolf;
+    fighter.id = 3;
+    fighter.name = "Street Fighter II";
+    fighter.fsName = "sf2.zip";
+    const int wolfCard = appendGame(lib, wolf);
+    const int fighterCard = appendGame(lib, fighter);
+    check(lib.cards[static_cast<size_t>(wolfCard)].lightGun &&
+              lib.cards[static_cast<size_t>(wolfCard)].unavailable == "Needs a light gun" &&
+              !lib.cards[static_cast<size_t>(fighterCard)].lightGun,
+          "a light-gun game's card says it is one, greyed with no gun in, and another arcade "
+          "game's does not");
+    const catalog::Coverage wolfCov = catalog::coverageFor(wolf);
+    check(wolfCov.support == catalog::Support::NeedsController && wolfCov.core &&
+              std::string(wolfCov.core) == "fbneo_libretro" && wolfCov.arcade &&
+              catalog::saveTag(wolfCov.core),
+          "and with no gun in it names the emulator that plays it, as arcadematch's answer does, "
+          "so its save is fetched for offline");
+    arcadematch::setGunReady([](const char*) { return true; });
+    const int wolfAgain = appendGame(lib, wolf);
+    arcadematch::setGunReady(nullptr);
+    check(wolfAgain == wolfCard && lib.cards[static_cast<size_t>(wolfCard)].lightGun &&
+              lib.cards[static_cast<size_t>(wolfCard)].unavailable.empty(),
+          "and with a gun in, playable, it still is one");
+
+    // A TRIFORCE GAME (#618) is the Dolphin core's by its folder, an arcade
+    // game whatever its file, never asked of a catalogue.
+    romm::Game kart = mvs;
+    kart.id = 4;
+    kart.name = "Mario Kart Arcade GP 2";
+    kart.fsName = "Mario Kart Arcade GP 2 (USA).iso";
+    kart.platformId = 69;
+    kart.platformSlug = "triforce";
+    kart.platformFsSlug = "Triforce";
+    kart.platformName = "Triforce";
+    const catalog::Coverage kartCov = catalog::coverageFor(kart);
+    check(kartCov.core && std::string(kartCov.core) == "dolphin" && kartCov.arcade &&
+              !kartCov.lightGun && catalog::systemName(kart) == "Arcade",
+          "a Triforce game is Dolphin's, an arcade game, by its folder alone");
+    std::filesystem::remove_all(catDir, ec);
 
     std::printf("%s\n", failures ? "arcade tile test: FAILED" : "arcade tile test: passed");
     return failures ? 1 : 0;

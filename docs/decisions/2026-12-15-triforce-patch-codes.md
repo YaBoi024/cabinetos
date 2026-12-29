@@ -1,0 +1,7 @@
+# Two Triforce Mario Karts get patch codes, a planned exception
+
+- **Decided:** Mario Kart Arcade GP (GKPJ6E) and the US Mario Kart Arcade GP 2 (GNLE82) start with fan-made patch codes on, for everyone, as OnFrame patches in a Dolphin game settings file per game that the image carries and each start lays over the player's own. The core's cheat option stays off. They take away the camera error, the 60-second wait for linked cabinets at every start, and hangs as a card saves. Only the copies tested get them; any other release plays without, untested. F-Zero AX gets none. Each code's author and source are named in its file, and in the credits.
+- **Date:** 2026-12-13
+- **Why:** A planned exception to "one rule for every game" (docs/PROJECT.md): MMagTech chose it after Batocera's way was put to him ("Okay, I'm proceeding", 2026-12-13). Without the codes the camera check needs the board's test menu and a press each start, and every start waits about 60 seconds for cabinets that never answer; the codes are what Batocera ships on by default and Dolphin carries for GP 2. Tested on the reference console: both games start in 30 to 40 seconds with neither, play a whole game, write their card and read it back. An OnFrame patch needs no cheat option, so no other game's codes are turned on.
+- **Numbers:** #618, "Triforce: Mario Kart Arcade GP, F-Zero AX and Virtua Striker in our Dolphin core", its build brief of 2026-12-13; dolphin-emu/dolphin PR #14513, GP 2's link skip; batocera.linux 2d912a1, its GKPJ6E.ini and GNLJ82.ini.
+- **Replaces:** none.

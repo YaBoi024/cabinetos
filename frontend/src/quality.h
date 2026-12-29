@@ -69,7 +69,10 @@ Level forGame(int romId);
 // can run (Core::canServeDesktopGL, #219). Only these get the pause menu's
 // row; Wii U (Cemu) has no lever without resolution packs (#207), Xbox 360 is
 // 720p at every level since the A9 measured it (2026-10-04), and 3DO and the
-// vector systems are fixed at every level.
+// vector systems are fixed at every level. A Windows arcade game has a level
+// only when its own profile in the loader offers a picture size or scale
+// (standalone::hasPictureLevels; nine of the loader's games at its pin), so
+// the row is shown for those alone (GameSession::pictureFixed).
 bool hasLevels(const std::string& core);
 
 // --- What each emulator is told ----------------------------------------------
@@ -109,9 +112,19 @@ std::vector<std::string> xenia(Level l);
 std::string vita3k(Level l);
 // sm2-emu's render_scale, which standalone_sm2emu.cpp writes into its settings.
 int sm2emu(Level l);
+// xemu-chihiro's surface_scale, which standalone_chihiro.cpp writes into its
+// settings.
+int chihiro(Level l);
 // Supermodel's picture height, which standalone_supermodel.cpp caps at the
 // screen's and writes into its settings with the width in the screen's shape.
 int supermodelLines(Level l);
+// Linux Loader's HEIGHT, which standalone_lindbergh.cpp writes into its
+// settings with WIDTH AUTO, so the loader works the width out from the game's
+// own shape; 0 is AUTO for both, the game's own size.
+int lindberghLines(Level l);
+// Visual Pinball X's drawing height, which standalone_vpx.cpp turns into its
+// AAFactor for the screen it finds.
+int vpinballLines(Level l);
 
 // One line on stderr saying what was applied, so a log shows the level a game
 // actually ran at.

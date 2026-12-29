@@ -1,4 +1,4 @@
-sigil-buram: licenses/buram-MIT.txt from github.com/rommapp/argosy-sigil at 85f88a85b7e8cfe5c685ec3cde100570c6ee6ed8
+sigil-buram: licenses/buram-MIT.txt from github.com/rommapp/argosy-sigil at a82df252bc48053edcf015da2362e626f34d56e3
 
 Applies to the ECC layout table and format-block bytes in src/card_segacd.c,
 taken from superctr/buram (https://github.com/superctr/buram).

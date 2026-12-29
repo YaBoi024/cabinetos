@@ -14,3 +14,7 @@ extern int gDiscBootOverride;
 int discIndexOf(const GameSession& sess, int n);
 void syncDiscFromCore(GameSession& sess);
 void discSwapNow(GameSession& sess, int n, const char* why);
+// A GameCube game's disc for a save state, which Dolphin keeps to itself:
+// which one is in, 0 when it cannot be told, and one put in.
+int gameCubeDiscNow(const GameSession& sess);
+bool gameCubeDiscIn(const GameSession& sess, int n);

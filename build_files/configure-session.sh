@@ -10,7 +10,7 @@ source /ctx/lib.sh
 
 group_start "Configuring the CabinetOS session"
 
-# Takes tty1 via Conflicts=getty@tty1.service, so there is no login prompt to
+# Takes tty1 via Conflicts= on getty@tty1 and kmsconvt@tty1, so there is no login prompt to
 # fall back to. That is deliberate: a console that drops to a shell has failed.
 log "enabling cabinetos-session.service"
 systemctl enable cabinetos-session.service

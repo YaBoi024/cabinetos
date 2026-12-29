@@ -5,6 +5,9 @@
 #include "app.h"
 #include "core.h"
 #include "disc.h"
+#include "libretro.h"
+#include "ps2.h"
+#include "states.h"
 #include "storage.h"
 
 // THE NEXT LAUNCH'S DISC, set by Start over on disc N and taken by the
@@ -55,6 +58,43 @@ void discSwapNow(GameSession& sess, int n, const char* why) {
     syncDiscFromCore(sess);
 }
 
+int gameCubeDiscNow(const GameSession& sess) {
+    size_t size = 0;
+    const uint8_t* memory =
+        cab::Core::shared().memoryPointer(RETRO_MEMORY_SYSTEM_RAM, &size);
+    return disc::discInMemory(memory, size, sess.discs);
+}
+
+// DOLPHIN CLOSES THE LID A SECOND OF PLAY AFTER IT IS TOLD TO (DVDInterface,
+// ChangeDisc), and a state loaded before that takes the waiting disc away with
+// it. So the game runs that second here, unseen and unheard, just before the
+// state replaces it. By the disc's file and not its place in the list, from
+// the end: the port adds each game's discs to one list and never empties it
+// (Boot.cpp, disk_paths).
+bool gameCubeDiscIn(const GameSession& sess, int n) {
+    cab::Core& core = cab::Core::shared();
+    const disc::Disc* d = disc::byNumber(sess.discs, n);
+    if (!d) return false;
+    int idx = core.discCount() - 1;
+    for (; idx >= 0; --idx) {
+        const std::string path = core.discPath(idx);
+        if (path.substr(path.find_last_of('/') + 1) == d->file) break;
+    }
+    if (idx < 0) return false;
+    core.setDiscEjected(true);
+    const bool set = core.setDiscIndex(idx);
+    const bool closed = core.setDiscEjected(false);
+    std::fprintf(stderr, "[disc] GameCube disc %d for the state: index %d %s, lid %s\n", n, idx,
+                 set ? "set" : "REFUSED", closed ? "closing" : "NOT closing");
+    if (!set || !closed) return false;
+    const double fps = core.avInfo().fps > 0 ? core.avInfo().fps : 60.0;
+    for (int f = static_cast<int>(fps * 1.25); f > 0; --f) {
+        core.runFrame();
+        core.drainAudio();
+    }
+    return true;
+}
+
 // ---- Change disc in play (#162, #398) --------------------------------------
 // Members of the App (app.h), moved out of main.cpp in batch (f).
 
@@ -75,10 +115,14 @@ void App::beginInsert(int n) {
     const bool opened = core.setDiscEjected(true);
     const double fps = core.avInfo().fps > 0 ? core.avInfo().fps : 60.0;
     session.discInserting = n;
+    // PCSX2 WORKS ITS OWN TRAY (#871) and is only told the disc, so there is
+    // no lid to hold open; and in its own window it counts no frames here.
+    const double wait = core.worksOwnTray() ? 0.0 : gDiscWaitSeconds;
     session.discCloseAt =
-        core.framesRun() + static_cast<uint64_t>(std::max(1.0, fps * gDiscWaitSeconds));
+        core.framesRun() +
+        (wait > 0.0 ? static_cast<uint64_t>(std::max(1.0, fps * wait)) : uint64_t{0});
     std::fprintf(stderr, "[disc] insert disc %d: lid open %s, closing in %.1fs of play\n", n,
-                 opened ? "yes" : "no (already open?)", gDiscWaitSeconds);
+                 opened ? "yes" : "no (already open?)", wait);
     menuNotice.say("Changing disc\xE2\x80\xA6", Tone::Busy);
 }
 
@@ -101,6 +145,8 @@ void App::pumpInsert() {
                  n, idx, set ? "set" : "REFUSED", closed ? "yes" : "no", core.discIndex());
     if (set && session.disc == n)
         menuNotice.say("Disc " + std::to_string(n) + " in", Tone::Done);
+    else if (core.isPs2() && ps2::cardBusy())
+        menuNotice.say(kCardBusy, Tone::Info);
     else
         menuNotice.say("Couldn't change the disc", Tone::Problem);
 }
@@ -111,6 +157,10 @@ void App::startOverOnDisc(int n) {
     disc::remember(storage::currentUser(), session.romId, n, disc::highest(session.discs));
     gNextStartDisc = n;
     relaunchRomId = session.romId;
+    // THE SAME PLAYER 1 CARRIES ON (2026-12-05): the exit puts the numbers
+    // back, and the game starts again led by the one who had them.
+    SDL_Gamepad* lead = players::gamepad(0);
+    relaunchLead = lead ? SDL_GetGamepadID(lead) : 0;
     if (choiceScreen.isOpen()) choiceScreen.close();
     exitToHome();
     // The exit just remembered the disc that was in; this one wins.
@@ -171,6 +221,7 @@ void App::pumpDiscChange() {
     if (relaunchRomId && !playing && !exitPending && !launchJob.busy()) {
         const int id = relaunchRomId;
         relaunchRomId = 0;
-        if (!launchById(id)) gNextStartDisc = 0;
+        if (launchById(id)) launchJob.startedByPad = relaunchLead;
+        else gNextStartDisc = 0;
     }
 }

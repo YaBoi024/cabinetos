@@ -1,13 +1,16 @@
-// Let the console start its own system update, and nothing else.
+// Let the console start its own system update, roll it back, and say that a
+// start went well, and nothing else.
 //
 // The session runs as `cabinet` and an update needs root (bootc), so the root
-// half is two oneshot units, and this lets the session START those two units
+// half is four oneshot units, and this lets the session START those units
 // by name. Not stop them, not any other unit, not `bootc` itself. What they
 // run is fixed in the image (/usr/libexec/cabinetos-update), so starting one
 // can only ever check for, or download, the image this console already
-// follows. docs/SETTINGS.md, System; issue #70.
+// follows, or start the older one it still holds (#862). The fourth,
+// cabinetos-boot-good, marks this start as good for the boot menu
+// (/usr/libexec/cabinetos-boot-menu). docs/SETTINGS.md, System; issue #70.
 //
-// The PIN is asked by the frontend before it starts a download. It is not
+// The PIN is asked by the frontend before a download or a rollback. It is not
 // enforced here: anybody who can run commands as `cabinet` is past the PIN
 // already.
 //
@@ -21,7 +24,9 @@ polkit.addRule(function(action, subject) {
         action.lookup("verb") == "start") {
         var unit = action.lookup("unit");
         if (unit == "cabinetos-update-check.service" ||
-            unit == "cabinetos-update-download.service") {
+            unit == "cabinetos-update-download.service" ||
+            unit == "cabinetos-update-rollback.service" ||
+            unit == "cabinetos-boot-good.service") {
             return polkit.Result.YES;
         }
     }

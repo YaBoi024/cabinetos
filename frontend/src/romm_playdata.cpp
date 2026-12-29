@@ -164,12 +164,13 @@ bool Client::setFavorite(int romId, bool on, bool* forbidden, std::string* err,
         const std::string form = "--" + boundary +
                                  "\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n"
                                  "Favorites\r\n--" + boundary + "--\r\n";
+        const Where at = where();
+        if (at.guest) { if (err) *err = kNotForGuest; return false; }
         CURL* c = curl_easy_init();
         if (c) tlsca::apply(c);
         if (!c) { if (err) *err = "curl init failed"; return false; }
         curl_slist* hdrs = curl_slist_append(
             nullptr, ("Content-Type: multipart/form-data; boundary=" + boundary).c_str());
-        const Where at = where();
         if (!at.token.empty())
             hdrs = curl_slist_append(hdrs, ("Authorization: Bearer " + at.token).c_str());
         std::string reply;

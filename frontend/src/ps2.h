@@ -75,6 +75,20 @@ std::string stoppedWhy();
 // card as it was when the game started.
 void stopGame();
 
+// A SAVE STATE (#872), PCSX2's own file as bytes: made, or loaded, while the
+// caller waits. False when PCSX2 would not. After a load the machine is paused
+// until setPaused(false). `disc` is the state's own disc when another is in
+// (#871), put in with it; a state refused leaves the disc that was in.
+bool saveState(std::vector<uint8_t>& out);
+bool loadState(const std::vector<uint8_t>& data, const std::string& disc = "");
+// ANOTHER DISC OF THE GAME (#871), by its file, while the game runs or is
+// paused. PCSX2 opens and closes its own tray, in some seconds of play after
+// this returns. False, with the old disc still in, when PCSX2 would not.
+bool changeDisc(const std::string& disc);
+// Whether the last of those was refused because the game had just written to
+// its memory card. PCSX2 waits about five seconds of play after a write.
+bool cardBusy();
+
 // WIDESCREEN, PER GAME (#368). Every game whose PCSX2 patch file has a
 // "Widescreen 16:9" section plays widescreen (#217); the pause menu offers
 // "Widescreen: On / Off" on exactly those games, because some patches widen
@@ -89,6 +103,13 @@ bool hasWidescreenPatch();
 // because the patch's writes stay in the game's memory.
 bool widescreenOn(int romId);
 void setWidescreenOn(int romId, bool on);
+// THE PATCH FOR A GAME ABOUT TO START: never for a game PCSX2's GunCon 2 table
+// names (gunGame), whatever is kept for it, since the patch widens the
+// picture and not the game's hit test (#575, docs/decisions/
+// 2026-11-28-no-widescreen-in-guncon-2-games.md); for any other game, the
+// choice kept for it. Asked once the library, which holds the table, is
+// loaded.
+bool widescreenFor(int romId, const std::string& discCode);
 
 // Freezes the emulated machine, for the in-game overlay. Not optional the way
 // it is for a libretro core: those stop because the frame loop stops stepping
@@ -98,13 +119,53 @@ void setPaused(bool paused);
 void setPad(int port, uint32_t buttons, float leftX, float leftY, float rightX, float rightY,
             float leftTrigger, float rightTrigger);
 
-// A GUITAR IN `port` (guitar.h), 0 or 1, for the next startGame: PCSX2 is
-// told the port holds its guitar rather than a DualShock 2, and setPad is
-// then handed the guitar's state (guitar::ps2State). False, and a DualShock
-// 2 in the port, when the library is older than this.
+// FOUR PLAYERS THROUGH PCSX2'S MULTITAPS, ONE IN EACH PORT (multitap.h), for
+// the next startGame: players 1 to 4 in port 1's slots A to D, and players 2
+// to 4 in port 2's A to C as well, since games differ on the port
+// (frontend/ps2/CabinetPS2Slots.h). Off, players 1 and 2 are in ports 1 and
+// 2 as before. Told before every start. False, and two players, when the
+// library is older than this.
+bool setMultitap(bool on);
+// How many players the game now running hears: 2, or 4 with the multitaps.
+int players();
+
+// A GUITAR FOR PLAYER `port` (guitar.h), 0 for player 1, for the next
+// startGame: PCSX2 is told that player's slot holds its guitar rather than a
+// DualShock 2, and setPad is then handed the guitar's state
+// (guitar::ps2State). False, and a DualShock 2, when the library is older
+// than this or the player has no slot.
 bool setGuitar(int port, bool on);
-// Whether the game now running was told `port` holds a guitar.
+// Whether the game now running was told player `port` holds a guitar.
 bool guitar(int port);
+
+// LIGHT GUNS (#575, lightgun.h): a Sinden gun is the PlayStation 2's GunCon
+// 2, in the USB port of its number (frontend/ps2/CabinetPS2Gun.cpp).
+//
+// Whether `discCode` (RomM's `title_id`, `SLUS-20219`) is a light-gun game:
+// one PCSX2's own GunCon 2 table names, read from its source at our pin. False
+// with no code, and when the library is older than this.
+bool gunGame(const std::string& discCode);
+// The USB ports holding a GunCon 2 for the next startGame, bit n for port n +
+// 1. Told before every start.
+void setGuns(unsigned ports);
+// A gun that came mid-game: USB port `port`, 0 or 1, is given a GunCon 2.
+void plugGun(int port);
+// The gun of USB port `port` this frame: whether it is plugged in, whether it
+// aims at the picture and where (0 to 1 across and down PCSX2's picture), and
+// its buttons (lightgun::Button). A port with no GunCon 2 ignores it.
+void setGun(int port, bool present, bool onPicture, float x, float y, uint16_t buttons);
+// Where PCSX2 drew its picture in its own window last frame, as a share of
+// that window: x, y, width, height. False before its first picture, with no
+// gun in a port, and when the library is older than this.
+bool gunPicture(float out[4]);
+
+// --ps2-widescreen-test: widescreenFor's rule, with a stand-in for PCSX2's
+// GunCon 2 table, in a scratch folder of its own.
+int widescreenTest();
+
+// --ps2-multitap-test: the player-to-slot table, PCSX2's pad settings and
+// the rumble asked for, without the multitaps and with them, the library stood in.
+int multitapTest();
 
 // Hands what the game last asked of each DualShock 2's motors to rumble.h.
 // Once a frame; PCSX2 runs on its own thread, so this is read, not told.

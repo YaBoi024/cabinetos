@@ -11,5 +11,13 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/cabinetos-update check
+# UNCONFINED, AS BAZZITE'S OWN UPDATER (uupd.service) RUNS. A new image's files
+# carry labels from its own SELinux policy, and the running policy refuses a
+# label it does not know unless the writer may set any label. In the script's
+# default domain, unconfined_service_t, bootc could not, so the first base
+# whose policy added a type could not be put in: "fsetxattr(security.selinux):
+# Invalid argument", Fedora 44 to 45, 2026-12-03. The check runs the same way
+# so both halves run bootc alike.
+SELinuxContext=system_u:unconfined_r:unconfined_t:s0
 # A check is one manifest; a minute is generous.
 TimeoutStartSec=120

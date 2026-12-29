@@ -1,0 +1,18 @@
+# Genesis games that take four players through an adapter, by fingerprint
+# (frontend/src/multitap.h; docs/decisions/2026-12-04-four-player-adapters.md).
+# Kept by hand: a line goes in only after its game was played on the console
+# with that adapter and four controllers on, every player the game takes
+# joining (players 2 to 4; The Lost Vikings takes three). Never copied from
+# another list.
+# The fingerprint is the CRC32 of the ROM, as the light gun list's
+# (frontend/src/lightgun_games.h, cartridgeFingerprint); the name is
+# No-Intro's for that CRC.
+# Adapters: 4wayplay (EA's 4 Way Play), teamplayer1 and teamplayer2 (Sega's
+# Team Player in the console's first or second socket).
+# <slug> crc:<crc32> <adapter> <name>
+genesis crc:3ed83362 4wayplay Bill Walsh College Football (USA, Europe)
+genesis crc:dc678f6d teamplayer2 Columns III (USA)
+genesis crc:3bf46dce 4wayplay Gauntlet IV (USA, Europe) (En,Ja)
+genesis crc:f1ecc4df 4wayplay General Chaos (USA, Europe)
+genesis crc:63729b74 teamplayer1 Lost Vikings, The (USA) (Rev 1)
+genesis crc:e9ffcb37 teamplayer1 NBA Jam - Tournament Edition (World)

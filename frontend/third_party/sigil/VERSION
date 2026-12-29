@@ -1,6 +1,6 @@
-sigil 1.0.0, commit 85f88a85b7e8cfe5c685ec3cde100570c6ee6ed8
+sigil 1.0.0, commit a82df252bc48053edcf015da2362e626f34d56e3
 https://github.com/rommapp/argosy-sigil (MPL-2.0, see LICENSE)
-The commit RomM 5.5.0-alpha.2 to 5.5.0-beta.1 build in (SIGIL_VERSION in
+The commit RomM 5.5.0-beta.2 and 5.5.0-beta.3 build in (SIGIL_VERSION in
 RomM's docker/Dockerfile). Its submodules at that commit:
   third_party/libchdr     https://github.com/rtissera/libchdr, commit
                           7891cbee2e8d7967bf8b6c24f091d2c5a53d8cfc (BSD-3-Clause,

@@ -412,7 +412,7 @@ void resolveAll(bool sayNotes) {
 
 void read() {
     gGame.file.clear();
-    if (!gGame.arcade || gGame.romId <= 0 || !gGame.user.valid()) return;
+    if (!gGame.arcade || gGame.romId <= 0 || !gGame.user.hasFolder()) return;
     const std::vector<std::string> files = filesOf();
     std::string path = pathOf();
     if (std::find(files.begin(), files.end(), path) == files.end()) {

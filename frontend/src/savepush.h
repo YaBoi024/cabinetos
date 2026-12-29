@@ -10,7 +10,9 @@
 // cartridge's clock (Game Boy) or the cartridge (Saturn) beside it (#346,
 // step 11), a cartridge with no save on it never sent and a change to the
 // clock alone no new save; the one file a core writes as it is; several
-// files as a zip, each under the path its core reads it from; a save folder
+// files as a zip, each under the path its core reads it from, or an arcade
+// game's under their own names with no folder, the only one that holds
+// anything as it is (#353); a save folder
 // as the zip syncDirSave makes. Under the tag the core's
 // saves travel under (catalog::saveTag), which is what lets another console
 // use it as stored (savepick.h), with the core's own name in Sigil's spelling
@@ -23,9 +25,9 @@
 // tile. A push of states alone sends none: the save it carries keeps its own.
 //
 // AND THE STATES (#346, step 6; decisions 1 and 8 of 2026-11-15). A state is
-// written on this console with its picture when it is made, and marked owed
-// in the game's push at once (markState), so a power cut cannot strand it; it
-// goes up inside the snapshot when the game is left. THE GAME OFFERS THE THREE
+// written on this console as it is made, and marked owed in the game's push
+// at once (markState), so a power cut cannot strand it, its picture written
+// after (presswriter.h); it goes up inside the snapshot when the game is left. THE GAME OFFERS THE THREE
 // NEWEST OF ITS OWN STATES, WHEREVER THEY ARE ON RomM (MMagTech, 2026-11-19,
 // as RomM's own web player chooses): of RomM's list of the game's states,
 // every snapshot's (a channel's current, its history, a branch) and the ones
@@ -60,7 +62,15 @@
 // a CHD) while the channel stays where it was made. So the person's channels
 // are listed on every game file of the game, as a start lists them, and
 // RomM's file for new channels (`channel_file_id`) is named only for a
-// channel the push makes (romm::ChannelFiles).
+// channel the push makes (romm::ChannelFiles). A CHANNEL ON NO FILE OF THE
+// GAME IS LEFT (#841): RomM keys a channel to its file's content, so a file
+// changed in RomM's library leaves the channels made on it on no file of the
+// game, and RomM refuses every push into them (422 under `rom_file_id`).
+// The push goes once more, into the person's own channel under the same
+// name, as from a console that holds nothing, made when there is none, as
+// for a channel deleted on RomM's website, and as RomM's web player starts a
+// session. The game's files are asked afresh first, so a channel on a file
+// added since this console last asked is found where it is.
 //
 // WHEN RomM SAYS THE CHANNEL MOVED ON (409), it has already kept the push
 // beside the channel's current, as a branch. If this console's save was made
@@ -82,6 +92,10 @@
 // they are aimed as a save is, and stay where RomM keeps them, beside. The
 // note of the snapshot held keeps the save this console last had, so its next
 // start still says "Continuing from another device" (savepick.h).
+//
+// A SAVE GOES ONTO A CURRENT THAT HOLDS NONE (#353), whoever made it: the
+// game's states went up before its save did, as an arcade game's did, so there
+// is no save to keep beside it, and RomM carries the states on.
 //
 // A PUSH OF STATES ALONE NEEDS A SNAPSHOT TO BUILD ON when the game has a
 // save anywhere else: one this console owes from before save channels, or
@@ -157,7 +171,11 @@ inline constexpr char kSoftcoreChannel[] = "softcore";
 // newest, as it always kept (docs/wiki/saves.md, "Save states").
 inline constexpr size_t kStatesKept = 3;
 
-// --- The frame thread's half ---------------------------------------------------
+// --- What marks what is owed ----------------------------------------------------
+//
+// The frame thread's, but for a state's mark (markState), which is the
+// worker's that wrote its files (#726, presswriter.h). One lock over them all,
+// so a marker read by one is never written over by another.
 
 // WHAT THE SESSION LEFT, MARKED AS OWED: when one of the gatherings found
 // the save changed (GameSession::saveChanged), the game's owed push is
@@ -169,13 +187,29 @@ inline constexpr size_t kStatesKept = 3;
 // nothing of the network.
 bool mark(GameSession& sess, const storage::User& user);
 
+// WHAT OF A SESSION A MARK IS AIMED BY, copied as a state is asked for, so
+// its mark can be made on a worker while the session goes on changing.
+struct AimFrom {
+    // From a session wherever one is asked for.
+    AimFrom(const GameSession& sess);   // NOLINT: implicit on purpose
+    int romId = 0;
+    std::string stateTag;
+    std::string core;             // the core's own name, in Sigil's spelling
+    std::string startChannelId;
+    int startSnapshotId = 0;
+    bool startHardcore = false;
+    bool couldNotUseNewest = false;
+};
+
 // A STATE JUST MADE, MARKED AS OWED (the head of this file): the game's owed
 // push gains it, newest first, and keeps the newest kStatesKept; one pushed
 // out of them is never sent. A push already owed keeps where it was aimed
 // when it carries a save, and is aimed again from this session when it
 // carries states alone. False when it could not be marked: no state tag,
 // nobody signed in, or the marker could not be written. Asks nothing of the
-// network.
+// network. Any thread. ITS PICTURE MAY NOT BE THERE YET (presswriter.h): a
+// push, the game's page and the list of states each take a picture that is
+// not there as none.
 struct StateMade {
     std::string fileName;      // the name it travels under
     std::string path;          // its bytes on this console
@@ -183,7 +217,7 @@ struct StateMade {
     std::string picturePath;
     int64_t madeMs = 0;        // when it was made, milliseconds since 1970
 };
-bool markState(const GameSession& sess, const storage::User& user, const StateMade& made);
+bool markState(const AimFrom& from, const storage::User& user, const StateMade& made);
 
 // mark, then the push queued (Uploader::pushSnapshot) when the game owes one:
 // a save just marked, or states. Called once a game has closed and its saves

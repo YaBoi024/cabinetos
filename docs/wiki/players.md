@@ -2,55 +2,69 @@
 
 ![Accounts in Settings](../media/settings-accounts.webp)
 
-Two different things:
+**Accounts** are people, each a user on your RomM server with their own saves,
+states, favorites, play time, achievements and color. **Players** are
+controllers, 1 to 4: see [Controllers](controllers.md#players).
 
-- **Accounts** are people. Each one is a user on your RomM server, with their
-  own saves, states, favourites, play time, achievements and colour.
-- **Players** are controllers: player 1 to 4. See
-  [Controllers](controllers.md#players). Every controller plays as the account
+## Who's playing
+
+With two or more people, the console asks who is playing when it starts, after
+Sleep and after the screen has turned itself off. Never over a game. Pick your
+face, and type your PIN if you have one.
+
+- **Switch any time:** press Up to the top bar, then **A** on your name.
+- **Done playing:** press **Start** and choose **Lock**. The faces come up for
+  whoever is next.
+
+Switching works offline too. Saves made while the server was away go to each
+person's own RomM account when it is back.
+
+## Add or remove a person
+
+**Add:** create their user in RomM first. Then Settings, Accounts, **Add an
+account**, **RomM user**, and scan the QR code. *Sign in as the person you are
+adding, not as yourself.*
+
+**Remove:** Settings, Accounts, **Remove an account**. Their saves are sent to
+RomM first, and you are told if any can't be. They are removed from this console
+only, not from RomM. The owner and whoever is signed in can't be removed.
+
+## Guest
+
+For a friend with no RomM user. **Add an account**, **Guest user**.
+
+- A guest plays your library, minus the systems the owner hid, and sees nobody
+  else's saves, states, favorites or recent games.
+- Guest has no favorites, RetroAchievements, LinkUp or
+  [Game events](game-events.md).
+- A guest's saves stay on this console and never go to RomM. The next time Guest
+  is picked, it asks **Keep the last guest's saves?** **Delete** is for good.
+- **Remove an account** removes Guest and its saves, once somebody else is
   signed in.
 
-## Add a person
+## PINs
 
-1. Settings, Accounts, **Add an account** (the PIN, if one is set).
-2. A QR code appears. *Sign in as the person you are adding, not as yourself.*
-   On their phone, sign in to RomM as them and approve the console.
-3. They are added. The console stays on whoever was signed in.
+Four digits, off to start with. Anyone but Guest can set their own: Settings,
+Accounts, **Set a PIN**. It is asked when your face is picked. Without one,
+anyone can play as you.
 
-Each person needs their own RomM user. Create them in RomM first.
+**The owner's PIN protects the console too.** The owner is the first person
+paired. Whoever is playing, it is asked before:
 
-## Switch person
+- adding or removing an account,
+- changing Wi-Fi, Tailscale, the RomM server or LinkUp's server, and turning
+  LinkUp on (LinkUp doesn't ask the owner),
+- turning on Remote Play, or removing a paired device,
+- formatting a drive, and opening Downloads, File access or Developer access,
+- installing an update, and using or changing Steam.
 
-Press Up to the top bar, move to the name on the right and press **A**. Pick
-someone from the list. Switching to the owner asks for the PIN.
+It is asked once per visit to Settings, and only the owner sees the Picture
+setting. Five wrong tries lock the pad for 30 seconds. There are no age ratings.
 
-The console starts as whoever played last. Switching works offline too. It
-waits while a save is still uploading.
+### Forgot your PIN
 
-## Remove a person
+Pick your face and type **7319** instead. Your PIN is cleared and you can set a
+new one. It works for anyone's PIN, but never in Settings.
 
-Settings, Accounts, **Remove an account**. Their saves are sent to RomM first.
-If any cannot be sent, the console says so before removing them. The owner and
-the person signed in cannot be removed. Removing someone only removes them from
-this console, not from RomM; the console's own sign-in to their RomM account is
-cancelled.
-
-## The owner and the PIN
-
-The first person paired is the **owner**. Only the owner can set a PIN: four
-digits, entered on a number pad on the TV. It is off to start with.
-
-With a PIN set, it is asked before:
-
-- adding or removing an account, and switching to the owner,
-- changing Wi-Fi or the RomM server,
-- formatting a drive, opening Downloads, or File access and Developer access,
-- installing an update,
-- turning on Remote Play, removing a paired device, or changing Tailscale,
-- turning LinkUp on, or adding, changing or leaving its server (not asked of
-  the owner),
-- using, changing or showing Steam,
-- the Picture setting, which only the owner sees.
-
-It is asked once per visit to Settings. Five wrong tries lock the pad for 30
-seconds. There are no age ratings.
+It is the same number on every console, so a PIN is not strong security. You can
+[change it to a number of your own](file-access.md#change-the-forgotten-pin-number).

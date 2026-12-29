@@ -78,11 +78,18 @@ bool looksLocal(const std::string& host) {
 }
 
 namespace {
-// heardServerVersion's and heardServerChannels', written together by every
-// probe that is answered with a version.
+// heardServerVersion's, heardServerChannels' and heardServerConverts', written
+// together by every probe that is answered with a version.
 std::mutex gHeardMu;
 std::string gHeard;
 bool gHeardChannels = false;
+bool gHeardConverts = false;
+
+bool jtrue(json_object* o, const char* key) {
+    json_object* v = nullptr;
+    return json_object_object_get_ex(o, key, &v) && json_object_is_type(v, json_type_boolean) &&
+           json_object_get_boolean(v);
+}
 }  // namespace
 
 bool readHeartbeat(const std::string& body, Heartbeat* out) {
@@ -95,6 +102,20 @@ bool readHeartbeat(const std::string& body, Heartbeat* out) {
     json_object* sync = nullptr;
     out->channels = json_object_object_get_ex(root, "SAVE_SYNC", &sync) &&
                     json_object_get_type(sync) == json_type_object;
+    json_object* converto = nullptr;
+    out->converter = json_object_object_get_ex(root, "CONVERTO", &converto) &&
+                     jtrue(converto, "ENABLED");
+    json_object_put(root);
+    return true;
+}
+
+bool readConversionAllowed(const std::string& body, bool* allowed) {
+    *allowed = false;
+    json_object* root = json_tokener_parse(body.c_str());
+    if (!root) return false;
+    json_object* converto = nullptr;
+    *allowed = json_object_object_get_ex(root, "CONVERTO", &converto) &&
+               jtrue(converto, "download_conversion_enabled");
     json_object_put(root);
     return true;
 }
@@ -126,6 +147,15 @@ bool Client::probe(const std::string& candidate, bool report, std::string* why) 
 
     Heartbeat beat;
     if (!readHeartbeat(body, &beat)) return false;
+    // THE CONVERTER'S SECOND SETTING IS IN RomM's CONFIG (#877), asked only of a
+    // server whose converter runs. One that did not answer this time leaves
+    // what was last heard.
+    bool converts = false, heardConverts = true;
+    if (beat.converter) {
+        std::string config;
+        heardConverts = getAt(at, "/api/config", &config, nullptr, report) &&
+                        readConversionAllowed(config, &converts);
+    }
     std::lock_guard<std::mutex> lock(mu_);
     if (at.base != candidate && at.base != base_)
         std::fprintf(stderr, "[romm] the server sent the console to another address; "
@@ -136,6 +166,7 @@ bool Client::probe(const std::string& candidate, bool report, std::string* why) 
         std::lock_guard<std::mutex> heard(gHeardMu);
         gHeard = beat.version;
         gHeardChannels = beat.channels;
+        if (heardConverts) gHeardConverts = converts;
     }
     return true;
 }
@@ -148,6 +179,11 @@ std::string heardServerVersion() {
 bool heardServerChannels() {
     std::lock_guard<std::mutex> heard(gHeardMu);
     return gHeardChannels;
+}
+
+bool heardServerConverts() {
+    std::lock_guard<std::mutex> heard(gHeardMu);
+    return gHeardConverts;
 }
 
 bool serverTakesSaves() { return !serverAway() && heardServerChannels(); }
@@ -196,7 +232,7 @@ bool Client::setAddress(const std::string& address, std::string* err) {
     return false;
 }
 
-bool Client::loadToken(const std::string& path) {
+bool Client::loadToken(const std::string& path, bool forGuest) {
     FILE* f = fopen(path.c_str(), "rb");
     if (!f) return false;
     std::string body;
@@ -210,7 +246,7 @@ bool Client::loadToken(const std::string& path) {
     std::string t = jstr(root, "access_token");
     json_object_put(root);
     if (t.empty()) return false;
-    setToken(std::move(t), 0);
+    setToken(std::move(t), 0, forGuest);
     return true;
 }
 

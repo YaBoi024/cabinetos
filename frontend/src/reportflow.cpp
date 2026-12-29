@@ -47,17 +47,25 @@ void App::pressReport() {
     if (reportWorker.joinable()) {
         sound::play(sound::Cue::Edge);
     } else {
+        openReport();
+        sound::play(sound::Cue::Activate);
+    }
+}
+
+// From its row in Settings, or Yes on Home after a rollback
+// (rollbackflow.cpp).
+void App::openReport() {
+    dissolveTo([this]() {
         report::stop();
         reportScreen.setText("Diagnostic report", {}, "Creating\xE2\x80\xA6");
         reportScreen.open();
         stack.push_back(Screen::Report);
         reportWorkerDone = false;
-        reportWorker = std::thread([&]() {
+        reportWorker = std::thread([this]() {
             reportMade = report::make(storage::root());
             std::string ip = net::status().ipv4;
             reportAddress = ip.substr(0, ip.find('/'));
             reportWorkerDone = true;
         });
-        sound::play(sound::Cue::Activate);
-    }
+    });
 }

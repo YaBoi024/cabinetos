@@ -28,8 +28,11 @@ std::string App::gigabytes(int64_t b) {
 // game on the machine and do not take it away again", which is a KEEP, and
 // keeping is the one place the console is allowed to say no.
 //
-// Both floors are checked here, before a byte moves, because refusing after
-// a two-gigabyte download would be the same answer at a much higher price.
+// Both floors are checked before a byte moves, because refusing after a
+// two-gigabyte download would be the same answer at a much higher price:
+// in beginLaunch (launch.cpp), against what the game takes at its peak, which
+// is the core's to say (#769). Its refusal, "Needs 3.2 GB more space", is
+// the page's notice.
 auto App::downloadById(int romId) -> void {
     if (launchJob.busy()) {
         // The same answer as Play's (#184), unless it is this game's own
@@ -43,28 +46,6 @@ auto App::downloadById(int romId) -> void {
     const romm::Game* g = nullptr;
     for (const auto& x : games) if (x.id == romId) { g = &x; break; }
     if (!g) return;
-
-    // Against the disk the game will actually occupy. A kept game going on
-    // the games drive cannot threaten the internal disk's floors at all,
-    // which is the quiet second benefit of the split — see open question 14.
-    const cache::Placement where = cache::find(romId);
-    const std::string keepOn =
-        where.present ? where.location : cache::keepLocation(g->sizeBytes);
-    const cache::KeepVerdict v = cache::mayKeep(keepOn, romId, g->sizeBytes);
-    if (!v.allowed) {
-        // The one failure the person ever sees, and the number is what makes
-        // it actionable: without it "the disk is full" is a dead end.
-        //
-        // THE CONSTRAINT AND THE NUMBER, NOT WHAT TO DO (#110, MMagTech,
-        // 2026-10-06). It said "Remove downloads or add a drive" from
-        // 2026-09-26.
-        detailScreen.setNotice("Needs " + gigabytes(v.shortfallBytes) + " more space");
-        std::fprintf(stderr,
-                     "[keep] refused %s: %lld reclaimable against a %lld floor\n",
-                     g->name.c_str(), static_cast<long long>(v.reclaimableBytes),
-                     static_cast<long long>(v.floorBytes));
-        return;
-    }
 
     std::string derr;
     if (!beginLaunch(launchJob, liveClient, *g, coreDir, &derr,

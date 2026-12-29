@@ -1,14 +1,17 @@
 #include "fileio.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <linux/magic.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 
 namespace cab {
 namespace {
@@ -35,6 +38,16 @@ std::vector<uint8_t> readBytes(const std::string& path) {
         out.resize(static_cast<size_t>(n));
         if (std::fread(out.data(), 1, out.size(), f) != out.size()) out.clear();
     }
+    std::fclose(f);
+    return out;
+}
+
+std::vector<uint8_t> readToEnd(const std::string& path) {
+    std::vector<uint8_t> out;
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return out;
+    uint8_t buf[4096];
+    for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) out.insert(out.end(), buf, buf + n);
     std::fclose(f);
     return out;
 }
@@ -86,6 +99,18 @@ bool writeBytes(const std::string& path, const std::string& text, mode_t mode) {
     return writeBytes(path, text.data(), text.size(), mode);
 }
 
+std::vector<std::string> listNames(const std::string& dir) {
+    std::vector<std::string> out;
+    if (DIR* d = ::opendir(dir.c_str())) {
+        while (dirent* e = ::readdir(d))
+            if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0)
+                out.push_back(e->d_name);
+        ::closedir(d);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 int64_t modifiedNs(const std::string& path) {
     struct stat st;
     if (::stat(path.c_str(), &st) != 0) return 0;
@@ -96,6 +121,8 @@ bool removeFile(const std::string& path) {
     if (::unlink(path.c_str()) == 0) return true;
     return errno == ENOENT;
 }
+
+bool noRoom(int errnum) { return errnum == ENOSPC || errnum == EDQUOT; }
 
 bool syncDrive(const std::string& path) {
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);

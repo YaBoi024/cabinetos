@@ -9,6 +9,7 @@
 
 #include "romm_internal.h"
 #include "wiiu.h"
+#include "xex.h"
 
 #include <json-c/json.h>
 
@@ -16,6 +17,20 @@
 #include <ctime>
 
 namespace romm {
+
+std::string coverOfSize(const std::string& path, CoverSize from, CoverSize to) {
+    auto name = [](CoverSize c) {
+        return c == CoverSize::Small ? "/cover/small." : c == CoverSize::Big ? "/cover/big."
+                                                                            : "/cover/tile.";
+    };
+    if (path.rfind("/assets/", 0) != 0) return {};
+    const std::string f = name(from);
+    const size_t at = path.find(f);
+    if (at == std::string::npos) return {};
+    std::string out = path;
+    out.replace(at, f.size(), name(to));
+    return out;
+}
 
 // json-c returns borrowed pointers; these keep the call sites readable and
 // make a missing field a default rather than a crash. RomM omits fields
@@ -169,10 +184,21 @@ bool gameFromJson(const std::string& json, Game* out) {
         json_object* list = nullptr;
         if (json_object_object_get_ex(a, "members", &list)) out->members = parseMembers(list);
     }
+    if (json_object* list = nullptr; ok && json_object_object_get_ex(o, "converted_files", &list) &&
+                                     json_object_get_type(list) == json_type_array) {
+        for (size_t i = 0, n = json_object_array_length(list); i < n; ++i) {
+            json_object* c = json_object_array_get_idx(list, i);
+            out->converted.push_back({jstr(c, "file"), jint(c, "from"), jint(c, "size")});
+        }
+    }
     json_object_put(o);
     if (ok && out->platformSlug == "wiiu" && out->productCode.empty()) {
         bool known = false;
         out->productCode = wiiu::rememberedCode(out->id, &known);
+    }
+    if (ok && out->platformSlug == "xbox360") {
+        bool known = false;
+        out->kinectTitle = cab::xex::rememberedKinectTitle(out->id, &known);
     }
     return ok;
 }
@@ -237,7 +263,7 @@ static bool parseCollections(const std::string& body, bool smart,
             c.isFavorite = json_object_get_boolean(fav);
         c.updatedAt = jstr(o, "updated_at");
         json_object* ids = nullptr;
-        if (c.isFavorite && json_object_object_get_ex(o, "rom_ids", &ids) &&
+        if (json_object_object_get_ex(o, "rom_ids", &ids) &&
             json_object_get_type(ids) == json_type_array) {
             for (size_t k = 0, m = json_object_array_length(ids); k < m; ++k)
                 c.romIds.push_back(json_object_get_int(json_object_array_get_idx(ids, k)));
@@ -293,8 +319,11 @@ bool Client::fetchSmartCollections(std::vector<Collection>* out, std::string* er
 // Worth having for three query parameters, and not worth calling a
 // breakthrough. The control was run: a misspelled flag changes nothing, which
 // is the same trap `search_term` had.
-static const char* const kLeanRoms =
-    "&with_filter_values=false&with_rom_id_index=false&with_char_index=false";
+//
+// RomM 5.5.0-beta.2 moved `filter_values` out of /api/roms into a call of its
+// own and dropped `with_filter_values` (rommapp/romm#5786, #779), so two
+// flags are left to send.
+static const char* const kLeanRoms = "&with_rom_id_index=false&with_char_index=false";
 
 std::string Client::encodeQueryValue(const std::string& in) {
     static const char* kHex = "0123456789ABCDEF";
@@ -346,7 +375,7 @@ bool Client::fetchRoms(const std::string& filter, int limit,
             out->push_back(std::move(g));
     }
     json_object_put(root);
-    fillWiiCodes(*out);
+    fillCodes(*out);
     return true;
 }
 
@@ -365,9 +394,10 @@ bool Client::fetchGame(int romId, Game* out, std::string* err, bool* notFound) {
     if (!ok && err) *err = "rom response did not parse as a game";
     if (ok) {
         std::vector<Game> one{*out};
-        fillWiiCodes(one);
+        fillCodes(one);
         out->titleId = one[0].titleId;
         out->productCode = one[0].productCode;
+        out->kinectTitle = one[0].kinectTitle;
     }
     return ok;
 }
@@ -390,6 +420,27 @@ bool Client::fetchGameIds(std::vector<int>* out, std::string* err) {
     }
     json_object_put(root);
     return true;
+}
+
+bool Client::fetchIdsOf(const std::string& filter, std::vector<int>* out, std::string* err) {
+    out->clear();
+    std::string body;
+    if (!get("/api/roms?limit=1&with_rom_id_index=true&with_char_index=false&" + filter, &body, err))
+        return false;
+    json_object* root = json_tokener_parse(body.c_str());
+    json_object* ids = nullptr;
+    const bool sent = root && json_object_object_get_ex(root, "rom_id_index", &ids) &&
+                      json_object_is_type(ids, json_type_array);
+    if (sent) {
+        const size_t n = json_object_array_length(ids);
+        out->reserve(n);
+        for (size_t i = 0; i < n; ++i)
+            out->push_back(json_object_get_int(json_object_array_get_idx(ids, i)));
+    } else if (err) {
+        *err = "RomM sent no list of ids";
+    }
+    if (root) json_object_put(root);
+    return sent;
 }
 
 static bool parseRomFiles(json_object* root, std::vector<RomFile>* out);
@@ -460,7 +511,7 @@ bool Client::fetchGames(int platformId, std::vector<Game>* out, std::string* err
                 out->push_back(std::move(g));
         }
         json_object_put(root);
-        fillWiiCodes(*out, first);
+        fillCodes(*out, first);
 
         // Said after each page rather than at the end: a library of sixteen
         // hundred arrives in four of these and the screen waiting on it has
@@ -525,7 +576,7 @@ static bool parseRomFiles(json_object* root, std::vector<RomFile>* out) {
     return true;
 }
 
-bool Client::fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err) {
+bool Client::fetchRomFiles(int romId, std::vector<RomFile>* out, std::string* err) const {
     out->clear();
     std::string body;
     if (!get("/api/roms/" + std::to_string(romId), &body, err)) return false;
@@ -572,9 +623,11 @@ bool Client::fetchFavorites(int limit, std::vector<Game>* out, std::string* err,
     return fetchFiltered(filter, limit, out, err);
 }
 
-bool Client::fetchRecent(int limit, std::vector<Game>* out, std::string* err) {
-    return fetchFiltered("&order_by=last_played&order_dir=desc&last_played=true",
-                         limit, out, err);
+bool Client::fetchRecent(int limit, std::vector<Game>* out, std::string* err,
+                         const std::string& among, int offset) {
+    std::string filter = "&order_by=last_played&order_dir=desc&last_played=true" + among;
+    if (offset > 0) filter += "&offset=" + std::to_string(offset);
+    return fetchFiltered(filter, limit, out, err);
 }
 
 bool Client::fetchFiltered(const std::string& filter, int limit, std::vector<Game>* out,
@@ -600,7 +653,7 @@ bool Client::fetchFiltered(const std::string& filter, int limit, std::vector<Gam
             out->push_back(std::move(g));
     }
     json_object_put(root);
-    fillWiiCodes(*out);
+    fillCodes(*out);
     return true;
 }
 

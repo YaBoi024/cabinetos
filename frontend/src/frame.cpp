@@ -9,7 +9,9 @@
 #include <algorithm>
 
 #include "core.h"
+#include "lightgun.h"
 #include "powerprofile.h"
+#include "sound.h"
 #include "storage.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
@@ -48,6 +50,7 @@ void App::runFrameLoop() {
         dt = std::min(dt, 0.1f);
 
         pollPower();
+        markGoodStart();
         followDrives();
         followStopAsk();
         waitForUploadsToPowerDown();
@@ -72,7 +75,8 @@ void App::runFrameLoop() {
         // its state's "Press A to continue", and not frozen waiting for a
         // state picked on its page to arrive (#484, PLAY-16), which is when
         // the game itself stands still (pace.cpp).
-        const bool gameOnScreen = playing && !overlayOpen && !stateHold && !stateHoldWaiting;
+        const bool gameOnScreen =
+            playing && !overlayOpen && !stateHold && !stateHoldWaiting && !gunCal.open();
         idleFrame(dt, gameOnScreen || linkupHoldsScreen(), kScreenOff[screenOffIndex].seconds);
         // TIME PLAYED (#128): the same test the dim uses for "a game is on
         // screen". Written down once a minute, so a power cut loses at most
@@ -83,18 +87,35 @@ void App::runFrameLoop() {
             playtime::checkpoint(storage::currentUser(), playClock.now(playtime::wallMs()));
         }
         // Held seats for pads that went off last only as long as the game
-        // (players.h). The pause menu is still the game, over an emulator of
-        // its own too.
-        players::setInGame(playing || standaloneRun.active());
-        if (playing)
-            cab::Core::shared().setPlayers(players::count());
-        if (here() == Screen::Settings && players::generation() != settingsPadsSeen)
+        // (players.h), and so does the order its start set. The pause menu
+        // is still the game, over an emulator of its own too. A LinkUp
+        // friend's session is its game on this console: the controller that
+        // pressed Join is player 1 to the end of it (linkupJoin).
+        players::setInGame(playing || standaloneRun.active() || linkupSide == LinkupSide::Friend);
+        if (playing) cab::Core::shared().setPlayers(players::count());
+        if (here() == Screen::Settings && (players::generation() != settingsPadsSeen ||
+                                           lightgun::seated() != settingsGunsSeen))
             buildSettings();
 
+        // Each screen has its own tune in a sound theme (sound.h): the pause
+        // menu shares Settings', a grid and Search the Library's.
+        {
+            const Screen h = here();
+            sound::setTune(playing ? sound::Tune::Settings
+                           : h == Screen::Library || h == Screen::Grid || h == Screen::Search
+                               ? sound::Tune::Library
+                           : h == Screen::Settings ? sound::Tune::Settings
+                           : h == Screen::Detail   ? sound::Tune::Page
+                                                   : sound::Tune::Home);
+        }
         repeatHeld(dt);
 
         evictTestHook();
+        resumeNavScript();
         followRemotesInGame();
+        followGunsInGame();
+        followKinect();
+        followGunCalibration(dt);
         if (playing) {
             cab::Core& core = cab::Core::shared();
             const bool rewinding = readGameInput(core);
@@ -121,12 +142,18 @@ void App::runFrameLoop() {
         launchHooks(dt);
 
         pumpLaunch();
+        pumpWho();
         pumpSwitch();
         pumpLeave();
         pollSteamJob();
         pumpArrive();
         pumpExit();
         watchPs2Start();
+        watchCoreRefusal();
+        // What a press left, written by its workers: said, and the next
+        // started; then a load that waited for a state (presswriter.h).
+        pressWriter.pump(menuNotice);
+        loadWaitingState();
         pumpStateLoad(stateLoad, session, menuNotice);
         pumpDetailStates();
         loadPendingStates();
@@ -138,6 +165,8 @@ void App::runFrameLoop() {
 
         stateHooks();
         images.pump(dt);
+        pumpCoversAhead();
+        if (coverMeter) coverMeterHook(dt);
         look::tick(dt);
         // Scheduled turns dark at its hour, asked about once a minute.
         {
@@ -151,6 +180,12 @@ void App::runFrameLoop() {
         for (auto& c : cards) {
             c.focus.tick(dt);
             c.press.tick(dt);
+            // The grey of a greyed card fades with the glide that moves it.
+            const float grey = c.unavailable.empty() ? 0.0f : 1.0f;
+            if (!c.greySeen) c.grey.settle(grey);
+            else c.grey.retarget(grey, design::kGlideDuration);
+            c.greySeen = true;
+            c.grey.tick(dt);
         }
         for (int r = 0; r < 2; ++r) {
             for (auto& a : slotFocus[r]) a.tick(dt);
@@ -173,7 +208,7 @@ void App::runFrameLoop() {
         updPoll -= dt;
         tickUpdateTimer(dt);
         if (updPoll <= 0.0f) {
-            updPoll = 0.5f;
+            updPoll = rollbackAskedAt ? 0.1f : 0.5f;   // the screen is black for it
             pollAccess();
             remotePlayHandover();
             pollReport();
@@ -182,6 +217,7 @@ void App::runFrameLoop() {
             pollUpdate();
         }
         askReadyWhenFree();
+        askRolledBackWhenFree();
         noticeLowBattery(dt);
 	tickLevelBars(dt);   // FORK (handheld): levelbar.cpp
         sayUpdatedTo();
@@ -191,6 +227,8 @@ void App::runFrameLoop() {
         retryOwedUploads(dt);
         followServer(dt);
         followLibrary();
+        takeHiddenGames();
+        followWhatPlaysOnScreen();
         tickLaunchBusy(dt);
         tickPauseMenu(dt);
         {
@@ -200,6 +238,7 @@ void App::runFrameLoop() {
             refreshWifiList();
             followWiiRemotes();
             followPads();
+            followGunsPanel();
             pumpWiiPairing();
             pumpPadWindow();
             takeWifiJoin();
@@ -250,6 +289,8 @@ void App::runFrameLoop() {
         if (gameUp) {
             cab::Core& core = cab::Core::shared();
             drawGamePicture(core, dh);
+        } else if (whoScreen.isOpen()) {
+            drawWho(sc);
         } else if (here() != Screen::Home) {
             drawScreen(sc);
         } else {
@@ -269,7 +310,11 @@ void App::runFrameLoop() {
 
         resetContentFade();
 
-        drawBar(gameUp, sc, dt);
+        if (!whoScreen.isOpen()) drawBar(gameUp, sc, dt);
+
+        // Who's playing? fading away onto Home and its bar; until then it is
+        // the screen, above.
+        if (whoScreen.visible() && !whoScreen.isOpen()) drawWho(sc);
 
         // DOWNLOADS (Settings), over the top bar: it is a panel over the whole
         // screen, and the bar drawn on top of it showed "Settings" through
@@ -311,11 +356,16 @@ void App::runFrameLoop() {
         }
         // The PIN pad over all of it, the panel included: it can be opened
         // from the panel, and it covers the screen.
-        if (pinScreen.isOpen() && !playing) {
+        // Not beside somebody at Who's playing? (drawWho).
+        if (pinScreen.visible() && !playing && !pinScreen.beside()) {
             screens::Ctx pctx{renderer, text, images, sc, &cards};
             pinScreen.draw(pctx);
             renderer.setContentAlpha(1.0f);
         }
+
+        // THE LIGHT GUNS' CALIBRATION SCREEN, over everything but the
+        // curtain: the camera must see nothing bright but its border.
+        drawGunCalibration(sc);
 
         drawCurtain(sc);
 

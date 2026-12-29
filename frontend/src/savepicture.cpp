@@ -17,6 +17,7 @@
 #include "proc.h"
 #include "ps2.h"
 #include "saves.h"
+#include "savetable.h"
 #include "standalone.h"
 #include "storage.h"
 
@@ -211,6 +212,9 @@ struct Watch::State {
     storage::User who;
     int romId = 0;
     bool program = false;
+    // An arcade board's own memory, written as the board runs: not looked at
+    // in play (catalog::SaveForm::boardMemory).
+    bool asLeftOnly = false;
     uint64_t lastLookMs = 0;
     Look last;        // the look before
     Look atPicture;   // the save at the last picture (at the start, as it started)
@@ -250,6 +254,8 @@ void Watch::begin(GameSession& sess, const storage::User& who, Game game, uint64
     s_->who = who;
     s_->romId = sess.romId;
     s_->program = !sess.standaloneCore.empty();
+    s_->asLeftOnly = !sess.dirSaveRoot.empty() &&
+                     catalog::saveForm(sess.dirSaveCore.c_str(), sess.dirSavePlatform).boardMemory;
     s_->game = std::move(game);
     s_->last = s_->atPicture = lookAt(sess, s_->game);
     for (const cab::FileSaveState& f : sess.fileSaves) s_->fileBytes.push_back(f.atLaunch);
@@ -417,6 +423,10 @@ void Watch::tick(GameSession& sess, uint64_t nowMs) {
     if (!s_->on || s_->left) return;
     State& st = *s_;
     pump(sess, nowMs);
+    // AN ARCADE BOARD'S MEMORY changes as the board runs, so no look in play
+    // finds a save being made: its picture is the one as the game is left
+    // (leaving).
+    if (st.asLeftOnly) return;
     // THE LOOK, once a second (the head of savepicture.h).
     if (nowMs - st.lastLookMs < kLookMs) return;
     st.lastLookMs = nowMs;

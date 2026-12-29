@@ -30,6 +30,12 @@ void App::powerActivate(PowerItem item) {
         steamPressed();
         return;
     }
+    if (item == PwLock) {
+        powerCue(sound::Cue::Activate);
+        closeOverlay(false);
+        dissolveTo([this]() { askWhosPlaying("Lock", /*pressed=*/true); });
+        return;
+    }
     const power::Action act = item == PwRest       ? power::Action::Rest
                               : item == PwRestart  ? power::Action::Restart
                               : item == PwExitApp  ? power::Action::ExitApp
@@ -129,7 +135,12 @@ void App::openPowerMenu() {
     // "Switch to Desktop". Straight under Cancel, his call: it is what
     // Start will most often be pressed for, and a slip still meets "Start
     // Steam?" or the PIN. Gone when somebody chose Hide Steam.
-    if (!game && steam::available() && !steam::hidden()) powerItems.push_back(PwSteam);
+    // Nor at Who's playing?: Steam is somebody's, and nobody is chosen yet.
+    if (!game && !whoScreen.isOpen() && steam::available() && !steam::hidden()) powerItems.push_back(PwSteam);
+    // LOCK: Who's playing? at once, PIN or no PIN, and never over a game. Not
+    // there with one name and no PIN, when there would be nothing to ask.
+    if (!whoScreen.isOpen() && whoToAsk() != whosplaying::Ask::Nothing)
+        powerItems.push_back(PwLock);
     if (restAvailable) powerItems.push_back(PwRest);
     if (power::canRestartAndPowerOff()) {
         powerItems.push_back(PwRestart);
@@ -201,8 +212,13 @@ void App::pollPower() {
             stopStandaloneGame();
             releasePending = true;
             releaseWaitStart = SDL_GetTicksNS();
+            // Up before the machine sleeps, so it is what the television
+            // shows as it wakes. A game not yet gone keeps it for the wake.
+            askWhosPlaying("going down");
             break;
         case power::Event::Woke:
+            askWhosPlaying("back from Sleep");
+            break;
         case power::Event::None:
             break;
     }

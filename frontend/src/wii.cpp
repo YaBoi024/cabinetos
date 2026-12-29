@@ -3,6 +3,9 @@
 #include "codecache.h"
 #include "gametdb.h"
 #include "prefs.h"
+#include "storage.h"
+
+#include <sigil.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -18,9 +21,13 @@ namespace {
 // Wii's controller list and the codes read off its files, and GameCube's
 // codes too (gametdb.h, codecache.h; wiiu.cpp has its own of each). RomM
 // numbers every game on a server once, so one file by rom id holds both.
+// WII-CODES.TXT IS DROPPED (#863): it held "none" for every game in a folder,
+// read off the zip RomM makes of the folder rather than the game's file, and
+// that answer is never asked again. Each game RomM has no code for is read
+// once more.
 cab::GameTdb gControls("CABINETOS_WII_CONTROLS", "/usr/share/cabinetos/wii-controls.txt", "wii",
                        "every Wii game needs a Remote");
-cab::CodeCache gCodes("wii-codes.txt");
+cab::CodeCache gCodes("wii-codes-2.txt", "wii-codes.txt");
 
 uint32_t be32(const unsigned char* p) {
     return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
@@ -33,6 +40,11 @@ std::string fourLetters(const unsigned char* p) {
         code.push_back(static_cast<char>(p[i]));
     }
     return code;
+}
+
+std::string lowerCase(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
 }
 
 // Where a container keeps the disc's own header: a plain disc at 0, RVZ and
@@ -95,6 +107,37 @@ std::string codeFromTitleId(const std::string& hex) {
     return code;
 }
 
+std::string codeFolder(const std::string& titleId) {
+    if (codeFromTitleId(titleId).empty()) return {};
+    return lowerCase(titleId.substr(titleId.size() - 8));
+}
+
+bool madeByDolphin(const std::string& titles, const std::string& kind, const std::string& code) {
+    return storage::exists(titles + "/" + kind + "/" + code + "/content/title.tmd");
+}
+
+std::string saveKind(const std::string& titleId, const std::string& gamePath,
+                     const std::string& titles) {
+    if (titleId.size() == 16) return lowerCase(titleId.substr(0, 8));
+    sigil_options opts{};
+    opts.struct_version = SIGIL_OPTIONS_V1;
+    sigil_result r{};
+    r.struct_version = SIGIL_RESULT_V4;
+    // Its save_id is `<kind>/<code>`; off the file alone, never its name.
+    if (sigil_extract_from_path(gamePath.c_str(), SIGIL_PLATFORM_WII, &opts, &r) == SIGIL_OK &&
+        r.source == SIGIL_SOURCE_BINARY) {
+        const std::string id = r.save_id;
+        if (id.size() == 17 && id[8] == '/') return lowerCase(id.substr(0, 8));
+    }
+    const std::string code = codeFolder(titleId);
+    if (!code.empty())
+        for (const char* kind : kDiscKinds)
+            if (madeByDolphin(titles, kind, code)) return kind;
+    std::fprintf(stderr, "[wii] %s does not say which folder its save goes in; %s, as most "
+                         "discs\n", gamePath.c_str(), kDiscKinds[0]);
+    return kDiscKinds[0];
+}
+
 std::string controls(const std::string& code) { return gControls.controls(code); }
 
 unsigned padDevice(const std::string& code) {
@@ -102,6 +145,10 @@ unsigned padDevice(const std::string& code) {
     if (c.find('c') != std::string::npos) return kClassicController;
     if (c.find('g') != std::string::npos) return kGameCubePad;
     return 0;
+}
+
+bool takesRemote(const std::string& code) {
+    return padDevice(code) == 0 || controls(code).find_first_of("wn") != std::string::npos;
 }
 
 bool needsMotionPlus(const std::string& code) { return controls(code).find('M') != std::string::npos; }

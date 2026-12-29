@@ -5,12 +5,13 @@
 #include "app.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
 
 #include "batteryrow.h"
+#include "look.h"
 #include "platform.h"
+#include "screenparts.h"
 #include "storage.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
@@ -252,6 +253,15 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             const float fade = i == BarLinkUp ? linkupBarFade(linkupRoom) : 1.0f;
             const bool on = barFocused && barSlot == i;
             const bool sel = (i == selected);
+            barFocusLook[i].retarget(on ? 1.0f : 0.0f, kFocusDuration);
+            barSelectLook[i].retarget(sel ? 1.0f : 0.0f, kFocusDuration);
+            barFocusLook[i].tick(dt);
+            barSelectLook[i].tick(dt);
+            const float fl = barFocusLook[i].value();
+            const float sl = barSelectLook[i].value();
+            // The pill's tint: the selected one's, rising to the focused
+            // one's as focus arrives.
+            const float tint = kSelectedTint * sl + (kFocusedTint - kSelectedTint * sl) * fl;
             // Greyed in place while the console cannot reach its RomM server, so
             // the bar's items do not move when the server drops or comes back.
             const bool greyed = i == BarLinkUp && linkupOffline();
@@ -262,13 +272,9 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             // system's two tints. A cyan underline under the selected one
             // was tried on 2026-09-21 and withdrawn the same minute —
             // MMagTech, looking at it: *"nevermind drop that looks bad."*
-            //
-            // The objection it was answering is still open and written down
-            // here rather than lost: 0.35 against 0.25 is a difference you
-            // can measure and can barely see from a sofa, so which
-            // destination you are standing in is weakly said. Whatever
-            // answers it next, it is not a second colour on the bar.
-            if (on || sel) {
+            // What it was answering, where you are being weakly said, was
+            // answered by a stronger selected tint instead (design.h).
+            if (tint > 0.0f) {
                 // Treatment 2, the text-control one, the same as Resume: a
                 // tinted pill rather than a scale, because a destination
                 // growing would shove its neighbours along.
@@ -291,11 +297,11 @@ void App::drawBar(bool gameUp, float sc, float dt) {
                 const float ph = barHeight - kBarPillInsetY * 2.0f;
                 renderer.draw(ui::Rect{bx - kBarPillPadX, barTop + kBarPillInsetY,
                                        w + kBarPillPadX * 2.0f, ph, ph * 0.5f,
-                                       ui::Color::white((on ? kFocusedTint
-                                                            : kSelectedTint) * fade)});
+                                       ui::Color::white(look::sheen(tint * fade))});
             }
             text.draw(renderer, kBarLabels[i], bx, barBaseline, barStyle,
-                      ui::Color::white((greyed ? kSettingsUnbuiltAlpha : on || sel ? 1.0f : 0.65f) * fade), sc);
+                      ui::Color::white((greyed ? kSettingsUnbuiltAlpha
+                                               : 0.65f + 0.35f * std::max(fl, sl)) * fade), sc);
             bx += (w + gap) * (i == BarLinkUp ? linkupRoom : 1.0f);
         }
 
@@ -310,7 +316,7 @@ void App::drawBar(bool gameUp, float sc, float dt) {
         // was Cabinet's fallback too; it used a person glyph. Account
         // switching is its own topic and nothing here is focusable yet.
         const storage::User me = storage::currentUser();
-        const std::string who = me.valid() ? me.name : std::string("Not signed in");
+        const std::string who = me.hasFolder() ? me.name : std::string("Not signed in");
         const float rowW = settleBatteryRow(sc, dt);
         // A STEP DOWN THE RAMP FROM THE DESTINATIONS, and that is the
         // whole of the sizing rule. MMagTech, looking at the first
@@ -385,34 +391,14 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             const float left = discX - 10.0f - nameW - kChipPillPadX;
             const float right = discX + discD + 12.0f;
             renderer.draw(ui::Rect{left, barTop + kChipPillInsetY, right - left, ph,
-                                   ph * 0.5f, ui::Color::white(kFocusedTint)});
+                                   ph * 0.5f, ui::Color::white(look::sheen(kFocusedTint))});
         }
-        renderer.draw(ui::Rect{discX, discY, discD, discD, discD * 0.5f,
-                               ui::Color::white(chipOn ? 0.34f : 0.22f)});
         // WHERE THE PANEL HANGS FROM. The app knows where the chip is; the
         // screen must not guess, or the panel drifts the day the bar moves.
         accountScreen.setAnchor(discX + discD, barTop + barHeight + 12.0f);
-        const ui::Image* face = nullptr;
-        if (!me.avatar.empty()) {
-            const ui::Image& img = images.get(me.avatar);
-            if (img.ready) face = &img;
-        }
-        if (face) {
-            // FILLED AND ROUND. A profile picture is not always square —
-            // the one on the live server is 1200x1200 but nothing promises
-            // that — and a contained fit inside a circle leaves bars that
-            // the circle then slices into crescents.
-            ui::drawImage(renderer, *face, discX, discY, discD, discD,
-                          ui::Fit::Fill, face->fade, discD * 0.5f);
-        } else if (!who.empty()) {
-            const std::string initial(1, static_cast<char>(std::toupper(
-                static_cast<unsigned char>(who[0]))));
-            const float iw = text.measure(initial, chipStyle, sc);
-            text.draw(renderer, initial, discX + (discD - iw) * 0.5f,
-                      discY + (discD - text.lineHeight(chipStyle, sc)) * 0.5f +
-                          text.ascent(chipStyle, sc),
-                      chipStyle, ui::Color::white(0.90f), sc);
-        }
+        screens::drawFace(renderer, text, images, sc, who, me.avatar, discX, discY, discD,
+                          chipStyle, ui::Color::white(look::sheen(chipOn ? 0.34f : 0.22f)),
+                          ui::Color::white(0.90f), 1.0f);
         // Its own baseline, because it is no longer the bar's size and
         // sharing `barBaseline` would sit it a few points low.
         const float chipBaseline =
@@ -440,7 +426,7 @@ void App::drawBar(bool gameUp, float sc, float dt) {
             const float ph = barHeight - kInsetY * 2.0f;
             const float px = leftOfChip - 12.0f - ow - kPadX * 2.0f;
             renderer.draw(ui::Rect{px, barTop + kInsetY, ow + kPadX * 2.0f, ph, ph * 0.5f,
-                                   ui::Color::white(0.22f)});
+                                   ui::Color::white(look::sheen(0.22f))});
             text.draw(renderer, kOffline, px + kPadX,
                       barTop + (barHeight - text.lineHeight(os, sc)) * 0.5f +
                           text.ascent(os, sc),
@@ -460,16 +446,19 @@ void App::drawBar(bool gameUp, float sc, float dt) {
         // moves, and the download is a small ring that fills clockwise from
         // the top; no number. A down arrow inside was tried, drawn and then
         // as the font's glyph, and MMagTech found it horrible: the ring
-        // alone says it. Unpacking has no fraction to show, so a quarter of the
+        // alone says it. Unpacking has no fraction to show, nor has RomM
+        // converting the game before it comes down (#877), so a quarter of the
         // ring turns instead. A readout, not a control: nothing reaches it.
         if (ringUp) {
             const int64_t got = launchJob.got.load();
             const int64_t total = launchJob.total.load();
             // Installing has no fraction either (RPCS3 says nothing while
-            // it works), so it turns the same way.
+            // it works), nor has setting up Windows, so they turn the same way.
             const bool unpacking =
+                launchJob.stage.load() == LaunchJob::Stage::Converting ||
                 launchJob.stage.load() == LaunchJob::Stage::Unpacking ||
-                launchJob.stage.load() == LaunchJob::Stage::Installing;
+                launchJob.stage.load() == LaunchJob::Stage::Installing ||
+                launchJob.stage.load() == LaunchJob::Stage::SettingUpWindows;
             // Clear of the chip's focus pill (kChipPillPadX), so the two
             // never touch when focus lands on the chip.
             const float chipLeft = leftOfChip;
@@ -503,7 +492,7 @@ void App::drawBar(bool gameUp, float sc, float dt) {
                 ui::Rect track{cx - ringD * 0.5f, cy - ringD * 0.5f, ringD, ringD,
                                ringD * 0.5f, ui::Color::white(0.0f)};
                 track.border = stroke;
-                track.borderColor = ui::Color::white(0.28f);
+                track.borderColor = ui::Color::white(look::sheen(0.28f));
                 renderer.draw(track);
             }
             if (unpacking) {

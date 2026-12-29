@@ -1,0 +1,23 @@
+[Unit]
+Description=CabinetOS: the boot menu shows only after a start that went wrong
+Documentation=https://github.com/MMagTech/cabinetos/blob/main/docs/decisions/2026-12-22-roll-back-and-the-boot-menu.md
+# At every start, so consoles already installed get it too: the boot menu's
+# files are on /boot, which an update never writes.
+# /usr/libexec/cabinetos-boot-menu says what it writes and when.
+#
+# After greenboot, which writes the same grubenv at start and rewrites the
+# whole file. Nothing waits for this.
+After=greenboot-healthcheck.service
+RequiresMountsFor=/boot
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/cabinetos-boot-menu start
+# /boot is mounted read-only; the script makes it writable for itself alone.
+PrivateMounts=yes
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -22,6 +22,9 @@
 
 #include <vector>
 
+#include "hiddensystems.h"
+#include "romm_types.h"
+
 namespace libraryrefresh {
 
 // From the end of one read to the start of the next, and how lately somebody
@@ -53,6 +56,9 @@ public:
     // Whether a minute has gone since the last one ended.
     bool rested(double at) const { return at - endedAt_ >= kBetweenSeconds; }
     void ended(double at) { endedAt_ = at; }
+    // The next press or arrival reads, without waiting out the minute: what is
+    // hidden changed here (App::setHidden, #886).
+    void due() { endedAt_ = -kBetweenSeconds; }
 
 private:
     bool started_ = false;
@@ -80,9 +86,14 @@ Place homePlace(Place at, const std::vector<int>& recentWas, const std::vector<i
                 const std::vector<int>& recentNow, const std::vector<int>& favoritesNow,
                 bool* newResume);
 
+// Which of the games RomM says were played last Home's Recent row shows, as
+// things are now: a read brings more of them than that (readRecent).
+std::vector<const romm::Game*> recentRow(const std::vector<romm::Game>& recent,
+                                         const hiddensystems::List& hidden);
+
 // `--library-refresh-test`: when a read may start, where the highlight goes,
-// and what building the library changes, part by part. Needs no server and no
-// screen. 0 when all pass.
+// what building the library changes, part by part, and Recent kept full
+// (#896), against a stand-in RomM on loopback. No screen. 0 when all pass.
 int test();
 
 }  // namespace libraryrefresh

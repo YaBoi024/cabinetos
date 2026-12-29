@@ -4,7 +4,7 @@
 // docs/decisions/2026-11-15-game-events.md says why it is this shape.
 //
 // ONE ADDRESS, CONSOLE-WIDE, WITH A SWITCH THAT KEEPS IT: `game_events_address`
-// in config/settings.json (prefs.h), typed in Settings > System > Game events
+// in config/settings.json (prefs.h), typed in Settings > Network > Game events
 // (gameeventsflow.cpp), and `game_events_off` while it is turned off there, so
 // Turn on needs no typing. No address, or turned off, is off, and OFF IS OFF:
 // the sender thread is never started, every call below returns at once and

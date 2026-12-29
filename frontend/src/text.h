@@ -74,6 +74,20 @@ public:
     void draw(Renderer& r, std::string_view utf8, float x, float baselineY,
               TextStyle style, const Color& color, float scale);
 
+    // Draws text that grows with something zooming between 1 and `zoomTo`
+    // (a focused tile): at `zoom` times its size. `scale` is draw's: how
+    // finely the letters are made, never how big they are. At either end the
+    // letters are made at their real size, sharp. In between, they are made
+    // once at the `zoomTo` size and shrunk to fit, so the words grow as one
+    // smooth piece. Made fresh at each size instead, they step through whole
+    // pixel sizes, and every step changes the letters' shapes and spacing a
+    // little: the flicker MMagTech saw on the Library's tiles, 2026-12-15.
+    // Shrinking by at most the zoom stays sharp; enlarging is what blurs
+    // (above).
+    void drawZoomed(Renderer& r, std::string_view utf8, float x, float baselineY,
+                    TextStyle style, const Color& color, float scale, float zoom,
+                    float zoomTo);
+
     // Ascent and descent in design points, for laying a line out from a box.
     float ascent(TextStyle style, float scale);
     float lineHeight(TextStyle style, float scale);
@@ -101,6 +115,11 @@ private:
     // character at two scales is genuinely two different bitmaps.
     uint64_t key(Weight w, int pixelSize, uint32_t codepoint) const;
     const Glyph& glyph(Weight w, int pixelSize, uint32_t codepoint);
+    // One line of letters made at `px` device pixels, each shrunk by `k`
+    // (1 for none), from a pen and baseline in device pixels; `scale` turns
+    // them back into design points. draw and drawZoomed are both this.
+    void drawRun(Renderer& r, std::string_view utf8, float penDevice, float baseDevice,
+                 Weight w, int px, float k, const Color& color, float scale);
     bool packInto(int w, int h, int& outX, int& outY);
 
     void* library_ = nullptr;                 // FT_Library

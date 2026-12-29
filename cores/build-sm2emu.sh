@@ -21,7 +21,7 @@
 # to the internet, is not in it; every command-line flag and settings key the
 # console uses is one this source reads (standalone_sm2emu.cpp; the lists
 # below must name everything it writes); every library it still asks the
-# system for is in Fedora 44. WHAT IT CANNOT: that a game runs. That is seen on
+# system for is in Fedora 45. WHAT IT CANNOT: that a game runs. That is seen on
 # the A9 for every move of the pin.
 #
 # Usage: cores/build-sm2emu.sh
@@ -52,11 +52,13 @@ OUT="${CABINETOS_SM2EMU_OUT:-$ROOT/cores/build/sm2emu}"
 FLAGS=(--config --nvram --game)
 KEYS=(graphics_backend gpu vsync throttle fullscreen show_fps show_notifications
       render_scale custom_textures screenshot_dir scrape_artwork lightgun
+      lightgun_crosshair lightgun_hide_flash lightgun_recoil sinden_border
       link_enabled outputs_network outputs_windows language input_background rewind
       log_level pad_shortcuts pad1_device pad2_device)
 HOTKEYS=(exit quit overlay fullscreen screenshot pause quick_save quick_load fps
          fast_forward rewind)
 PAD_ROLES=(button1 button2 button3 button4 up down left right start coin gear_up gear_down)
+GUN_ROLES=(trigger reload coin start hat_up hat_down hat_left hat_right)
 
 # --- the container ---------------------------------------------------------
 if ! podman image exists "$BUILDER"; then
@@ -102,6 +104,19 @@ for k in "${PAD_ROLES[@]}"; do
     grep -qF "\"$k\"" "$SRC/src/core/config.cpp" ||
         { echo "sm2-emu has no pad<n>_button_$k at the pin" >&2; fail=1; }
 done
+for k in "${GUN_ROLES[@]}"; do
+    grep -qF "\"$k\"" "$SRC/src/core/config.cpp" ||
+        { echo "sm2-emu has no gun<n>_button_$k at the pin" >&2; fail=1; }
+done
+grep -qF 'key.rfind("gun1_button_", 0) == 0' "$SRC/src/core/config.cpp" ||
+    { echo "sm2-emu reads no gun1_button_ keys at the pin" >&2; fail=1; }
+# THE LIGHT GUNS IT TAKES are the console's virtual ones (frontend/src/vgun.h),
+# by what udev says of them: the ID_INPUT_GUN mark, then each one's ID_PATH,
+# which orders them gun 1 first (src/osd/evdev_gun.cpp, both asserted).
+grep -qF '"ID_INPUT_GUN"' "$SRC/src/osd/evdev_gun.cpp" ||
+    { echo "sm2-emu no longer takes a gun by udev's ID_INPUT_GUN" >&2; fail=1; }
+grep -qF '"ID_PATH"' "$SRC/src/osd/evdev_gun.cpp" ||
+    { echo "sm2-emu no longer orders guns by udev's ID_PATH" >&2; fail=1; }
 # SIGTERM IS ITS QUIT, and it writes NVRAM only on the way out: SDL turns the
 # signal into SDL_EVENT_QUIT, which ends the main loop, and save_nvram runs
 # after it (measured on the A9, 2026-10-28). Both lines asserted.
@@ -123,8 +138,10 @@ run_in_builder() {
 
 # Its own release options (BUILDING.md: Release, link-time optimisation), the
 # Vulkan backend on and OpenGL off (docs/decisions/2026-10-28-model-2-and-model-3.md;
-# the console's rule, Vulkan first), no light guns read straight from evdev
-# (#575 will decide guns), and libcurl refused even if something installs it.
+# the console's rule, Vulkan first), light guns read straight from evdev
+# through libudev, which is how it is handed the console's virtual guns
+# (#575, frontend/src/vgun.h), and libcurl refused even if something
+# installs it.
 CMAKE_ARGS=(
     # A clean configure every time, so nothing a previous run cached stands in
     # for what this one says.
@@ -138,7 +155,7 @@ CMAKE_ARGS=(
     -DSM2_BUILD_OPENGL_ES=OFF
     -DSM2_BUILD_TESTS=OFF
     -DSM2_ENABLE_VALIDATION=OFF
-    -DSM2_EVDEV=OFF
+    -DSM2_EVDEV=ON
     -DCMAKE_DISABLE_FIND_PACKAGE_CURL=ON
 )
 
@@ -147,6 +164,8 @@ grep -q 'Vulkan=ON' "$SRC/$BUILD.configure.log" ||
     { echo "sm2-emu configured without its Vulkan backend" >&2; exit 1; }
 grep -q 'SDL3 *: system' "$SRC/$BUILD.configure.log" ||
     { echo "sm2-emu did not find Fedora's SDL 3 and would build its own" >&2; exit 1; }
+grep -q 'Found libudev' "$SRC/$BUILD.configure.log" ||
+    { echo "sm2-emu configured without libudev, so with no light guns" >&2; exit 1; }
 run_in_builder "cmake --build $BUILD --parallel \$(nproc)"
 
 # --- what goes into the image ----------------------------------------------
@@ -162,7 +181,7 @@ printf '%s\n' "$COMMIT" > "$OUT/VERSION"
 [ -f "$OUT/share/sm2-emu/games.xml" ] || { echo "no games.xml in $OUT/share/sm2-emu" >&2; exit 1; }
 
 # NO libcurl, AND EVERY LIBRARY IT STILL ASKS THE SYSTEM FOR RESOLVES in
-# Fedora 44, the image's base. The image's own install step checks the same
+# Fedora 45, the image's base. The image's own install step checks the same
 # against the image itself.
 libs=$(podman run --rm -v "$OUT":/out:Z "$BUILDER" ldd /out/bin/sm2-emu)
 if grep -q 'libcurl' <<<"$libs"; then
@@ -170,7 +189,7 @@ if grep -q 'libcurl' <<<"$libs"; then
     exit 1
 fi
 if grep -q 'not found' <<<"$libs"; then
-    echo "sm2-emu needs libraries Fedora 44 does not have:" >&2
+    echo "sm2-emu needs libraries Fedora 45 does not have:" >&2
     grep 'not found' <<<"$libs" >&2
     exit 1
 fi

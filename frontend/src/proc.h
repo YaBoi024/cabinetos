@@ -65,8 +65,10 @@ Result run(const std::vector<std::string>& args, int timeoutSeconds,
 // prints is appended to `logPath` rather than mixed into the console's journal.
 // It leaves no core file when it crashes, so a crash ends it at once
 // (docs/decisions/2026-11-22-no-core-file-for-emulators.md).
+// Its stdin is /dev/null, or `stdinFd` for a program the console tells things
+// that way (shadPS4), which stays the caller's to close.
 // The caller reaps it with waitpid; nothing here waits.
-int spawn(const std::vector<std::string>& args, const std::string& logPath);
+int spawn(const std::vector<std::string>& args, const std::string& logPath, int stdinFd = -1);
 
 // The first process below `root` whose name is `name`, or -1. A Flatpak is
 // three processes deep (the sandbox, its init, then the program), and a signal
@@ -75,6 +77,10 @@ int spawn(const std::vector<std::string>& args, const std::string& logPath);
 // closed it in 0.8 s. An empty `name` is `root`'s first child, whatever it
 // calls itself: bwrap's one child is the program it was given.
 int findDescendant(int root, const std::string& name);
+// Every process below `root`, its children first, then theirs. For a sandbox
+// that is a process space of its own, whose processes share no group
+// (standalone.h, `ownPidSpace`).
+std::vector<int> descendants(int root);
 
 // Whitespace off both ends. Every one of these tools newline-terminates
 // everything, and a trailing newline in an error message reads badly on a

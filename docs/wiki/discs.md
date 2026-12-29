@@ -47,7 +47,7 @@ Picking the disc already in the drive offers only *insert and restart*: it
 takes you back to that disc's title screen.
 
 **Insert only when the game asks.** A disc the game is not expecting can
-crash a PlayStation game, as it would hang a real console.
+crash a PlayStation or PlayStation 2 game, as it would hang a real console.
 
 Examples:
 
@@ -64,14 +64,17 @@ Examples:
 | System | Change disc |
 |---|---|
 | PlayStation, Dreamcast, Sega CD | Insert and Insert and restart. |
+| PlayStation 2 | Insert and Insert and restart. The game sees its drive open and close, which takes several seconds. For about five seconds after the game saves, the disc stays as it is and the console says *The memory card is busy. Try again in a moment*. |
 | Saturn | Both. Opening the lid always takes a Saturn to its CD player screen, as on the real console: press **Start** there to boot the new disc, then load your save. Insert and restart skips that screen. |
+| Philips CD-i | Insert and Insert and restart. |
 | 3DO | Insert and restart only: its emulator cannot swap a disc during play. |
 | GameCube | No menu. The game asks for the disc it needs and it goes in by itself. A GameCube game always starts from disc 1 and shows no *Disc N of M*. |
 
 ## Save states
 
 A save state remembers its disc. Loading one puts that disc in first, so a
-state made on disc 2 comes back on disc 2 wherever you load it.
+state made on disc 2 comes back on disc 2 wherever you load it. GameCube does
+this too, though its games change discs by themselves.
 
 On **3DO** a state can only load on its own disc: the console says
 *That state is on Disc 3*. Insert and restart on that disc, then Load latest

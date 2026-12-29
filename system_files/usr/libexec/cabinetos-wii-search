@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The Wii's own search, the root half of "Pair a Wii Remote". docs/PROJECT.md
+# The Wii's own search, the root half of "Pair a Wii controller". docs/PROJECT.md
 # open question 35; issue #200.
 #
 # Run only by cabinetos-wii-search.service, which the session starts through
@@ -17,11 +17,13 @@
 #
 # The answer is /run/cabinetos-wii-search.state, key=value, replaced whole:
 #   state=done | failed
-#   remote=<address>        one line per Wii Remote found (may be none)
+#   remote=<address>        one line per Wii Remote or Balance Board found
+#                           (may be none)
 #   reason=<short text>     failed
 #   at=<epoch>
 # A Remote is anything whose name starts "Nintendo RVL-CNT", the test Dolphin
-# and Wii software use; the address is what the session pairs.
+# and Wii software use, and a Balance Board one whose name starts "Nintendo
+# RVL-WBC"; the address is what the session pairs.
 
 set -uo pipefail
 
@@ -72,7 +74,7 @@ mapfile -t found < <(awk '
     /dev_found:/ { addr = $3 }
     /^name / && addr != "" {
         sub(/^name /, "")
-        if (index($0, "Nintendo RVL-CNT") == 1 && !(addr in seen)) {
+        if (/^Nintendo RVL-(CNT|WBC)/ && !(addr in seen)) {
             seen[addr] = 1
             print addr
         }
@@ -81,4 +83,4 @@ for a in "${found[@]}"; do
     lines+=("remote=${a}")
 done
 say "${lines[@]}"
-echo "cabinetos-wii-search: ${#found[@]} Wii Remote(s) found"
+echo "cabinetos-wii-search: ${#found[@]} Wii Remote(s) and Balance Board(s) found"

@@ -58,4 +58,33 @@ struct Animated {
     }
 };
 
+// THE ITEM FOCUS JUST LEFT, fading out while the new one fades in. A list's
+// focus animation starts again from nothing at every move, so drawing only
+// the focused item with it dropped the one you left in a single frame.
+// track() runs once a tick with the item focus is on now (-1 for none, as
+// when focus has gone to another part of the screen); of(i) is how much
+// focus look item i still has from being left, over `seconds`, the list's
+// own focus duration. reset() is for a list that opens afresh, so nothing
+// from its last showing fades.
+struct LeftFocus {
+    void track(int now, float dt, float seconds = kFocusDuration) {
+        if (now != last_ && last_ >= 0) {
+            left_ = last_;
+            fade_.settle(1.0f);
+            fade_.retarget(0.0f, seconds);
+        }
+        last_ = now;
+        fade_.tick(dt);
+    }
+    float of(int i) const { return i == left_ && i != last_ ? fade_.value() : 0.0f; }
+    void reset(int now) {
+        last_ = now;
+        left_ = -1;
+    }
+
+private:
+    int left_ = -1, last_ = -1;
+    Animated fade_;
+};
+
 }  // namespace design

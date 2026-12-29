@@ -54,21 +54,13 @@ constexpr Row kRows[] = {
 // Microsoft's XInput subtypes for a guitar: guitar, guitar alternate, bass.
 constexpr int kGuitarSubtypes[] = {0x06, 0x07, 0x0B};
 
-bool hasWordGuitar(const std::string& s) {
+bool hasWord(const std::string& s, const char* word) {
     std::string lower = s;
     for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return lower.find("guitar") != std::string::npos;
+    return lower.find(word) != std::string::npos;
 }
 
 // ---- sysfs -----------------------------------------------------------------------
-
-// A sysfs file whole. Not cab::readBytes: a sysfs file says it is bigger than
-// what it holds (4096 bytes, or 65553 for `descriptors`), so it is read to
-// its end instead.
-std::vector<uint8_t> readAll(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    return std::vector<uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
 
 std::string readLine(const std::string& path) {
     std::ifstream in(path);
@@ -99,7 +91,7 @@ void readUsb(const std::string& from, Identity& id) {
             const long product = std::strtol(readLine(dir + "/idProduct").c_str(), nullptr, 16);
             if (vendor == id.vendor && product == id.product) {
                 id.usbProduct = readLine(dir + "/product");
-                id.subtype = xinputSubtype(readAll(dir + "/descriptors"), iface);
+                id.subtype = xinputSubtype(cab::readToEnd(dir + "/descriptors"), iface);
             }
             return;
         }
@@ -125,8 +117,12 @@ const Layout* match(const Identity& id) {
     if (std::find(std::begin(kGuitarSubtypes), std::end(kGuitarSubtypes), id.subtype) !=
         std::end(kGuitarSubtypes))
         return &kXbox360;
-    if (hasWordGuitar(id.usbProduct) || hasWordGuitar(id.device)) return &kXbox360;
+    if (says(id, "guitar")) return &kXbox360;
     return nullptr;
+}
+
+bool says(const Identity& id, const char* word) {
+    return hasWord(id.usbProduct, word) || hasWord(id.device, word);
 }
 
 int xinputSubtype(const std::vector<uint8_t>& d, int iface) {

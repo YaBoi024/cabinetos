@@ -23,28 +23,36 @@ app. When you leave the game, its save goes up once, if it changed.
 - **Which save wins:** a save on the console that has not reached the server
   yet; otherwise the newest on the server, by when it was made, not when it
   arrived. A blank memory card never replaces one with saves on it.
+- **A game whose file you change in RomM** (an updated pinball table, a
+  better copy of a game): RomM keeps saves with the exact file they were
+  made on, so the saves from before stay on RomM with the old file. The
+  console carries on from its own save and sends it into a new save channel
+  for the new file.
 - Every way out of a game sends the save: **Exit to Home**, the Power menu
   (Sleep, Restart, Power off), and a separate emulator closing, even if it
   crashed.
 - If the console crashes or the power goes out during a game, a save the game
   had already made is kept and sent when the console next starts, on the
   systems whose emulator writes the save while you play: DS, Dreamcast, PS2,
-  PSP, 3DS, GameCube, Wii, a Saturn game's backup cartridge, and the systems
-  run as separate programs (Switch, PS3, Wii U, Xbox, Xbox 360, Vita, Model 2,
-  Model 3). The other systems keep the save inside the emulator until you
-  leave, so what was saved in that session is lost.
+  PSP, 3DS, GameCube, Wii, a Saturn game's backup cartridge, a MAME 0.289
+  game's high scores, Switch, PS3, PS4, Wii U, Xbox, Xbox 360, PS Vita, Model 2,
+  Model 3, Chihiro, Triforce and Windows Arcade. The other systems, Linux
+  Arcade among them, keep the save inside the emulator until you leave, so
+  what was saved in that session is lost.
 - The game's page shows when it was last saved: *Saved today, 8:17 PM*.
 - On RomM's website a save from the console shows a picture of the game from
-  the moment it saved. Sega CD, Neo Geo Pocket Color, 3DO, Xbox and arcade
-  games keep their save inside the emulator until you leave, so theirs show
-  RomM's own save icon instead.
+  the moment it saved. Sega CD, Neo Geo Pocket Color, 3DO, Xbox and most
+  arcade games keep their save inside the emulator until you leave, so theirs
+  show RomM's own save icon instead.
 - A Game Boy game with a clock, such as Pokémon Gold and Silver, keeps its
   clock with its save. A Saturn game saved to the backup cartridge takes the
   cartridge with its save; a cartridge with nothing on it stays on the
   console.
 - PS2 and Dreamcast use one memory card per game. GameCube keeps each save as
   its own `.gci` file, as Dolphin does.
-- Your Miis are copied into every Wii game.
+- Your Miis are copied into every Wii game, and your avatar into every [Kinect game](kinect.md).
+- In a Kinect game, everyone who picks their name saves to their own account,
+  whoever pressed Play.
 
 ## The same game on two devices
 
@@ -81,8 +89,14 @@ lost:
 - States made in other apps stay on RomM as they are and are not shown here: a
   state loads only in the emulator that made it.
 - There is no autosave: leaving a game keeps its save, not a state.
-- A 3DS state may not load after an update changes the emulator; the console
-  says *Couldn't load that state*.
+- A 3DS, PS2, GameCube or Wii state may not load after an update changes the
+  emulator. On 3DS and PS2 the console says *Couldn't load that state*. On
+  GameCube and Wii the emulator does not say, and the game may freeze: quit it
+  and start from its own save. The game's own save is the one to rely on.
+- A state does not hold a GameCube, Wii or PS2 game's own save. Loading an old
+  state leaves your memory card as it is now.
+- On PS2, a state cannot be made or loaded, nor a disc changed, for about five
+  seconds after the game saves to its memory card: *The memory card is busy. Try again in a moment*.
 
 With [In-game shortcuts](navigation.md#in-game-shortcuts) on, the shortcut
 button with **R1** saves a state and with **L1** loads the newest.
@@ -92,7 +106,7 @@ button with **R1** saves a state and with **L1** loads the newest.
 On systems with save states, with In-game shortcuts on: hold the shortcut
 button and **L2** to rewind up to about 15 seconds, or **R2** to play at about
 four times speed. Rewind is kept in memory only. The 3DS has fast forward but
-no rewind.
+no rewind. PS2, GameCube and Wii have neither.
 
 ## Offline
 
@@ -131,63 +145,30 @@ its saves still carry on here.
 
 Saves and states cross between CabinetOS consoles. With other apps, RomM's web
 player and the apps that keep their saves on RomM such as Argosy and Ludo, it
-depends on the system, by what RomM's save library (Sigil) does for it:
+depends on the system:
 
-| System | With other apps |
+| System | Saves shared with other apps |
 |---|---|
-| 3DO | Yes, the same file |
-| Arcade: FinalBurn Neo, MAME 2003-Plus, Naomi, Atomiswave, Model 2, Model 3 | No |
-| Atari 2600 | Yes, the same file |
-| Atari 7800 | Yes, the same file |
-| Dreamcast | Yes, RomM converts it |
-| Game Boy | Yes, RomM converts it |
-| Game Boy Color | Yes, RomM converts it |
-| Game Boy Advance | Same emulator only |
-| Game Gear | Same emulator only |
-| Genesis / Mega Drive | Same emulator only |
-| Master System | Same emulator only |
-| Sega 32X | Same emulator only |
-| Sega CD | Yes, RomM converts it |
-| Saturn | Yes, RomM converts it |
-| NES | Yes, the same file |
-| SNES | Yes, the same file |
-| Nintendo 64 | Yes, RomM converts it |
-| Nintendo DS | Same emulator only |
-| Nintendo 3DS | Yes, when RomM knows the title ID |
-| GameCube | Yes, RomM converts it |
-| Wii | Yes, RomM converts it |
-| Wii U | Yes, RomM converts it |
-| Switch | Yes, the console converts it |
-| Neo Geo Pocket Color | Yes, the same file |
-| PlayStation | Yes, RomM converts it |
-| PlayStation 2 | Yes, RomM converts it |
-| PSP | Yes, RomM converts it |
-| PlayStation Vita | Yes, RomM converts it |
-| PlayStation 3 | Yes, RomM converts it |
-| TurboGrafx-16 | Yes, the same file |
-| TurboGrafx-CD | Yes, the same file |
-| Vectrex | Yes, the same file |
-| Virtual Boy | Yes, the same file |
-| Xbox | Same emulator only |
-| Xbox 360 | Same emulator only |
-| Save states, on every system that has them | No |
+| Every system not named below | Yes |
+| Nintendo 3DS | Yes, when RomM knows the game's title ID |
+| Switch | Yes, the console converts them itself |
+| OpenBOR, Philips CD-i, Pinball, Xbox and Xbox 360 | Only when the other app uses the same emulator |
+| Arcade, every kind | No |
+| Save states, on any system | No |
 
-- **RomM converts it:** RomM turns the other app's save into the file the
-  console's emulator reads, and the console checks it before using it. A 3DS
-  save converts only when RomM knows the game's title ID.
-- **The console converts it (Switch):** RomM converts a Switch save only
-  when it knows the game's title ID, which it can't read from an encrypted
-  game, so the console reads it from the game with the keys on your server,
-  the ones Eden uses, and converts the save with the same library RomM uses.
-  Nothing about the game is written to RomM. A Switch save carries the part
-  every profile on the device shares too, such as Animal Crossing's island.
-- **The same file:** these saves travel as they are, and the console's check
-  decides whether its emulator reads one.
-- **Same emulator only, until RomM converts them:** these systems' emulators
-  keep different files.
-- **Arcade:** a board's memory carries nothing that says which emulator, or
-  which version of it, wrote it, so a save from another app is never used.
-  MAME keeps its saves on the console.
+- **Yes:** RomM turns the other app's save into the file this console's
+  emulator reads, or hands it over as it is where the apps all use the same
+  file. The console checks it before using it.
+- **Switch:** RomM converts a Switch save only when it knows the game's title
+  ID, which it can't read from an encrypted game. The console reads the ID
+  itself, with the keys on your server, and writes nothing about the game to
+  RomM. The part every profile on the device shares, such as Animal Crossing's
+  island, comes with the save.
+- **Only the same emulator:** RomM does not convert these saves, and each
+  emulator keeps its own kind of file.
+- **Arcade:** nothing in a board's memory says which emulator, or which version
+  of it, wrote it, so a save from another app is never used. What an arcade
+  game's save holds is on [Arcade](arcade.md).
 - **Save states:** a state loads only in the emulator that made it, so states
   made in other apps stay on RomM as they are.
 

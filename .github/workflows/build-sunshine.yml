@@ -1,4 +1,4 @@
-# Build Sunshine, Remote Play's streaming host, as a Fedora 44 package with
+# Build Sunshine, Remote Play's streaming host, as a Fedora 45 package with
 # our patch on it (#304), on a machine nobody owns.
 #
 # WHY A WORKFLOW OF ITS OWN, as Wii U has: a whole program with a whole
@@ -55,13 +55,29 @@ jobs:
           set -euo pipefail
           cores/build-sunshine.sh 2>&1 | tee /tmp/sunshine.log
 
+      # WHAT THE CONSOLE READS OF IT, checked here and not in the script, so
+      # that adding a check does not build Sunshine again: it runs on every
+      # build, which a new pin always is. Sunshine's PlayStation pad is named
+      # "Wireless Controller", as Sony's own is, so the console knows it came
+      # through a stream only by the HID_PHYS libvirtualhid gives it
+      # (players.cpp, streamPad).
+      - name: Check its PlayStation pad's HID_PHYS
+        if: steps.sunshinecache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          uhid=.core-src/sunshine/third-party/libvirtualhid/src/platform/linux/uhid_backend.cpp
+          if ! grep -qF '"libvirtualhid/uhid/{:04x}:{:04x}/{}"' "$uhid"; then
+            echo "libvirtualhid no longer gives its pads a HID_PHYS starting libvirtualhid/ ($uhid): fit players.cpp's streamPad" >&2
+            exit 1
+          fi
+
       # A CACHE HIT STILL HAS TO PROVE WHAT IT RESTORED, as Wii U's does.
       - name: Check what it has
         run: |
           set -euo pipefail
           out=cores/build/sunshine
           pinned=$(sed -n 's/^VERSION=//p' cores/build-sunshine.sh)
-          ls "$out/Sunshine-$pinned-1.fc44.x86_64.rpm"
+          ls "$out/Sunshine-$pinned-1.fc45.x86_64.rpm"
           built=$(head -1 "$out/VERSION" | cut -d' ' -f1)
           if [ "$pinned" != "$built" ]; then
             echo "the build is of $built, the pin is $pinned" >&2
@@ -97,7 +113,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Sunshine, patched — Fedora 44 x86-64"
+            echo "## Sunshine, patched — Fedora 45 x86-64"
             echo
             if [[ -f /tmp/sunshine.log ]]; then
               echo '```'

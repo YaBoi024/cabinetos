@@ -5,11 +5,13 @@
 #include "app.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <utility>
 
 #include "chargelimit.h"
 #include "idlesleep.h"
+#include "lightgun.h"
 #include "platform.h"
 #include "prefs.h"
 #include "quality.h"
@@ -60,30 +62,22 @@ void App::buildSettings() {
     // nobody it could remove (not the person signed in, not the owner).
     cats.back().rows.push_back(Row{removableAccounts().empty() ? K::Disabled : K::Action,
                                    SetRemoveAccount, "Remove an account", "", ""});
-    // THE PIN IS THE OWNER'S, AND ONLY THE OWNER SEES ITS CONTROLS.
-    // Anyone else sees whether there is one and whose it is, with nothing
-    // to press. MMagTech, 2026-09-24, signed in as claire and offered
-    // Change PIN and Turn off PIN: *"why would claire or anyone but me have
-    // the option to change the pin or turn it off"*. To change it while
-    // somebody else is signed in, the owner switches in, which asks for it.
-    {
+    // YOUR OWN PIN, whoever you are, and never anybody else's (accounts.h).
+    // MMagTech, 2026-09-24, signed in as somebody else and offered the owner's:
+    // nobody but the owner should be able to change it or turn it off. The
+    // owner's protects more, and the line says what each does.
+    // Guest has neither this nor a sign-in to RetroAchievements (guest.h).
+    if (accounts::activeId() != storage::kGuestId) {
         auto& rows = cats.back().rows;
+        const int me = accounts::activeId();
         const char* protects = steam::available()
             ? "Protects accounts, network, storage, Steam and updates"
             : "Protects accounts, network, storage and updates";   // FORK (handheld): no Steam here
-        const bool isOwner = accounts::activeId() == accounts::ownerId();
-        const std::vector<accounts::Account> list = accounts::all();
-        const accounts::Account* owner = accounts::find(list, accounts::ownerId());
-        const std::string ownerName = owner ? owner->name : std::string("the owner");
-        if (isOwner && accounts::pinIsSet()) {
+        if (accounts::pinIsSet(me)) {
             rows.push_back({K::Action, SetPinChange, "Change PIN", protects, ""});
             rows.push_back({K::Action, SetPinOff, "Turn off PIN", "", ""});
-        } else if (isOwner) {
-            rows.push_back({K::Action, SetPinSet, "Set a PIN", protects, ""});
-        } else if (accounts::pinIsSet()) {
-            rows.push_back({K::Info, 0, "PIN", "Set by " + ownerName, "On"});
         } else {
-            rows.push_back({K::Info, 0, "PIN", "Only " + ownerName + " can set one", "Off"});
+            rows.push_back({K::Action, SetPinSet, "Set a PIN", protects, ""});
         }
         // RETROACHIEVEMENTS (#74), this person's own sign-in. The one
         // place it shows for somebody who has not signed in.
@@ -96,23 +90,41 @@ void App::buildSettings() {
     // each, filled the page and a fourth would push Rumble and the
     // shortcuts off it; one screen per section, as for the Remotes). The
     // panel has a row per pad, its player as the value, and Add a
-    // controller. openPadsPanelAt. players.h, issue #64.
+    // controller; the count is the pads, the rows the panel lists.
+    // openPadsPanelAt. players.h, issue #64.
     {
         std::vector<Row> rows;
         const std::vector<players::Pad> pads = players::connected();
         settingsPadsSeen = players::generation();
+        settingsGunsSeen = lightgun::seated();
         rows.push_back({K::Action, SetPads, "Controllers", "",
                         pads.empty() ? "None" : std::to_string(pads.size()) + " connected"});
         // REAL WII REMOTES (#200, PROJECT.md question 35): pair one once,
         // as on a Wii, and the Wii games made for it play. ONE ROW, opening
-        // a panel of its own (the paired Remotes, Pair a Wii Remote, the
-        // sensor bar): four rows of Wii here pushed the pads' own rows down
-        // (MMagTech, 2026-10-02).
+        // a panel of its own (the paired Remotes and Balance Boards, Pair a
+        // Wii controller, the sensor bar): four rows of Wii here pushed the
+        // pads' own rows down (MMagTech, 2026-10-02).
         {
-            const size_t n = wiiremote::known().size();
-            rows.push_back({K::Action, SetWiiRemotes, "Wii Remotes", "",
+            const size_t n = wiiremote::known().size() + wiiboard::known().size();
+            rows.push_back({K::Action, SetWiiRemotes, "Wii controllers", "",
                             n == 0 ? "None" : std::to_string(n) + " paired"});
         }
+        // LIGHT GUNS (#575 rules 2 and 11, MMagTech 2026-11-28): ONE ROW,
+        // under Wii controllers and working as it does, opening a panel of its
+        // own: each gun plugged in with its player, Recoil
+        // and Calibrate (gunpanel.cpp). Only while a gun is in its seat
+        // (lightgun::seated), since nothing in it means anything without
+        // one; the count is the guns, the gun rows the panel lists. A gun
+        // back within a drop's three seconds was never away, so a drop moves
+        // nothing here; a gun unplugged takes the row away after them. The
+        // rows above it never move as it comes and goes (frame.cpp rebuilds
+        // the rows then), a row below it keeps focus as it moves down or up,
+        // and focus on the row itself as it goes passes to the row that
+        // takes its place (SettingsScreen::setCategories), never to the top
+        // (the gun audit's finding 12).
+        if (settingsGunsSeen != 0)
+            rows.push_back({K::Action, SetLightGuns, "Light guns", "",
+                            std::to_string(std::popcount(settingsGunsSeen)) + " connected"});
         // RUMBLE, on by default, for every pad and every system with
         // motors: one switch, as Cabinet had it (rumble.h, #149). Above
         // the shortcuts so their button row stays under its own switch.
@@ -199,6 +211,9 @@ void App::buildSettings() {
     // Remote Play and for a RomM server at its Tailscale address, on its own
     // switch (docs/decisions/2026-11-15-tailscale-own-switch.md).
     cats.back().rows.push_back(tailscaleRow(players::streaming()));
+    // GAME EVENTS (#716), last: one row, the address its switch; its host
+    // when on (gameeventsflow.cpp).
+    cats.back().rows.push_back(gameEventsRow());
 
     // STREAMING: Remote Play (#286) and LinkUp (#654), one section, so LinkUp
     // does not lengthen the side list. Remote Play has two rows: the switch,
@@ -245,24 +260,7 @@ void App::buildSettings() {
     // account already asks for the PIN.
     const bool showQuality =
         !accounts::pinIsSet() || accounts::activeId() == accounts::ownerId();
-    cats.push_back({"Display and Sound", {
-        [] {
-            Row r{K::Choice, SetInterfaceSounds, "Interface sounds", "", ""};
-            for (int i = 0; i < sound::kLevelCount; ++i)
-                r.choices.push_back(sound::levelName(static_cast<sound::Level>(i)));
-            r.choice = static_cast<int>(sound::level());
-            return r;
-        }(),
-        // THE ACHIEVEMENT CHIME (#74), its own row and not the clicks'
-        // (MMagTech, 2026-10-06). Only for somebody signed in to
-        // RetroAchievements: nobody else ever hears it.
-        [] {
-            Row r{K::Choice, SetAchievementSound, "Achievement sound", "", ""};
-            for (int i = 0; i < sound::kLevelCount; ++i)
-                r.choices.push_back(sound::levelName(static_cast<sound::Level>(i)));
-            r.choice = static_cast<int>(sound::chimeLevel());
-            return r;
-        }(),
+    cats.push_back({"Display", {
         // FORK (handheld): the dim, before the screen goes out.
         [] {
             Row r{K::Choice, SetDimAfter, "Dim screen after", "Then the screen turns off", ""};
@@ -311,10 +309,6 @@ void App::buildSettings() {
             rows.erase(std::remove_if(rows.begin(), rows.end(),
                                       [](const Row& r) { return r.id == SetChargeLimit; }),
                        rows.end());
-        if (!ra::signedIn())
-            rows.erase(std::remove_if(rows.begin(), rows.end(),
-                                      [](const Row& r) { return r.id == SetAchievementSound; }),
-                       rows.end());
         if (showQuality) {
             // NOTHING UNDER IT YET. Once the pause menu has its own row,
             // "Change per game in the pause menu", MMagTech's wording: a
@@ -351,6 +345,38 @@ void App::buildSettings() {
             lookRows.push_back(r);
         }
         rows.insert(at, lookRows.begin(), lookRows.end());
+    }
+
+    // SOUND, A CATEGORY OF ITS OWN once it had three rows (2026-12-04,
+    // docs/decisions/2026-12-04-sound-themes.md): how loud, what it sounds
+    // like, and the achievement chime.
+    cats.push_back({"Sound", {
+        [] {
+            Row r{K::Choice, SetInterfaceSounds, "Interface sounds", "", ""};
+            for (int i = 0; i < sound::kLevelCount; ++i)
+                r.choices.push_back(sound::levelName(static_cast<sound::Level>(i)));
+            r.choice = static_cast<int>(sound::level());
+            return r;
+        }(),
+        // WHAT IT SOUNDS LIKE, under how loud it is: Clicks or a sound theme,
+        // the signed-in person's like Color (sound.h, Style).
+        [] {
+            Row r{K::Choice, SetSoundStyle, "Sounds", "", ""};
+            for (int i = 0; i < sound::kStyleCount; ++i)
+                r.choices.push_back(sound::styleName(static_cast<sound::Style>(i)));
+            r.choice = static_cast<int>(sound::style());
+            return r;
+        }(),
+    }, {}});
+    // THE ACHIEVEMENT CHIME (#74), its own row and not the clicks'
+    // (MMagTech, 2026-10-06). Only for somebody signed in to
+    // RetroAchievements: nobody else ever hears it.
+    if (ra::signedIn()) {
+        Row r{K::Choice, SetAchievementSound, "Achievement sound", "", ""};
+        for (int i = 0; i < sound::kLevelCount; ++i)
+            r.choices.push_back(sound::levelName(static_cast<sound::Level>(i)));
+        r.choice = static_cast<int>(sound::chimeLevel());
+        cats.back().rows.push_back(r);
     }
 
     // THE DRIVES, by MMagTech's names: the main drive is "CabinetOS", any
@@ -479,13 +505,15 @@ void App::buildSettings() {
             return r;
         }(),
     };
+    // Straight under System update, when there is a version to go back to.
+    if (std::optional<Row> back = rollbackRow()) sys.insert(sys.begin() + 1, *back);
     // ONLY WHILE STEAM IS HIDDEN (#223, MMagTech 2026-10-03): the one way
     // to bring the tile back. Somebody who never hid it never sees it.
     if (steam::available() && steam::hidden())
         sys.push_back({K::Action, SetSteamShow, "Steam", "", "Hidden"});
-    // GAME EVENTS (#716): one row, the address its switch; its host when
-    // on (gameeventsflow.cpp).
-    sys.push_back(gameEventsRow());
+    // THE SAME FOR THE SYSTEMS HIDDEN FROM THE LIBRARY (#886): this person's
+    // own, by how many there are.
+    if (std::optional<Row> hidden = hiddenSystemsRow()) sys.push_back(*hidden);
     // THE DIAGNOSTIC REPORT (#195): one row, the screen it opens says the
     // rest. No PIN: it changes nothing, and nothing private is in it.
     sys.push_back({K::Action, SetReport, "Diagnostic report", "", ""});
@@ -585,6 +613,9 @@ void App::applySetting(const screens::Result& res) {
     } else if (res.value == SetWiiRemotes) {
         sound::play(sound::Cue::Activate);
         openWiiPanel();
+    } else if (res.value == SetLightGuns) {
+        sound::play(sound::Cue::Activate);
+        openGunsPanelAt(0);
     } else if (res.value == SetShortcutButton) {
         // The pad that pressed A, which the row already names.
         const std::vector<players::Pad> pads = players::connected();
@@ -595,7 +626,7 @@ void App::applySetting(const screens::Result& res) {
         sound::play(sound::Cue::Activate);
         buildSettings();
     } else if (res.value == SetAddAccount) {
-        pressAddAccountRow();
+        pressAddAccount();
     } else if (res.value == SetWifi) {
         pressWifi();
     } else if (res.value == SetDarkHours) {
@@ -619,6 +650,8 @@ void App::applySetting(const screens::Result& res) {
         pressSteam();
     } else if (res.value == SetSteamShow) {
         pressSteamShow();
+    } else if (res.value == SetHiddenSystems) {
+        pressHiddenSystems();
     } else if (res.value == SetDownloads) {
         pressDownloads();
     } else if (res.value == SetReport) {
@@ -631,6 +664,8 @@ void App::applySetting(const screens::Result& res) {
         pressCredits();
     } else if (res.value == SetUpdate) {
         pressUpdate();
+    } else if (res.value == SetRollback) {
+        pressRollback();
     } else if (res.value == SetServer) {
         pressServer();
     } else if (res.value == SetGameEvents) {
@@ -662,7 +697,7 @@ void App::applySettingChoice(const screens::Result& res) {
     if (res.value == SetShortcuts) {
         shortcuts::setEnabled(settingsScreen.choiceOf(SetShortcuts) == 1);
         sound::play(sound::Cue::Move);
-        buildSettings();   // the Shortcut button row comes and goes
+        buildSettings();   // Shortcuts use comes and goes, gliding (SettingsScreen::setCategories)
     }
     if (res.value == SetAppearance) {
         const int i = settingsScreen.choiceOf(SetAppearance);
@@ -672,7 +707,7 @@ void App::applySettingChoice(const screens::Result& res) {
             look::setDark(wantDark());
         }
         sound::play(sound::Cue::Move);
-        buildSettings();   // the From and Until rows come and go
+        buildSettings();   // Dark hours comes and goes, gliding (SettingsScreen::setCategories)
     }
     if (res.value == SetColour) {
         const int i = settingsScreen.choiceOf(SetColour);
@@ -724,6 +759,15 @@ void App::applySettingChoice(const screens::Result& res) {
         // The chime itself, at the level just chosen, as the
         // clicks row plays a click.
         sound::playChime();
+    }
+    if (res.value == SetSoundStyle) {
+        const int i = settingsScreen.choiceOf(SetSoundStyle);
+        if (i >= 0 && i < sound::kStyleCount) {
+            const auto st = static_cast<sound::Style>(i);
+            accounts::setSounds(accounts::activeId(), sound::styleWord(st));
+            sound::setStyle(st);
+        }
+        sound::play(sound::Cue::Move);
     }
     if (res.value == SetInterfaceSounds) {
         const int i = settingsScreen.choiceOf(SetInterfaceSounds);

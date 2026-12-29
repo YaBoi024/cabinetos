@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "glide.h"
 #include "qrtexture.h"
 #include "screens.h"
 #include "tapspots.h"
@@ -57,6 +58,11 @@ struct SettingsRow {
     bool pressable = false;
 };
 
+// WHICH ROW IS WHICH when the rows are built again: the same id, or for a row
+// with none, the same title. Where in `was` each of `now` was, -1 for one
+// that came (glide::follow).
+std::vector<int> rowsFrom(const std::vector<SettingsRow>& was, const std::vector<SettingsRow>& now);
+
 struct SettingsCategory {
     std::string name;
     std::vector<SettingsRow> rows;
@@ -69,7 +75,17 @@ class SettingsScreen {
 public:
     // Replaces the model. Where focus is survives it when it still can, so the
     // app can rebuild after a toggle without throwing the person back to the
-    // top of the list.
+    // top of the list: on the same row, by its id, when a row came or went
+    // above it (Light guns, as a gun is plugged in or out), else in the same
+    // place. A ROW THAT COMES OR GOES WHILE THE PERSON LOOKS GLIDES
+    // (glide.h), every one by the same rule: in the category open, what stayed
+    // slides to its new place, a new row fades in at its own, and one that
+    // went fades out where it was, so the rows above a change never move:
+    // Shortcuts use as In-game shortcuts is switched, Dark hours as
+    // Appearance is, a drive's row as the drive is plugged in or taken out,
+    // Light guns as a gun is. A ROW THAT GOES WITH FOCUS ON IT gives focus to
+    // the row that takes its place, or to the one above it when none follows;
+    // never to the top (the light guns' audit, finding 12).
     void setCategories(std::vector<SettingsCategory> cats);
 
     // Arriving is animated every time. Focus goes to the category list, on the
@@ -111,7 +127,11 @@ private:
     bool focusable(int cat, int row) const;
     TapSpots taps_;   // FORK (handheld)
     int firstFocusable(int cat) const;
+    // The row at `row` or the nearest after it that can take focus, else the
+    // nearest before it; -1 when none can.
+    int nearestFocusable(int cat, int row) const;
     void retargetFocus();
+    void stopGlide();
 
     std::vector<SettingsCategory> cats_;
     int cat_ = 0;
@@ -120,10 +140,40 @@ private:
     bool hasFocus_ = true;
     design::Animated appear_;
     design::Animated focus_;
+    // 1 while focus is on the category list, 0 while it is in the rows: the
+    // selected category's focused glass and its quiet ground cross-fade on it.
+    design::Animated inList_;
+    // The row focus just left, fading out as the next one fades in, so a
+    // row's highlight never snaps off; -1 for none. Noticed by tick.
+    int leftRow_ = -1;
+    design::Animated leftFade_;
+    // The same for the category focus just left in the list.
+    int leftCat_ = -1;
+    design::Animated leftCatFade_;
+    int lastRow_ = -1, lastCat_ = -1;
+    bool lastFocus_ = false;
     design::Animated scroll_;
     design::Animated paneChange_;
     ui::QrTexture qr_;
     std::string qrFor_;
+
+    // ---- The open category's rows gliding to a change (glide.h) ----
+    // Where each row last drawn was, from the top of what scrolls, mid-glide
+    // too; and, of rows that changed, the rows they were, where those were
+    // drawn and where each row now was among them, for the draw that starts it
+    // and the rows fading out.
+    std::vector<float> drawnY_;
+    int sinceDrawn_ = 2;       // frames since the rows were drawn: on screen at 0 or 1
+    std::vector<SettingsRow> wasRows_;
+    std::vector<float> wasY_;
+    std::vector<int> from_;
+    bool glideNext_ = false;
+    glide::Glide glide_;
 };
+
+// `--rows-glide-test`: which row is which when Settings' rows or a panel's
+// answers are made again, and that only what is below a change moves. Needs
+// no screen. 0 when all pass.
+int rowsGlideTest();
 
 }  // namespace screens

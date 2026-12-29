@@ -216,6 +216,11 @@ private:
     int row_ = 0;             // -1 means focus is on the footer
     int button_ = 0;
     bool onFooter_ = false;
+    // The first row in the panel, and it eased, as every list that scrolls
+    // glides (settings.cpp). A new step starts where it is (scrollFresh_).
+    int first_ = 0;
+    design::Animated scroll_;
+    bool scrollFresh_ = true;
     // Has the person moved focus on this step yet. Until they have, focus is
     // still the console's to place.
     bool moved_ = false;
@@ -388,6 +393,8 @@ void Flow::observe() {
 void Flow::enterStep() {
     rows_.clear();
     row_ = 0;
+    first_ = 0;
+    scrollFresh_ = true;
     onFooter_ = false;
     button_ = 0;
     notice_.clear();
@@ -1070,6 +1077,22 @@ void Flow::pumpJobs() {
         changed = true;
     }
 
+    // A FINISHED SCAN IS COLLECTED BEFORE ANOTHER MAY START. Starting one
+    // empties the last one's result (job.h), so with the retry below first, a
+    // scan that took longer than the empty list's 8 s retry was thrown away
+    // every time: the A9's take about 8 s, and first run said "Looking for
+    // networks…" forever (2026-12-05).
+    if (std::vector<net::Network> found; scanJob_.take(&found, &err, &ok)) {
+        scanFailed_ = !ok;
+        if (ok) {
+            networks_ = std::move(found);
+        } else {
+            notice_ = err;
+            noticeIsError_ = true;
+        }
+        changed = true;
+    }
+
     // A SCAN IS STARTED BY WHAT THE SCREEN NEEDS, NOT BY ARRIVING AT A STEP.
     //
     // This was driven from `enterStep` alone, and the cable being unplugged is
@@ -1115,17 +1138,6 @@ void Flow::pumpJobs() {
     if (const int pads = SDL_HasGamepad() ? 1 : 0; pads != facts_.gamepadCount) {
         facts_.gamepadCount = pads;
         machine_.update(facts_);
-        changed = true;
-    }
-
-    if (std::vector<net::Network> found; scanJob_.take(&found, &err, &ok)) {
-        scanFailed_ = !ok;
-        if (ok) {
-            networks_ = std::move(found);
-        } else {
-            notice_ = err;
-            noticeIsError_ = true;
-        }
         changed = true;
     }
 
@@ -1600,6 +1612,7 @@ void Flow::activateStep() {
 
 void Flow::tick(float dt) {
     stepFade_.tick(dt);
+    scroll_.tick(dt);
     for (size_t i = 0; i < rows_.size(); ++i) {
         Row& r = rows_[i];
         const bool focused = !onFooter_ && static_cast<int>(i) == row_;
@@ -1711,14 +1724,34 @@ void Flow::draw() {
     } else {
         // The list. It scrolls by keeping the focused row in view rather than
         // by paging, because a list whose length nobody controls — every Wi-Fi
-        // network in a block of flats — has no sensible page.
+        // network in a block of flats — has no sensible page. It glides a row
+        // as focus moves, and stays where it is while focus is on the buttons
+        // under it; it jumped, and went back to its top for the buttons. The
+        // rows sliding past its ends are cut at them, a few pixels out
+        // (achlist.cpp).
         const int visible = static_cast<int>((kPanelH - 40.0f) / (kRowH + kRowGap));
         (void)panelH;
-        int first = 0;
-        if (!onFooter_ && row_ >= visible) first = row_ - visible + 1;
-        float ry = kPanelY + 20.0f;
-        for (size_t i = static_cast<size_t>(first);
-             i < rows_.size() && static_cast<int>(i) - first < visible; ++i) {
+        const int count = static_cast<int>(rows_.size());
+        if (!onFooter_) {
+            if (row_ < first_) first_ = row_;
+            if (row_ >= first_ + visible) first_ = row_ - visible + 1;
+        }
+        first_ = std::clamp(first_, 0, std::max(0, count - visible));
+        if (scrollFresh_) {
+            scrollFresh_ = false;
+            scroll_.settle(static_cast<float>(first_));
+        } else {
+            scroll_.retarget(static_cast<float>(first_), design::kFocusDuration);
+        }
+        const float sv = scroll_.value();
+        const float listTop = kPanelY + 20.0f;
+        const float windowH = visible * (kRowH + kRowGap) - kRowGap;
+        const bool clip = count > visible;
+        if (clip) r.setScissor(0, listTop - 8.0f, ui::kCanvasWidth, windowH + 16.0f);
+        const int from = std::max(0, static_cast<int>(sv));
+        for (int i = from; i < count && i < from + visible + 1; ++i) {
+            const float ry = listTop + (static_cast<float>(i) - sv) * (kRowH + kRowGap);
+            if (ry > listTop + windowH + 8.0f) break;
             Row& row = rows_[i];
             const float f = row.focus.value();
             Rect box;
@@ -1751,8 +1784,8 @@ void Flow::draw() {
                        ry + (kRowH - t.lineHeight(ui::TextStyle::Footnote, sc)) * 0.5f +
                            t.ascent(ui::TextStyle::Footnote, sc),
                        ui::TextStyle::Footnote, Color::white(0.60f), sc);
-            ry += kRowH + kRowGap;
         }
+        if (clip) r.clearScissor();
     }
 
     // Whatever the console last did, or last refused to do.

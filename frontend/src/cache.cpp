@@ -321,12 +321,9 @@ std::vector<Entry> candidates(const std::string& location) {
                  if (romId <= 0) return;
                  const std::string path =
                      storage::cacheDir(location) + "/" + platform + "/" + entry;
-                 // A GAME WHOSE SAVES ARE STILL ONLY IN ITS FOLDER: an Xbox
-                 // game's drive between the start of a game and the saves
-                 // coming off it (standalone::beforeStart). Deleting it would
-                 // take somebody's save, so it is not a candidate until they
-                 // are off, which the next start of the console sees to.
-                 if (::access((path + "/.cabinetos-playing").c_str(), F_OK) == 0) return;
+                 // A GAME WHOSE SAVES ARE STILL ONLY IN ITS FOLDER: deleting
+                 // it would take somebody's save (holdsSavesInPlay).
+                 if (holdsSavesInPlay(path)) return;
                  out.push_back({path, storage::treeBytes(path), newestMtime(path), romId,
                                 platform});
              });
@@ -335,6 +332,22 @@ std::vector<Entry> candidates(const std::string& location) {
         return a.lastUsed < b.lastUsed;
     });
     return out;
+}
+
+int64_t roomForMissing(const std::vector<std::pair<int64_t, int64_t>>& wantHave) {
+    int64_t missing = 0;
+    for (const auto& [want, have] : wantHave)
+        if (want > 0 && have != want) missing += want;
+    return missing + static_cast<int64_t>(static_cast<double>(missing) * kOverheadFraction);
+}
+
+int64_t roomToUnpack(int64_t downloadBytes, int64_t unpackedBytes) {
+    return downloadBytes + (unpackedBytes > 0 ? unpackedBytes : downloadBytes) +
+           static_cast<int64_t>(static_cast<double>(downloadBytes) * kOverheadFraction);
+}
+
+bool holdsSavesInPlay(const std::string& entryPath) {
+    return ::access((entryPath + "/.cabinetos-playing").c_str(), F_OK) == 0;
 }
 
 namespace {
@@ -361,10 +374,23 @@ int64_t evictGame(int romId) {
     return freed;
 }
 
+int64_t keptFree(const std::string& location) {
+    return saveFloorBytes(location) + (location == storage::root() ? kSystemReserveBytes : 0);
+}
+
+int64_t evictionTarget(const std::string& location, int64_t needBytes) {
+    return needBytes + static_cast<int64_t>(static_cast<double>(needBytes) * kMarginFraction) +
+           keptFree(location);
+}
+
+bool makeRoom(const std::string& location, int64_t needBytes, int protectRomId) {
+    evictUntilFree(location, needBytes, protectRomId);
+    return freeBytes(location) >= needBytes;
+}
+
 int64_t evictUntilFree(const std::string& location, int64_t needBytes,
                        int protectRomId) {
-    const int64_t target =
-        needBytes + static_cast<int64_t>(static_cast<double>(needBytes) * kMarginFraction);
+    const int64_t target = evictionTarget(location, needBytes);
     int64_t have = freeBytes(location);
     if (have >= target) return 0;
 
@@ -418,7 +444,7 @@ int64_t saveFloorBytes(const std::string& path) {
 }
 
 bool isKeptBy(const storage::User& u, int romId) {
-    if (!u.valid()) return false;
+    if (!u.hasFolder()) return false;
     struct stat st;
     return ::stat(keepPath(u, romId).c_str(), &st) == 0 && S_ISREG(st.st_mode);
 }
@@ -434,7 +460,7 @@ bool isKeptByAnyone(int romId) { return !keepers(romId).empty(); }
 
 std::vector<int> keptRoms(const storage::User& u) {
     std::vector<int> out;
-    if (!u.valid()) return out;
+    if (!u.hasFolder()) return out;
     DIR* d = ::opendir(storage::keepsDir(u).c_str());
     if (!d) return out;   // nothing kept yet is the ordinary case, not a fault
     while (struct dirent* f = ::readdir(d)) {
@@ -458,7 +484,10 @@ std::vector<int> allKeptRoms() {
 
 KeepVerdict mayKeep(const std::string& location, int romId, int64_t gameBytes) {
     KeepVerdict v;
-    v.floorBytes = saveFloorBytes(location) + kSystemReserveBytes;
+    // The room this drive keeps for itself (keptFree), the same rule every
+    // room check clears the cache down to: the system reserve only on the
+    // console's own drive, which holds the system (#766 follow-up).
+    v.floorBytes = keptFree(location);
 
     // Everything the console could still delete if it had to, with this game
     // excluded — it is about to stop being evictable.
@@ -483,7 +512,8 @@ KeepVerdict mayKeep(const std::string& location, int romId, int64_t gameBytes) {
     // An upload that has not reached the server is the one thing here that
     // cannot be re-fetched, so its bytes are spoken for and are not reclaimable
     // by anybody.
-    reclaimable -= pendingBytes();
+    // The upload queue is under users/, on the console's own drive only.
+    if (location == storage::root()) reclaimable -= pendingBytes();
 
     v.reclaimableBytes = reclaimable;
     v.allowed = reclaimable >= v.floorBytes;
@@ -493,7 +523,7 @@ KeepVerdict mayKeep(const std::string& location, int romId, int64_t gameBytes) {
 
 bool keep(const storage::User& u, int romId, const std::string& record,
           std::string* err) {
-    if (!u.valid()) {
+    if (!u.hasFolder()) {
         if (err) *err = "no user, so there is nobody to keep this for";
         return false;
     }
@@ -518,7 +548,7 @@ bool unkeep(const storage::User& u, int romId, bool keepTheBytes, Release* out) 
     Release& r = out ? *out : scratch;
     r = Release{};
 
-    if (!u.valid()) return false;
+    if (!u.hasFolder()) return false;
     const std::string path = keepPath(u, romId);
     struct stat st;
     const bool had = ::stat(path.c_str(), &st) == 0;

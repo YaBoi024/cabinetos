@@ -31,10 +31,12 @@
 # WHAT IT ASSERTS, beside the checksums: the core loads and reports
 # MAME_COMMIT (tools/core-info.c); its options are cores/options/
 # mame_libretro.txt (cores/check-options.sh); and, in its source at the
-# commit, what the console leans on (docs/ARCHITECTURE.md, "What leans on
-# other projects"): where it keeps its folders, where the high-score plugin
-# writes, its joypad's buttons, that only Tab opens its menu, and that it
-# writes its saves in retro_deinit.
+# commit, what the console leans on (docs/reference/other-projects.md): where
+# it keeps its folders, where the high-score plugin writes, its joypad's
+# buttons, that only Tab opens its menu, that it writes its saves in
+# retro_deinit, and for a light gun (#575) its settings file's form and its
+# crosshair in it, where it reads a gun and a gun's Start, and that it reads
+# its options as the game loads.
 #
 # A FOLDER OF DOWNLOADS (the first argument after the output) keeps the zips
 # between runs; CI keeps it in its cache. A zip already there with its
@@ -112,7 +114,9 @@ PLUGINS=(plugins/boot.lua
 for f in "${PLUGINS[@]}" \
     src/osd/libretro/libretro-internal/retro_init.cpp \
     src/osd/libretro/libretro-internal/libretro.cpp \
-    src/osd/modules/input/input_retro.cpp; do
+    src/osd/modules/input/input_retro.cpp \
+    src/emu/config.h src/emu/crsshair.h src/emu/crsshair.cpp src/emu/ioport.h \
+    src/emu/inpttype.ipp; do
     raw "${f}"
 done
 
@@ -130,6 +134,13 @@ fi
 grep -qF "return manager.machine.options.entries.homepath:value():match('([^;]+)') .. '/hiscore'" \
     "${src}/plugins/hiscore/init.lua" || {
     echo "mame: the high-score plugin no longer writes to its homepath's hiscore; check mamehome.h" >&2
+    exit 1
+}
+# The scores' ending, which tells them from the plugin's own settings beside
+# them (frontend/src/savetable.cpp, inDirectorySave; #353).
+grep -qF "r = get_data_path() .. '/' .. emu.romname() .. \".hi\";" \
+    "${src}/plugins/hiscore/init.lua" || {
+    echo "mame: the high-score plugin no longer names a game's scores <set>.hi; check savetable.cpp" >&2
     exit 1
 }
 # Its joypad (fightstick.cpp, kMame): buttons 1 to 6 on B A Y X L R with its
@@ -153,7 +164,36 @@ if ! grep -qF 'environ_cb(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &keyboard_cal
     echo "mame: it no longer takes keys by its callback, or no longer finishes in retro_deinit" >&2
     exit 1
 fi
-echo "checked     its folders, its high scores' folder, its joypad and menu key, its deinit"
+# A LIGHT GUN (#575, frontend/src/lightgun.cpp and mamehome.cpp): the gun read
+# on each player's port once its light-gun mode is on, which it reads as the
+# game loads and which starts MAME with -lightgun; the gun's Start and Select
+# on MAME's per-player Start and Select, while 1 Player Start and Coin 1 come
+# from the pad (lightgun::startAndCoinOnPad); and its crosshair turned off
+# only in a game's own settings file, version 10, `<crosshairs>` holding a
+# `<crosshair player= mode= />` for each of its ten players, mode 0 off.
+emu="${src}/src/emu"
+if ! grep -qF 'input_state_cb(i, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X);' "${input}" ||
+    ! grep -qF 'assignments.emplace_back(IPT_START, SEQ_TYPE_STANDARD, input_seq(GUNCODE_BUTTON5_INDEXED(lightgun_count)));' "${input}" ||
+    ! grep -qE 'START1, +N_p\("input-name", "1 Player Start"\), +input_seq\(KEYCODE_1, input_seq::or_code, JOYCODE_START_INDEXED\(0\)\)' "${emu}/inpttype.ipp" ||
+    ! grep -qE 'COIN1, +N_p\("input-name", "Coin 1"\), +input_seq\(KEYCODE_5, input_seq::or_code, JOYCODE_SELECT_INDEXED\(0\)\)' "${emu}/inpttype.ipp" ||
+    ! grep -qF 'var.key   = CORE_NAME "_lightgun_mode";' "${lr}" ||
+    ! sed -n '/^bool retro_load_game(const struct retro_game_info \*info)/,/^}/p' "${lr}" | grep -q 'check_variables();' ||
+    ! grep -qF 'Add_Option("-lightgun");' "${init}"; then
+    echo "mame: where it reads a light gun, a gun's Start, or its light-gun mode moved; check lightgun.cpp" >&2
+    exit 1
+fi
+if ! grep -qF 'static inline constexpr int CONFIG_VERSION = 10;' "${emu}/config.h" ||
+    ! grep -qF 'constexpr int MAX_PLAYERS = 10;' "${emu}/ioport.h" ||
+    ! grep -qE '^#define CROSSHAIR_VISIBILITY_OFF +0$' "${emu}/crsshair.h" ||
+    ! grep -qF 'config_register("crosshairs",' "${emu}/crsshair.cpp" ||
+    ! grep -qF 'if ((cfg_type != config_type::SYSTEM) || !parentnode)' "${emu}/crsshair.cpp" ||
+    ! grep -qF 'parentnode->get_child("crosshair")' "${emu}/crsshair.cpp" ||
+    ! grep -qF 'crosshairnode->get_attribute_int("player", -1)' "${emu}/crsshair.cpp" ||
+    ! grep -qF 'crosshairnode->get_attribute_int("mode", CROSSHAIR_VISIBILITY_DEFAULT)' "${emu}/crsshair.cpp"; then
+    echo "mame: its settings file or its crosshairs in it changed; check mamehome.cpp" >&2
+    exit 1
+fi
+echo "checked     its folders, its high scores' folder, its joypad and menu key, its deinit, a light gun"
 
 mkdir -p "${DEST}/plugins"
 cp -R "${src}/plugins/." "${DEST}/plugins/"

@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "fileio.h"
+#include "guest.h"
 #include "romm.h"
 #include "storage.h"
 #include "tokenrevoke.h"
@@ -97,6 +98,7 @@ Book load() {
             a.name = jstr(e, "name");
             a.avatar = jstr(e, "avatar");
             a.colour = jstr(e, "colour");
+            a.sounds = jstr(e, "sounds");
             if (a.valid()) b.list.push_back(std::move(a));
         }
     }
@@ -126,6 +128,8 @@ bool save(const Book& b, std::string* err) {
         json_object_object_add(e, "avatar", json_object_new_string(a.avatar.c_str()));
         if (!a.colour.empty())
             json_object_object_add(e, "colour", json_object_new_string(a.colour.c_str()));
+        if (!a.sounds.empty())
+            json_object_object_add(e, "sounds", json_object_new_string(a.sounds.c_str()));
         json_object_array_add(arr, e);
     }
     json_object_object_add(root, "accounts", arr);
@@ -142,7 +146,12 @@ bool save(const Book& b, std::string* err) {
     return true;
 }
 
-std::string pinPath() { return homeDir() + "/.config/cabinetos/pin"; }
+// The owner's PIN, or another person's beside their token (accounts.h).
+std::string pinPath(int id) {
+    const std::string dir = homeDir() + "/.config/cabinetos/";
+    if (id == 0 || id == ownerId()) return dir + "pin";
+    return dir + "accounts/" + std::to_string(id) + ".pin";
+}
 
 std::string trimmed(const std::string& s) {
     size_t a = 0, b = s.size();
@@ -163,7 +172,23 @@ std::string revokePath() { return homeDir() + "/.config/cabinetos/accounts/revok
 
 std::vector<Account> all() { return load().list; }
 
-int activeId() { return load().active; }
+int activeId() { return guest::signedIn() ? storage::kGuestId : load().active; }
+
+int signInId() {
+    const int id = activeId();
+    return id == storage::kGuestId ? ownerId() : id;
+}
+
+storage::User signInUser() {
+    storage::User u;
+    const std::vector<Account> list = all();
+    if (const Account* a = find(list, signInId())) {
+        u.id = a->id;
+        u.name = a->name;
+        u.avatar = a->avatar;
+    }
+    return u;
+}
 
 const Account* find(const std::vector<Account>& list, int id) {
     for (const Account& a : list) if (a.id == id) return &a;
@@ -282,6 +307,7 @@ bool remove(int id, std::string* err) {
     tokenrevoke::owe(login(id), name);
     if (!save(b, err)) return false;
     ::unlink(tokenPath(id).c_str());
+    ::unlink(pinPath(id).c_str());
     ::unlink(raPath(id).c_str());
     const std::string ra = homeDir() + "/.config/cabinetos/accounts/" + std::to_string(id) +
                            ".retroachievements";
@@ -290,6 +316,13 @@ bool remove(int id, std::string* err) {
 }
 
 bool setActive(int id, std::string* err) {
+    if (id == storage::kGuestId) {
+        // The owner first: Guest has their sign-in, and a stop between the
+        // two leaves the console theirs.
+        if (setActive(ownerId(), err) && guest::setSignedIn(true)) return true;
+        if (err && err->empty()) *err = "Guest is not on this console";
+        return false;
+    }
     Book b = load();
     if (!find(b.list, id)) {
         if (err) *err = "no account with id " + std::to_string(id);
@@ -303,10 +336,14 @@ bool setActive(int id, std::string* err) {
         return false;
     }
     b.active = id;
-    return save(b, err);
+    if (!save(b, err)) return false;
+    if (guest::setSignedIn(false)) return true;
+    if (err) *err = "could not write " + guest::bookPath();
+    return false;
 }
 
 bool setColour(int id, const std::string& colour) {
+    if (id == storage::kGuestId) return guest::setColour(colour);
     Book b = load();
     for (Account& a : b.list) {
         if (a.id != id) continue;
@@ -316,20 +353,33 @@ bool setColour(int id, const std::string& colour) {
     return false;
 }
 
+bool setSounds(int id, const std::string& sounds) {
+    if (id == storage::kGuestId) return guest::setSounds(sounds);
+    Book b = load();
+    for (Account& a : b.list) {
+        if (a.id != id) continue;
+        a.sounds = sounds;
+        return save(b, nullptr);
+    }
+    return false;
+}
+
 bool activate(int id, romm::Client& client, std::string* err) {
     if (!setActive(id, err)) return false;
-    if (!client.loadToken(tokenPath(id))) {
+    if (!signIn(id, client)) {
         if (err) *err = "account " + std::to_string(id) + "'s token would not load";
         return false;
     }
     return true;
 }
 
-bool loadActiveToken(romm::Client& client) {
-    const int id = activeId();
-    if (id <= 0) return false;
-    return client.loadToken(tokenPath(id));
+bool signIn(int id, romm::Client& client) {
+    const bool forGuest = id == storage::kGuestId;
+    if (forGuest) id = ownerId();
+    return id > 0 && client.loadToken(tokenPath(id), forGuest);
 }
+
+bool loadActiveToken(romm::Client& client) { return signIn(activeId(), client); }
 
 bool recordPairing(romm::Client& client, Paired* out, std::string* err) {
     if (out) *out = Paired{};
@@ -406,32 +456,76 @@ int ownerId() {
     return list.empty() ? 0 : list.front().id;
 }
 
-bool pinIsSet() { return !trimmed(readFile(pinPath())).empty(); }
+bool pinIsSet(int id) { return !trimmed(readFile(pinPath(id))).empty(); }
 
-bool setPin(const std::string& pin, std::string* err) {
+bool setPin(const std::string& pin, std::string* err, int id) {
     const std::string value = trimmed(pin);
+    const std::string path = pinPath(id);
     if (value.empty()) {
-        ::unlink(pinPath().c_str());
+        ::unlink(path.c_str());
         return true;
     }
-    makeDirs0700(homeDir() + "/.config/cabinetos");
-    if (!cab::writeBytes(pinPath(), value + "\n", 0600)) {
-        if (err) *err = "could not write " + pinPath();
+    makeDirs0700(path.substr(0, path.rfind('/')));
+    if (!cab::writeBytes(path, value + "\n", 0600)) {
+        if (err) *err = "could not write " + path;
         return false;
     }
     return true;
 }
 
-bool checkPin(const std::string& pin) {
-    const std::string stored = trimmed(readFile(pinPath()));
+bool checkPin(const std::string& pin, int id) {
+    const std::string stored = trimmed(readFile(pinPath(id)));
     if (stored.empty()) return false;
     return trimmed(pin) == stored;
+}
+
+static bool fourDigits(const std::string& s) {
+    return s.size() == 4 && s.find_first_not_of("0123456789") == std::string::npos;
+}
+
+static std::string forgotPinPath() { return homeDir() + "/.config/cabinetos/forgot-pin"; }
+
+std::string forgotPinCode() {
+    const std::string own = trimmed(readFile(forgotPinPath()));
+    return fourDigits(own) ? own : kForgotPinCode;
+}
+
+bool setForgotPinCode(const std::string& code, std::string* err) {
+    if (!fourDigits(code)) {
+        if (err) *err = "It has to be four digits.";
+        return false;
+    }
+    const std::string path = forgotPinPath();
+    makeDirs0700(path.substr(0, path.rfind('/')));
+    if (cab::writeBytes(path, code + "\n", 0600)) return true;
+    if (err) *err = "It could not be saved.";
+    return false;
+}
+
+int setForgotPinFlag(const std::string& code) {
+    std::string err;
+    if (!setForgotPinCode(code, &err)) {
+        std::fprintf(stderr, "Nothing changed. %s\n", err.c_str());
+        return 1;
+    }
+    if (code == kForgotPinCode)
+        std::printf("The code for a forgotten PIN is %s again, as on every console.\n",
+                    kForgotPinCode);
+    else
+        std::printf("The code for a forgotten PIN on this console is now %s. Write it down.\n"
+                    "%s no longer works. To put it back, run this again with %s.\n",
+                    code.c_str(), kForgotPinCode, kForgotPinCode);
+    return 0;
+}
+
+bool forgotPin(const std::string& code, int id) {
+    return trimmed(code) == forgotPinCode() && setPin("", nullptr, id);
 }
 
 bool forgetEveryone() {
     const std::string dir = homeDir() + "/.config/cabinetos";
     bool ok = true;
-    for (const std::string& p : {listPath(), dir + "/accounts", pinPath()})
+    for (const std::string& p : {listPath(), dir + "/accounts", pinPath(0), forgotPinPath(), guest::bookPath()})
         if (storage::exists(p) && !storage::removeEntry(p)) {
             std::fprintf(stderr, "[sign out] could not remove %s\n", p.c_str());
             ok = false;
@@ -441,13 +535,22 @@ bool forgetEveryone() {
 
 }  // namespace accounts
 
+static bool adoptGuest() {
+    if (!guest::signedIn()) return false;
+    storage::setCurrentUser(guest::user());
+    std::fprintf(stderr, "[storage] Guest\n");
+    return true;
+}
+
 // Who this console is acting as, settled before anything writes a save.
 //
 // Saves, states and the decision to keep a game all live under a person now, so
 // this is not a nicety: without an answer there is no directory to write into.
 // The answer comes from RomM's `/api/users/me` and is cached on disk, because a
-// console with no network still has to know whose saves it is holding.
+// console with no network still has to know whose saves it is holding. Guest is
+// nobody RomM knows, and its answer would name the owner, so it is not asked.
 bool adoptUser(romm::Client& client) {
+    if (adoptGuest()) return true;
     std::string err;
     if (storage::resolveCurrentUser(client, &err)) {
         std::fprintf(stderr, "[storage] user %s\n",
@@ -464,6 +567,7 @@ bool adoptUser(romm::Client& client) {
 // name and picture, from accounts.json. Switching people works offline
 // (MMagTech, 2026-10-05); /api/users/me is only how an online console checks.
 bool adoptAccountOffline(int id) {
+    if (adoptGuest()) return true;
     const std::vector<accounts::Account> known = accounts::all();
     const accounts::Account* a = accounts::find(known, id);
     if (!a) return false;

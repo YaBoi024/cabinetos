@@ -121,7 +121,7 @@ std::string refusal(const std::string& path) {
             std::fprintf(stderr, "[3ds] %s is a CIA, which has to be installed; Azahar "
                                  "installs nothing, so it is refused before the core\n",
                          path.c_str());
-            return "3DS CIA files can't be played";
+            return kCannotPlayCia;
         case Kind::Unknown:
             std::fprintf(stderr, "[3ds] %s: no 3DS header read; the core decides\n",
                          path.c_str());

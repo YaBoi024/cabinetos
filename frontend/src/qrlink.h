@@ -63,6 +63,12 @@ private:
     std::string code_;
     std::string error_;
     bool busy_ = false;
+    // FROM "Creating…" TO THE CODE: the line fades out, then what came of it
+    // fades in, the code with it. 0 while busy, 1 with the answer up.
+    design::Animated answered_;
+    // An error said after the code was up fades in too.
+    design::Animated errorIn_;
+    void answer();
     // Set while the code is one the tool made, so its patch is drawn.
     std::optional<wikiqr::Which> baked_;
     ui::QrTexture qr_;

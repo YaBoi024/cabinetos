@@ -21,6 +21,7 @@
 
 #include "CabinetPS2Host.h"
 #include "CabinetPS2Bios.h"
+#include "CabinetPS2Gun.h"
 #include "CabinetPS2Pad.h"
 
 #include <atomic>
@@ -36,6 +37,7 @@
 
 #include "common/Assertions.h"
 #include "common/Console.h"
+#include "common/Error.h"
 #include "common/FileSystem.h"
 #include "common/MemorySettingsInterface.h"
 #include "common/Path.h"
@@ -44,6 +46,7 @@
 
 #include "pcsx2/PrecompiledHeader.h"
 #include "pcsx2/Achievements.h"
+#include "pcsx2/CDVD/CDVDcommon.h"
 #include "pcsx2/GS.h"
 #include "pcsx2/GS/Renderers/Common/GSDevice.h"
 #include "pcsx2/Host.h"
@@ -61,8 +64,10 @@
 #include "pcsx2/MTGS.h"
 #include "pcsx2/Patch.h"
 #include "pcsx2/PerformanceMetrics.h"
+#include "pcsx2/SaveState.h"
 #include "pcsx2/SIO/Pad/Pad.h"
 #include "pcsx2/SIO/Pad/PadDualshock2.h"
+#include "pcsx2/SIO/Sio.h"
 #include "pcsx2/VMManager.h"
 
 // libX11's one call this layer makes, declared by hand: Xlib.h defines `None`,
@@ -127,6 +132,32 @@ namespace
 	// every frame. Served by the GS thread's next present, or while paused by
 	// the CPU thread queueing the readback onto the GS thread.
 	std::atomic<bool> s_capture_requested{false};
+
+	// The save state (#872) or the disc (#871) asked for, one at a time: set by
+	// the frontend's thread, taken by the CPU thread, which fills in the result.
+	enum class Ask
+	{
+		SaveState,
+		LoadState,
+		ChangeDisc,
+	};
+	struct Request
+	{
+		Ask ask = Ask::SaveState;
+		std::string path; // the state's file; empty for ChangeDisc
+		std::string disc; // the disc to put in; empty for none
+		bool waiting = false; // asked for and not yet taken
+		bool done = false;
+		CabinetPS2::Result result = CabinetPS2::Result::Failed;
+	};
+	std::mutex s_request_lock;
+	std::condition_variable s_request_done;
+	Request s_request;
+	// Frames still to run after a load before the game is held. A state brings
+	// back the console's memory and not the picture on the screen, so a game
+	// held at once is held on black. CPU thread only.
+	constexpr int kFramesToAPicture = 4;
+	int s_frames_to_hold = 0;
 
 	std::atomic<bool> s_stop_requested{false};
 	std::atomic<bool> s_paused{false};
@@ -273,7 +304,16 @@ std::optional<WindowInfo> Host::AcquireRenderWindow(bool recreate_window)
 	// picture every frame and BeginPresentFrame below reads it back for the
 	// frontend to draw in its own window; "surfaceless" means only that there
 	// is nowhere for PCSX2 to present it to.
+	//
+	// WITH A SIZE, though nothing is shown at it: PCSX2 places its picture in
+	// a window of this size by its own rule (CalculateDrawDstRect, every
+	// frame), and a light gun's aim is a place in that picture
+	// (CabinetPS2Gun.cpp). At 0 by 0 there is no picture, and every shot is
+	// off it. Nothing else reads it here: the readback asks for the GS's own
+	// size, and every message PCSX2 would draw at it is off.
 	wi.type = WindowInfo::Type::Surfaceless;
+	wi.surface_width = 640;
+	wi.surface_height = 480;
 	return wi;
 }
 
@@ -410,18 +450,107 @@ void Host::RunOnCPUThread(std::function<void()> function, bool block /* = false 
 	function();
 }
 
+// The state or the disc asked for, served on the CPU thread, between frames or
+// while paused, where pcsx2-qt does it too (EmuThread::saveState, changeDisc).
+// True when a state was loaded.
+static bool ServeRequest()
+{
+	Ask ask;
+	std::string path, disc;
+	{
+		std::lock_guard<std::mutex> lock(s_request_lock);
+		if (!s_request.waiting)
+			return false;
+		s_request.waiting = false;
+		ask = s_request.ask;
+		path = s_request.path;
+		disc = s_request.disc;
+	}
+
+	CabinetPS2::Result result = CabinetPS2::Result::Done;
+	std::string why;
+	const std::string disc_before = CDVDsys_GetFile(CDVDsys_GetSourceType());
+	// THE CARD FIRST, FOR A DISC AS FOR A STATE (#871): ChangeDisc closes the
+	// memory card and opens it again (FileMcd_Reopen).
+	if (MemcardBusy::IsBusy())
+	{
+		result = CabinetPS2::Result::CardBusy;
+		why = "the memory card is busy";
+	}
+	// PCSX2 opens the tray and closes it itself, over some seconds of play,
+	// and puts the old disc back when the new one will not open. A state's own
+	// disc goes in before the state, whose drive is then ready at once.
+	else if (!disc.empty() && !VMManager::ChangeDisc(CDVD_SourceType::Iso, disc))
+	{
+		result = CabinetPS2::Result::Failed;
+		why = "PCSX2 would not open " + disc;
+	}
+	else if (ask == Ask::SaveState)
+	{
+		VMManager::SaveState(path.c_str(), false, false, [&](const std::string& error) {
+			result = CabinetPS2::Result::Failed;
+			why = error;
+		});
+	}
+	else if (ask == Ask::LoadState)
+	{
+		// NOT VMManager::LoadState, which restarts the game when it refuses a
+		// state. This checks the state's format first and leaves the game be.
+		Error error;
+		if (SaveState_UnzipFromDisk(path, &error))
+		{
+			s_paused.store(true);
+			s_frames_to_hold = kFramesToAPicture;
+		}
+		else
+		{
+			result = CabinetPS2::Result::Failed;
+			why = error.GetDescription();
+			// The game goes on, so it goes on with the disc it had.
+			if (!disc.empty() && !VMManager::ChangeDisc(CDVD_SourceType::Iso, disc_before))
+				why += "; and PCSX2 would not open " + disc_before + " again";
+		}
+	}
+	if (result != CabinetPS2::Result::Done)
+		std::fprintf(stderr, "[ps2] %s: %s\n",
+			ask == Ask::SaveState ? "state not saved" :
+			ask == Ask::LoadState ? "state not loaded" :
+									"disc not changed",
+			why.c_str());
+
+	{
+		std::lock_guard<std::mutex> lock(s_request_lock);
+		s_request.result = result;
+		s_request.done = true;
+	}
+	s_request_done.notify_all();
+	return ask == Ask::LoadState && result == CabinetPS2::Result::Done;
+}
+
 void Host::PumpMessagesOnCPUThread()
 {
 	// The one place the emulator gives the frontend the CPU thread between
 	// frames. The frame limit is enforced here rather than by counting from
 	// outside, because this is the only point at which stopping is safe.
-	CabinetPS2::ApplyPads();
+	CabinetPS2::ApplyPads(s_config.multitap);
+	CabinetPS2::ApplyGuns();
 	if (s_config.stop_after != 0 && s_frames.load() >= s_config.stop_after)
 		s_stop_requested.store(true);
 
 	if (s_stop_requested.load() && VMManager::GetState() == VMState::Running)
 	{
 		VMManager::SetState(VMState::Stopping);
+		return;
+	}
+
+	// The frame that just ran is not the loaded state's, and the few after it
+	// are only for the picture, so none is one to award anything on.
+	if (ServeRequest())
+		return;
+	if (s_frames_to_hold > 0)
+	{
+		if (--s_frames_to_hold == 0 && s_paused.load())
+			VMManager::SetState(VMState::Paused);
 		return;
 	}
 
@@ -563,6 +692,7 @@ static bool RunOnCPUThread(const CabinetPS2::Config& config, std::string* error)
 	// A game left from the pause menu was paused when it stopped; the next
 	// one must not start that way.
 	s_paused.store(false);
+	s_frames_to_hold = 0;
 	s_widescreen_patch.store(false);
 	s_frames.store(0);
 	s_dumped = 0;
@@ -754,19 +884,26 @@ static bool RunOnCPUThread(const CabinetPS2::Config& config, std::string* error)
 	// which has no analogue mode. PCSX2 makes a new pad whenever a port's
 	// type changes (LoadConfig in SIO/Pad/Pad.cpp), so a port goes back to a
 	// DualShock 2 at the next game without a guitar.
-	for (u32 port = 0; port < 2; port++)
+	//
+	// FOUR PLAYERS THROUGH A MULTITAP IN EACH PORT (frontend/src/multitap.h):
+	// each player's slots are CabinetPS2Slots.h's, and without the taps these
+	// are the settings of before, key for key. PCSX2 makes a port's pads
+	// again when its tap goes in or out (LoadConfig), so the next game
+	// without them has players 1 and 2 in ports 1 and 2 again.
+	for (const CabinetPS2::PadSetting& s : CabinetPS2::PadSettings(config.multitap, config.guitar,
+			 Pad::GetControllerInfo(Pad::ControllerType::Guitar)->name))
 	{
-		const std::string section = fmt::format("Pad{}", port + 1);
-		if (config.guitar[port])
-		{
-			s_settings.SetStringValue(section.c_str(), "Type",
-				Pad::GetControllerInfo(Pad::ControllerType::Guitar)->name);
-			continue;
-		}
-		s_settings.SetStringValue(section.c_str(), "Type", "DualShock2");
-		s_settings.SetBoolValue(section.c_str(), "AnalogLight", true);
-		s_settings.SetBoolValue(section.c_str(), "AnalogAuto", true);
+		if (s.boolean)
+			s_settings.SetBoolValue(s.section.c_str(), s.key.c_str(), s.flag);
+		else
+			s_settings.SetStringValue(s.section.c_str(), s.key.c_str(), s.text.c_str());
 	}
+	if (config.multitap)
+		std::fprintf(stderr, "[ps2] a multitap in each port: players 1 to 4 in 1A to 1D, players 2 to 4 in 2A to 2C as well\n");
+
+	// A GUNCON 2 IN EACH USB PORT WITH A GUN (CabinetPS2Gun.cpp), and none in
+	// any other: SetDefaultSettings above left both ports empty.
+	CabinetPS2::PutGunsInPorts(s_settings, config.gun);
 
 	s_settings.SetBoolValue("EmuCore", "EnableFastBoot", config.fast_boot);
 
@@ -839,9 +976,10 @@ static bool RunOnCPUThread(const CabinetPS2::Config& config, std::string* error)
 				// from here, the thread that may feed it.
 				if (s_capture_requested.exchange(false))
 					MTGS::RunOnGSThread(ReadBackFrame);
+				const bool loaded = ServeRequest();
 				if (s_stop_requested.load())
 					VMManager::SetState(VMState::Stopping);
-				else if (!s_paused.load())
+				else if (loaded || !s_paused.load())
 					VMManager::SetState(VMState::Running);
 				else
 					std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -980,6 +1118,41 @@ bool CabinetPS2::CaptureFrame(unsigned timeout_ms)
 	}
 	s_capture_requested.store(false);
 	return false;
+}
+
+static CabinetPS2::Result AskCpuThread(Ask ask, const std::string& path, const std::string& disc, unsigned timeout_ms)
+{
+	if (!s_running.load())
+		return CabinetPS2::Result::Failed;
+	std::unique_lock<std::mutex> lock(s_request_lock);
+	s_request = {ask, path, disc, true, false, CabinetPS2::Result::Failed};
+	if (!s_request_done.wait_for(lock, std::chrono::milliseconds(timeout_ms), [] { return s_request.done; }))
+	{
+		// Not taken yet, it never will be; taken, it is waited for, since the
+		// CPU thread is at the file.
+		if (s_request.waiting)
+		{
+			s_request.waiting = false;
+			return CabinetPS2::Result::Failed;
+		}
+		s_request_done.wait(lock, [] { return s_request.done; });
+	}
+	return s_request.result;
+}
+
+CabinetPS2::Result CabinetPS2::SaveStateTo(const std::string& path, unsigned timeout_ms)
+{
+	return AskCpuThread(Ask::SaveState, path, "", timeout_ms);
+}
+
+CabinetPS2::Result CabinetPS2::LoadStateFrom(const std::string& path, const std::string& disc, unsigned timeout_ms)
+{
+	return AskCpuThread(Ask::LoadState, path, disc, timeout_ms);
+}
+
+CabinetPS2::Result CabinetPS2::ChangeDisc(const std::string& disc, unsigned timeout_ms)
+{
+	return disc.empty() ? Result::Failed : AskCpuThread(Ask::ChangeDisc, "", disc, timeout_ms);
 }
 
 void CabinetPS2::RequestStop()

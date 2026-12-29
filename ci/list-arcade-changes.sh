@@ -7,8 +7,10 @@
 #
 # WHAT MAKES THE CATALOGUES: cores/arcade-sets.sh itself, the arcade cores'
 # arms in cores/build-core.sh (their pins), cores/fetch-mame.sh (MAME 0.289's
-# -listxml), cores/build-sm2emu.sh (sm2-emu's pin) and cores/build-supermodel.sh
-# (Supermodel's). When none of it
+# -listxml), cores/build-sm2emu.sh (sm2-emu's pin), cores/build-supermodel.sh
+# (Supermodel's), cores/build-xemu-chihiro.sh (xemu-chihiro's),
+# build_files/install-linuxloader.sh (Linux Loader's) and
+# cores/build-windowsarcadeloader.sh (windowsarcadeloader's). When none of it
 # differs from the base, it says so and stops. Otherwise it makes every
 # catalogue at the base and here, and asks
 # the frontend this run compiled, with this pull request's rule, which
@@ -28,7 +30,8 @@ set -euo pipefail
 
 BASE="${1:?usage: ci/list-arcade-changes.sh <base commit>}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CORES=(flycast fbneo_libretro mame2003_plus sm2emu supermodel mame_libretro)
+CORES=(flycast fbneo_libretro mame2003_plus sm2emu supermodel xemu-chihiro linuxloader
+       windowsarcadeloader mame_libretro)
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 git -C "${ROOT}" cat-file -e "${BASE}^{commit}" 2>/dev/null ||
@@ -45,6 +48,10 @@ inputs() {
     git -C "${ROOT}" show "${rev}:cores/fetch-mame.sh" 2>/dev/null | grep '^LISTXML_' || true
     git -C "${ROOT}" show "${rev}:cores/build-sm2emu.sh" 2>/dev/null | grep -E '^(REPO|COMMIT)=' || true
     git -C "${ROOT}" show "${rev}:cores/build-supermodel.sh" 2>/dev/null | grep -E '^(REPO|COMMIT)=' || true
+    git -C "${ROOT}" show "${rev}:cores/build-xemu-chihiro.sh" 2>/dev/null | grep -E '^(REPO|COMMIT)=' || true
+    git -C "${ROOT}" show "${rev}:build_files/install-linuxloader.sh" 2>/dev/null |
+        grep -E '^readonly LINUXLOADER_(REPO|COMMIT)=' || true
+    git -C "${ROOT}" show "${rev}:cores/build-windowsarcadeloader.sh" 2>/dev/null | grep -E '^(REPO|COMMIT)=' || true
 }
 
 if [[ "$(inputs "${BASE}" | sha256sum)" == "$(inputs HEAD | sha256sum)" ]]; then

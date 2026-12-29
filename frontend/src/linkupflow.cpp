@@ -17,6 +17,7 @@
 std::vector<screens::SettingsRow> App::linkupRows() {
     using K = screens::SettingsRow::Kind;
     std::vector<screens::SettingsRow> rows;
+    if (storage::currentUser().guest()) return rows;
     // Greyed with the rest of Streaming while a device streams (App::buildSettings).
     const bool streaming = linkupInUse();
     rows.push_back({streaming ? K::Disabled : K::Toggle, SetLinkUp, "LinkUp", "", linkUp.on ? "On" : "Off"});
@@ -105,45 +106,6 @@ void App::linkupAskCode(std::string address, const std::string& typed) {
         linkupPairingLeft = 1.2f;
         menuNotice.say("Pairing\xE2\x80\xA6", Tone::Busy);
     };
-}
-
-// Before the frame is drawn (frame.cpp), which is what the picture rule needs (linkupsession.cpp).
-void App::tickLinkUp(float dt) {
-    tickLinkUpLive(dt);
-    if (linkupWaitEndsIn > 0.0f) {
-        linkupWaitEndsIn -= dt;
-        linkupPlay.setFade(design::easeInOut((linkupWaitEndsIn - kWaitEndsGap) / kWaitEndsFade));
-        if (linkupWaitEndsIn <= 0.0f && linkupWaitEndsThen) {
-            const auto then = std::move(linkupWaitEndsThen);
-            linkupWaitEndsThen = nullptr;
-            then();
-        }
-    }
-    if (linkupPairingLeft > 0.0f) {
-        linkupPairingLeft -= dt;
-        if (linkupPairingLeft <= 0.0f) {
-            if (linkupGallery) {
-                linkUp.paired = true;
-                linkUp.server = linkupPairingAddress;
-                linkUp.instead.clear();
-                refreshLinkUpScreen();
-                buildSettings();
-                menuNotice.text.clear();
-            } else {
-                // Nothing came back at all: the program never got as far as asking.
-                linkupPairingCode.clear();
-                menuNotice.say("Can't reach that server", Tone::Problem);
-                if (!linkUp.paired) linkupWantProgram(false);
-            }
-        }
-    }
-    if (linkupNextOpen) {
-        linkupNextLeft -= dt;
-        if (linkupNextLeft <= 0.0f) linkupNextRanOut();
-    }
-    // Backed out of the Library without picking: the pick is over.
-    if (linkUp.picking && here() != Screen::Library && here() != Screen::Grid) linkupEndPick();
-    linkupGalleryTick(dt);
 }
 
 // The same server at a new address needs no new code: the console remembers its key. The program

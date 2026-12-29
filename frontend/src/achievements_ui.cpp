@@ -2,6 +2,7 @@
 // and its age (#74) (#398, restructure batch e).
 
 #include "app.h"
+#include "look.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -132,8 +133,8 @@ void App::drawRaToast(float sc) {
         fill.a = 0.80f * ta;
         ui::Rect card{x, y, w, kH, 20.0f, fill};
         card.border = 1.5f;
-        card.borderColor = ui::Color::white(0.14f * ta);
-        card.edgeLight = ui::Color::white(0.18f * ta);
+        card.borderColor = ui::Color::white(look::sheen(0.14f * ta));
+        card.edgeLight = ui::Color::white(look::sheen(0.18f * ta));
         card.shadowBlur = 18.0f;
         card.shadowOffsetY = 6.0f;
         card.shadowColor = ui::Color::black(0.40f * ta);

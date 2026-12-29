@@ -5,9 +5,9 @@
 // snapshot gives each save and state (contentHash), and a game's channels
 // written in RomM's own form for the copy the console keeps of them
 // (channelsJson, read back by readChannels; savemirror.h). The words are in
-// romm_types.h. Its own file because it is a job of its own: the old save
-// and state requests stay in romm_playdata.cpp until the console stops
-// making them.
+// romm_types.h. Its own file because it is a job of its own: saves and
+// states go up only inside a snapshot, and romm_playdata.cpp keeps only the
+// requests that list and fetch them.
 //
 // FOLLOWS RomM'S CODE AT 5.5.0-alpha.2, NOT A DOCUMENT. RomM's documentation
 // (rommapp/docs) still describes 5.4's sync by slot, so every field and
@@ -15,7 +15,7 @@
 // `endpoints/responses/snapshots.py` and `handler/snapshots/write.py` at that
 // tag, and recorded from the write-test RomM (romm_snapshots_test.cpp).
 // Checked against RomM's own pages when they come
-// (docs/ARCHITECTURE.md, section 8).
+// (docs/reference/other-projects.md).
 //
 // WHAT A PUSH CAN BE ANSWERED (`push_snapshot`, `_respond`):
 //   201  made: the snapshot is the channel's new current.
@@ -30,7 +30,8 @@
 //        and the push is not; nothing was written. The console never
 //        approves that downgrade (#346, decision 10).
 //   Anything else (404 for a game or channel this person cannot see, 422
-//   for a hash the bytes do not match, naming that part) is refused, and
+//   for a hash the bytes do not match, naming that part, or for a channel
+//   not on the file the push names, under `rom_file_id`) is refused, and
 //   nothing was written.
 
 #include "romm.h"
@@ -134,13 +135,12 @@ std::string fromCp437(const std::string& bytes) {
 // central directory does not hold. A name is what RomM's zipfile makes of
 // it: the zip's bytes as UTF-8 when the zip marks the name so, and as CP437
 // when it does not (a Shift-JIS name, say), whatever libarchive would make
-// of them. libarchive gives each name as the bytes the zip holds
-// (cab::Utf8Names), and the central directory says which were marked
-// (cab::zipNameMarks).
+// of them. libarchive gives each name as the bytes the zip holds (the
+// program reads names as UTF-8, main.cpp), and the central directory says
+// which were marked (cab::zipNameMarks).
 bool zipHash(const std::vector<uint8_t>& bytes, std::string* out) {
     std::map<std::string, bool> marks;
     if (!cab::zipNameMarks(bytes, &marks)) return false;
-    const cab::Utf8Names names;
     struct archive* a = archive_read_new();
     if (!a) return false;
     archive_read_support_format_zip(a);
@@ -529,13 +529,17 @@ void readPushAnswer(long status, const std::string& body, PushAnswer* out) {
     }
     // A part whose bytes RomM could not hash to the manifest's value:
     // {"detail":{"manifest":"<part> does not hash to the manifest's value"}}.
+    // A channel not on the file the push names, under the field it names:
+    // {"detail":{"rom_file_id":"the channel belongs to another game"}}.
     std::string unhashed;
+    bool wrongFile = false;
     if (object && status == 422) {
         static const std::string kTail = " does not hash to the manifest's value";
         const std::string said = jstr(jobj(root, "detail"), "manifest");
         if (said.size() > kTail.size() &&
             said.compare(said.size() - kTail.size(), kTail.size(), kTail) == 0)
             unhashed = said.substr(0, said.size() - kTail.size());
+        wrongFile = !jstr(jobj(root, "detail"), "rom_file_id").empty();
     }
     if (root) json_object_put(root);
     if (!read) {
@@ -544,6 +548,7 @@ void readPushAnswer(long status, const std::string& body, PushAnswer* out) {
         out->missing.clear();
         out->detail = body.substr(0, 180);
         out->unhashed = unhashed;
+        out->wrongFile = wrongFile;
     }
 }
 

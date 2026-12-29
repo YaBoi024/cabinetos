@@ -4,6 +4,7 @@
 
 #include "accountpanel.h"
 
+#include "look.h"
 #include "panels.h"
 #include "screenparts.h"
 #include "sound.h"
@@ -31,6 +32,7 @@ int AccountScreen::firstSelectable() const {
 
 void AccountScreen::open() {
     slot_ = firstSelectable();
+    left_.reset(slot_);
     notice_.clear();
     appear_.retarget(0.0f, 0.0f);
     appear_.retarget(1.0f, 0.24f);
@@ -41,6 +43,7 @@ void AccountScreen::setNotice(std::string s) { notice_ = std::move(s); }
 
 void AccountScreen::tick(float dt) {
     focus_.tick(dt);
+    left_.track(slot_, dt);
     appear_.tick(dt);
 }
 
@@ -133,11 +136,11 @@ void AccountScreen::draw(Ctx& c) {
         c.r.draw(lift);
     }
     c.r.drawGlass(ui::Rect{x, top, w, bodyH * a, design::kRowRadius, ui::Color::white(0)},
-                  design::kRegularMaterialBlur, ui::Color::white(0.18f * a));
+                  design::kRegularMaterialBlur, ui::Color::white(look::sheen(0.18f * a)));
     {
         ui::Rect edge{x, top, w, bodyH * a, design::kRowRadius, ui::Color::white(0)};
         edge.border = design::kOverlayPanelBorder;
-        edge.borderColor = ui::Color::white(design::kOverlayPanelBorderAlpha * 1.4f * a);
+        edge.borderColor = ui::Color::white(look::sheen(design::kOverlayPanelBorderAlpha * 1.4f * a));
         c.r.draw(edge);
     }
 
@@ -145,11 +148,13 @@ void AccountScreen::draw(Ctx& c) {
 
     for (int i = 0; i < rows; ++i) {
         const bool on = (i == slot_);
-        const float f = on ? focus_.value() : 0.0f;
+        const float f = on ? focus_.value() : left_.of(i);
         // THE FOCUSED ROW AT THE DESIGN SYSTEM'S FOCUSED TINT, grown a little,
         // and the others' names dimmed. It was a 20% wash on a panel already
         // tinted 10%, with every name equally bright. MMagTech, 2026-09-24:
         // *"a bit too dim and i cant make out who is selected if anything"*.
+        // The box keeps its strength in Dark, as every box on a panel does
+        // (panels.h, menuButton).
         const float gs = 1.0f + f * (design::kRowFocusScale - 1.0f);
         const float rw0 = w - 16.0f;
         const float rw = rw0 * gs, rh = rowH * gs;
@@ -164,7 +169,7 @@ void AccountScreen::draw(Ctx& c) {
             // bolted underneath it.
             const float dx = x + 20.0f, dy = y + (rowH - discD) * 0.5f;
             c.r.draw(ui::Rect{dx, dy, discD, discD, discD * 0.5f,
-                              ui::Color::white(0.14f * a)});
+                              ui::Color::white(look::sheen(0.14f * a))});
             const float pw = c.text.measure("+", rowStyle, c.sc);
             c.text.draw(c.r, "+", dx + (discD - pw) * 0.5f,
                         dy + (discD - c.text.lineHeight(rowStyle, c.sc)) * 0.5f +
@@ -180,28 +185,9 @@ void AccountScreen::draw(Ctx& c) {
         }
 
         const AccountRow& row = rows_[i];
-        // The disc is drawn either way: the ground under a picture with
-        // transparency, and the fallback when there is none. Same rule as the
-        // chip in the bar, and the same reason.
         const float dx = x + 24.0f, dy = y + (rowH - discD) * 0.5f;
-        c.r.draw(ui::Rect{dx, dy, discD, discD, discD * 0.5f, ui::Color::white(0.22f * a)});
-        const ui::Image* face = nullptr;
-        if (!row.avatar.empty()) {
-            const ui::Image& img = c.images.get(row.avatar);
-            if (img.ready) face = &img;
-        }
-        if (face) {
-            ui::drawImage(c.r, *face, dx, dy, discD, discD, ui::Fit::Fill,
-                          face->fade * a, discD * 0.5f);
-        } else if (!row.name.empty()) {
-            const std::string initial(1, static_cast<char>(std::toupper(
-                static_cast<unsigned char>(row.name[0]))));
-            const float iw = c.text.measure(initial, rowStyle, c.sc);
-            c.text.draw(c.r, initial, dx + (discD - iw) * 0.5f,
-                        dy + (discD - c.text.lineHeight(rowStyle, c.sc)) * 0.5f +
-                            c.text.ascent(rowStyle, c.sc),
-                        rowStyle, ui::Color::white(0.85f * a), c.sc);
-        }
+        drawFace(c.r, c.text, c.images, c.sc, row.name, row.avatar, dx, dy, discD, rowStyle,
+                 ui::Color::white(look::sheen(0.22f * a)), ui::Color::white(0.85f * a), a);
 
         c.text.draw(c.r, row.name, dx + discD + 14.0f,
                     y + (rowH - c.text.lineHeight(rowStyle, c.sc)) * 0.5f +
