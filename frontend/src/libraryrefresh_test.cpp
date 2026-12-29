@@ -1,6 +1,7 @@
 // `--library-refresh-test` (#730, libraryrefresh.h): when a read may start,
 // where Home's highlight goes after one, and the lists built again as the
-// light guns (#575) and the Wii Remotes (#781) come and go, with no server.
+// light guns (#575) and the Wii Remotes (#781) come and go, with no server; and
+// Recent kept full as they do (#896), against a stand-in RomM (romm_standin.h).
 // Its own file because the cases are twice the length of what they test
 // (docs/decisions/2026-12-12-a-test-moves-when-it-crowds-its-file.md).
 
@@ -24,9 +25,12 @@
 #include "fileio.h"
 #include "lightgun.h"
 #include "players.h"
+#include "romm_standin.h"
 #include "storage.h"
 #include "timewords.h"
+#include "wii.h"
 #include "wiiremote.h"
+#include "xex.h"
 
 using namespace design;   // NOLINT: the design system's names (design.h, motion.h, card.h)
 
@@ -114,6 +118,182 @@ const screens::Tile* tileOf(const std::vector<screens::Tile>& list, const char* 
 int cardOf(const Library& lib, int id) {
     const auto it = lib.byRomId.find(id);
     return it == lib.byRomId.end() ? -1 : it->second;
+}
+
+// ---- Recent kept full (#896) ----------------------------------------------
+
+// What was played, newest first, a letter a game: `n` NES and `s` SNES, which
+// always play; `g` a light-gun game, `w` one that needs a Wii Remote, `k` one
+// that needs a Kinect; `j` one on a system this console does not play. The
+// first is RomM's game `from`.
+std::vector<rommstandin::Rom> played(const std::string& kinds, int from) {
+    std::vector<rommstandin::Rom> out;
+    for (size_t i = 0; i < kinds.size(); ++i) {
+        const int id = from + static_cast<int>(i), hour = 24 * 28 - 1 - static_cast<int>(i);
+        char at[40];
+        std::snprintf(at, sizeof at, "2026-11-%02dT%02d:00:00+00:00", 1 + hour / 24, hour % 24);
+        rommstandin::Rom r{id, 1, std::string(1, kinds[i]) + std::to_string(i), false, at, ""};
+        switch (kinds[i]) {
+            case 's': r.system = 2; break;
+            case 'g': r.system = 3; r.file = "opwolf.zip"; break;
+            case 'w': r.system = 4; wii::rememberCode(id, "RSPE"); break;
+            case 'k': r.system = 5; cab::xex::rememberKinectTitle(id, "4D5308A4"); break;
+            case 'j': r.system = 6; break;
+            default: break;
+        }
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
+// A row as those letters, and the same games by name.
+std::string kindsOf(const Library& lib, const std::vector<int>& row) {
+    std::string out;
+    for (const int i : row) out += lib.cards[static_cast<size_t>(i)].title.substr(0, 1);
+    return out;
+}
+
+// Whether every game on `now` that was not on `was` had its cover asked for.
+bool coversAhead(const std::vector<int>& was, const std::vector<int>& now,
+                 const std::vector<int>& ahead) {
+    return std::all_of(now.begin(), now.end(), [&](int i) {
+        return std::count(was.begin(), was.end(), i) || std::count(ahead.begin(), ahead.end(), i);
+    });
+}
+
+template <typename Check>
+void recentStaysFull(const Check& check, const storage::User& me) {
+    const std::string sixteen(16, 'n');
+    rommstandin::StandIn romm;
+    romm.systems = {{1, "nes", "NES"}, {2, "snes", "SNES"},      {3, "arcade", "Arcade"},
+                    {4, "wii", "Wii"}, {5, "xbox360", "Xbox 360"}, {6, "jaguar", "Jaguar"}};
+    romm::Client client;
+    std::string err;
+    if (!romm.open() || !client.setAddress("http://127.0.0.1:" + std::to_string(romm.port), &err)) {
+        check(false, "a stand-in RomM on loopback");
+        romm.close();
+        return;
+    }
+    // A LIGHT GUN THAT CAN BE PLUGGED IN, and is nobody's during a stream, as
+    // lightgun::playable says. No Kinect and no Remote is here in the test.
+    static bool gun;
+    gun = false;
+    arcadematch::setGunReady([](const char*) { return gun && !players::streaming(); });
+    int from = 1000;
+    auto load = [&](const std::string& kinds, int failsFrom = -1) {
+        romm.roms = played(kinds, from);
+        from += 1000;
+        romm.recentAsked = 0;
+        romm.recentFailsFrom = failsFrom;
+        return loadLibrary(client, me);
+    };
+
+    {
+        const Library lib = load(sixteen + sixteen);
+        check(kindsOf(lib, lib.shelf) == sixteen && romm.recentAsked == 1 && lib.recentNext.empty(),
+              "the last sixteen all play whatever is plugged in: RomM is asked once, as before");
+    }
+    {
+        Library lib = load("kkkkwwwwggggnnnn" + sixteen);
+        check(kindsOf(lib, lib.shelf) == sixteen && romm.recentAsked == 2 &&
+                  lib.heroIndex == cardOf(lib, from - 1000 + 12),
+              "mostly Kinect, Wii Remote and light-gun games: older ones fill the row to sixteen");
+        check(kindsOf(lib, lib.recentAll).substr(0, 16) == "kkkkwwwwggggnnnn",
+              "and the ones that wait keep their places");
+        const std::vector<int> was = lib.shelf;
+        romm.recentAsked = 0;
+        const LibraryRead read = readLibrary(client, askAgain(lib, me));
+        const std::vector<const romm::Game*> row = recentRow(read.recent, {});
+        check(read.recent.size() == 32 && row.size() == 16 && row.front()->name == "n12" &&
+                  row.back()->name == "n27",
+              "a read waits for the covers the row will show, not for the ones behind them");
+        check(putLibrary(lib, read, me).said.empty() && lib.shelf == was && romm.recentAsked == 2,
+              "read again, it is as full");
+    }
+    {
+        gun = true;
+        Library lib = load("ngknwngnnngnnnnn" + sixteen);
+        const std::vector<int> before = lib.shelf, beforeNext = lib.recentNext;
+        check(kindsOf(lib, before) == "ngnngnnngnnnnnnn" && romm.recentAsked == 2,
+              "with a gun in, its games are in their places");
+        romm.recentAsked = 0;
+        players::setStreaming(true);
+        check(showPlayable(lib) && kindsOf(lib, lib.shelf) == sixteen && romm.recentAsked == 0,
+              "a stream starts: they go, older ones take the places at once, and nothing is read");
+        check(coversAhead(before, lib.shelf, beforeNext), "every one with its cover loaded ahead");
+        const std::vector<int> streaming = lib.shelf, streamingNext = lib.recentNext;
+        gun = false;
+        const bool went = showPlayable(lib);
+        gun = true;
+        check(!went && !showPlayable(lib) && lib.shelf == streaming,
+              "a gun unplugged or plugged in during it changes nothing");
+        players::setStreaming(false);
+        check(showPlayable(lib) && lib.shelf == before,
+              "and after it every game is back in its own place");
+        check(coversAhead(streaming, before, streamingNext) && romm.recentAsked == 0,
+              "their covers loaded ahead too, and still nothing read");
+        gun = false;
+        check(showPlayable(lib) && kindsOf(lib, lib.shelf) == sixteen, "the gun going does the same");
+    }
+    {
+        const Library lib = load("kknwnjn");
+        check(kindsOf(lib, lib.shelf) == "nnn" && romm.recentAsked == 1,
+              "fewer than sixteen ever played: the ones there are, asked for once");
+    }
+    {
+        const Library lib = load(std::string(10, 'j') + "nnnnnn" + sixteen);
+        check(kindsOf(lib, lib.shelf) == sixteen && romm.recentAsked == 2,
+              "games on a system this console does not play take no places");
+    }
+    {
+        const Library lib = load(std::string(95, 'k') + "n" + sixteen);
+        check(kindsOf(lib, lib.shelf) == "n" && romm.recentAsked == kRecentAsks &&
+                  lib.recentAll.size() == 96 && lib.recentNext.size() == kRecentNext,
+              "only Kinect games for a long time: RomM is asked six times and no more");
+    }
+    {
+        romm.roms = played("kkkkkkkknnnnnnnn" + sixteen, from);
+        from += 1000;
+        romm.recentFailsFrom = 16;
+        LibraryAsk ask;
+        ask.who = me;
+        const LibraryRead read = readLibrary(client, ask);
+        Library lib;
+        putLibrary(lib, read, me);
+        check(read.gotRecent && read.failed.rfind("older play history", 0) == 0 &&
+                  kindsOf(lib, lib.shelf) == "nnnnnnnn",
+              "an older part that does not come: the row has what did, and the log says so");
+        romm.recentFailsFrom = -1;
+        putLibrary(lib, readLibrary(client, askAgain(lib, me)), me);
+        check(kindsOf(lib, lib.shelf) == sixteen, "and the next read fills it");
+    }
+    {
+        hiddensystems::keep(me, {{"snes", "SNES"}});
+        Library lib = load("snksnnnnsnnnnwnn" + sixteen);
+        check(kindsOf(lib, lib.shelf) == sixteen && romm.recentAsked == 3,
+              "with a system hidden as well, sixteen from the ones that show");
+        check(std::none_of(lib.recentNext.begin(), lib.recentNext.end(),
+                           [&](int i) { return kindsOf(lib, {i}) == "s"; }),
+              "and no cover of a hidden one is loaded ahead");
+        hiddensystems::hide(lib, {});
+        check(kindsOf(lib, lib.shelf) == "snsnnnnsnnnnnnnn", "brought back, its games are in their places");
+        lib = load(std::string(100, 's') + sixteen);
+        check(kindsOf(lib, lib.shelf) == sixteen && romm.recentAsked == 2,
+              "and however long only a hidden one was played, the others are the next asked for");
+        hiddensystems::keep(me, {});
+    }
+    {
+        Library lib = load("nswgk");
+        auto needs = [&](size_t i) {
+            return catalog::needsAccessory(lib.games[static_cast<size_t>(lib.recentAll[i])]);
+        };
+        const bool without = !needs(0) && !needs(1) && needs(2) && needs(3) && needs(4);
+        gun = true;
+        check(lib.recentAll.size() == 5 && without && needs(3),
+              "what needs a Remote, a gun or a Kinect says so with one here or not");
+    }
+    arcadematch::setGunReady(nullptr);
+    romm.close();
 }
 
 }  // namespace
@@ -738,6 +918,14 @@ int test() {
         check(s.focusedTile() == -1 && s.visible().empty() && s.tab() == 1,
               "and no collections at all gives it to the switcher");
     }
+
+    // ---- Recent kept full -------------------------------------------------
+    // Dolphin's core and Xenia's two builds, so Wii and Xbox 360 games play.
+    if (const catalog::Coverage c = catalog::coverageFor(platform(1, "wii", "Wii", 1)); c.core)
+        cab::writeBytes(coreDir + "/" + catalog::coreFileName(c.core), std::string("core"));
+    setenv("CABINETOS_BINARY_xenia", "/bin/sh", 1);
+    setenv("CABINETOS_BINARY_xenia-kinect", "/bin/sh", 1);
+    recentStaysFull(check, me);
 
     storage::removeEntry(root);
     std::printf("%s\n", failures ? "library refresh test: FAILED" : "library refresh test: passed");

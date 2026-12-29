@@ -485,6 +485,12 @@ Coverage coverageFor(const romm::Game& g) {
     return c;
 }
 
+bool needsAccessory(const romm::Game& g) {
+    if (g.platformSlug == "wii") return wii::padDevice(wii::codeFromTitleId(g.titleId)) == 0;
+    if (g.platformSlug == "xbox360") return !g.kinectTitle.empty();
+    return coverageFor(g).lightGun;
+}
+
 const char* shortReason(Support s) {
     switch (s) {
         case Support::Playable: return "";

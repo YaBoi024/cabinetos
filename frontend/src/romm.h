@@ -255,9 +255,10 @@ public:
     // another device is recent here the moment this console is paired, which is what
     // fills Recent on a machine that has never launched anything. `among`, when
     // given, is a filter of its own ("&platform_ids=5"), for the systems a
-    // person has not hidden (hiddensystems.h).
+    // person has not hidden (hiddensystems.h). `offset` leaves out that many
+    // of the newest, for the ones before them (#896).
     bool fetchRecent(int limit, std::vector<Game>* out, std::string* err,
-                     const std::string& among = "");
+                     const std::string& among = "", int offset = 0);
 
     // The games marked favourite, in RomM's title order: RomM keeps no date
     // for a favourite. Home's second shelf, in the console's own order

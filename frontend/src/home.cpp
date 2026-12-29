@@ -495,6 +495,12 @@ void App::drawHome(float dt, float sc) {
 
     float rowY = shelfHeaderY;
     rowY += drawShelf("Recent", shelf, RowRecent, rowY);
+    // THE COVERS THAT MAY COME ONTO RECENT are loaded before they do (#896,
+    // Library::recentNext), so the row fills with pictures. Not while Home is
+    // still behind the start-up screen, which waits for every cover asked for.
+    if (!arriving)
+        for (const int i : lib.recentNext)
+            screens::wantCover(coverCtx, cards[static_cast<size_t>(i)]);
     // Only when there are any. An empty Favorites row is worse than none.
     if (haveFavorites()) drawShelf("Favorites", favorites, RowFavorites, rowY);
     // SAID, NOT LEFT BLANK, with the way out under it. The first version
