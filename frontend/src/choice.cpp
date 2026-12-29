@@ -535,7 +535,8 @@ void ChoiceScreen::draw(Ctx& c) {
     const float bx = (W - rw) * 0.5f;
     // One answer, its top at `rowTop`.
     auto drawAnswer = [&](const std::string& option, const std::string& value, bool greyed,
-                          bool on, bool stepper, float rowTop, float alpha, float left) {
+                          bool on, bool stepper, float rowTop, float alpha, float left,
+                          int idx) {
         c.r.setContentAlpha(a * alpha);
         const float ff = on ? f : left;
         const float s = 1.0f + (kFocusScale - 1.0f) * ff;
@@ -543,7 +544,7 @@ void ChoiceScreen::draw(Ctx& c) {
         const float dx = bx - (dw - rw) * 0.5f, dy = rowTop - (dh - kButtonH) * 0.5f;
         const float bf = ff;
         c.r.draw(design::menuButton(dx, dy, dw, dh, kButtonRadius * s, bf, 1.0f));
-        if (a > 0.5f && !isDisabled(i)) taps_.add(i, bx, y, rowW, kButtonH);
+        if (a > 0.5f && !greyed) taps_.add(idx, bx, y, rowW, kButtonH);
         const float base = dy + dh * 0.5f + c.text.ascent(TextStyle::Title3, sc) * 0.40f;
         // A LIST (answers with values) reads left to right, "name ... state",
         // like a Settings row; a plain question keeps its answers centred.
@@ -618,7 +619,7 @@ void ChoiceScreen::draw(Ctx& c) {
             drawUncovered(wasY_[w], had ? kButtonH * (kFocusScale - 1.0f) * 0.5f : 0.0f, [&] {
                 drawAnswer(wasOptions_[w], valueOf(wasValues_, w),
                            w < wasDisabled_.size() && wasDisabled_[w], false, false, y + wasY_[w],
-                           glide_.leavingAlpha(), had ? 1.0f : 0.0f);
+                           glide_.leavingAlpha(), had ? 1.0f : 0.0f, static_cast<int>(w));
             });
     }
     drawnY_.assign(static_cast<size_t>(n), 0.0f);
@@ -632,7 +633,7 @@ void ChoiceScreen::draw(Ctx& c) {
             auto draw = [&] {
                 drawAnswer(options_[static_cast<size_t>(i)], valueOf(values_, static_cast<size_t>(i)),
                            isDisabled(i), i == slot_, i == stepper_, y + top, moving.alpha,
-                           left_.of(i));
+                           left_.of(i), i);
             };
             if (moving.coming) drawUncovered(top, 0.0f, draw);
             else draw();
