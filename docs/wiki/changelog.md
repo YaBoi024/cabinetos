@@ -4,7 +4,7 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
-## Next
+## 2026.12.29 {#v2026-12-29}
 
 - **New:** PlayStation 4 games. Many do not start yet, or stop part way. A game is a
   `.zar`, converted on a computer before it goes in RomM, its updates and DLC
