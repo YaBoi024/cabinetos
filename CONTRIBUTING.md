@@ -44,13 +44,13 @@ downloads a whole new image and boots into it.
   layer of its own, no toolkit). It draws every screen, and it hosts the
   emulators: 25 libretro cores and PCSX2 (PlayStation 2, built as a library)
   run inside its process.
-- **Eleven emulators run as separate programs**, started and stopped by the
+- **Twelve emulators run as separate programs**, started and stopped by the
   frontend like a game: Eden (Switch) and xemu (Xbox) from Flathub, and RPCS3
   (PlayStation 3), Xenia Edge (Xbox 360), Cemu (Wii U), Vita3K (PlayStation
-  Vita), sm2-emu (Sega Model 2), Supermodel (Sega Model 3), xemu-chihiro
+  Vita), shadPS4 (PlayStation 4), sm2-emu (Sega Model 2), Supermodel (Sega Model 3), xemu-chihiro
   (Sega Chihiro), Linux Loader (Sega Lindbergh) and windowsarcadeloader
   (Windows Arcade, with GE-Proton's Wine beside it) built into the image.
-  Steam's Big Picture is a twelfth, an optional entry that hands the screen over and comes back.
+  Steam's Big Picture is a thirteenth, an optional entry that hands the screen over and comes back.
 - **Everything comes from RomM:** games, covers, firmware, saves and save
   states. The console keeps a cache of downloaded games and its own
   settings, and nothing else the server does not know. Updates come from the
@@ -125,9 +125,10 @@ folder by itself (`--core-dir` points it anywhere else; with neither, it
 uses the image's `/usr/lib/cabinetos/cores`). The script then checks the
 core's options against `cores/options/<core>.txt` and prints any
 difference; for a new core, that printed list (from `tools/core-options.c`)
-is what the file is made from. **PCSX2, Cemu, sm2-emu, Supermodel,
+is what the file is made from. **PCSX2, Cemu, shadPS4, sm2-emu, Supermodel,
 xemu-chihiro, windowsarcadeloader and Sunshine** (Remote Play's streaming host) each have a script
 beside it, `cores/build-pcsx2.sh`, `cores/build-cemu.sh`,
+`cores/build-shadps4.sh`,
 `cores/build-sm2emu.sh`, `cores/build-supermodel.sh`,
 `cores/build-xemu-chihiro.sh`, `cores/build-windowsarcadeloader.sh` and `cores/build-sunshine.sh`, which builds its
 own container from
@@ -151,7 +152,7 @@ over it. Each script's header says how to run it.
 box it is `ci/stage-image-payload.sh` with no arguments, which collects and
 checks your local builds into `image_payload/`, then `just build`. It needs
 every piece built first: the frontend, the Wii bridge, LinkUp's program, all 25 cores,
-MAME 0.289, PCSX2, Cemu, sm2-emu, Supermodel, xemu-chihiro, windowsarcadeloader and Sunshine under
+MAME 0.289, PCSX2, Cemu, shadPS4, sm2-emu, Supermodel, xemu-chihiro, windowsarcadeloader and Sunshine under
 `cores/build/`, the arcade emulators' catalogues (`cores/arcade-sets.sh`,
 sm2-emu's into `cores/build/sm2emu/`, Supermodel's into
 `cores/build/supermodel/`, xemu-chihiro's into `cores/build/xemu-chihiro/`
@@ -406,7 +407,7 @@ purpose, none today): each is removed, or kept with the reason in the pull
 request (CLAUDE.md, rule 6).
 
 **A pull request to `main` never builds the image**, the cores, MAME 0.289,
-PCSX2 (and so `frontend/ps2`), Cemu, sm2-emu, Supermodel, xemu-chihiro, windowsarcadeloader or Sunshine; a mistake there first shows
+PCSX2 (and so `frontend/ps2`), Cemu, shadPS4, sm2-emu, Supermodel, xemu-chihiro, windowsarcadeloader or Sunshine; a mistake there first shows
 when the maintainer pushes to `testing`. That includes the check of each
 core's options against `cores/options/` (`cores/check-options.sh`, which
 `cores/build-core.sh` runs on every core it builds or takes from the
@@ -415,7 +416,7 @@ difference in its options shows at the testing push. Dolphin's and FBNeo's
 lists need a game loaded, so `tools/check-applied.sh` compares them on the
 reference console. A pull request into any other branch runs
 `build-frontend.yml`, `build-core.yml`, `build-mame.yml`, `build-pcsx2.yml`,
-`build-cemu.yml`, `build-sm2emu.yml`, `build-supermodel.yml`, `build-xemu-chihiro.yml`, `build-windowsarcadeloader.yml` and `build-sunshine.yml` when it touches their paths (each workflow's
+`build-cemu.yml`, `build-shadps4.yml`, `build-sm2emu.yml`, `build-supermodel.yml`, `build-xemu-chihiro.yml`, `build-windowsarcadeloader.yml` and `build-sunshine.yml` when it touches their paths (each workflow's
 `paths:` list).
 
 **Every pull request**, whatever it is aimed at and whatever it changes,

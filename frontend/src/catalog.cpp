@@ -130,6 +130,9 @@ const Entry kTable[] = {
     // And a game that needs a Kinect, by its own mark (xex.h), in Xenia's
     // Kinect build: per game, in coverageFor below (#890).
     {"xbox360",              Support::Playable, "xenia-kinect",    nullptr},
+    // PlayStation 4 in shadPS4 (#710), games as `.zar` only (docs/decisions/
+    // 2026-12-28-ps4-games-are-zar-only.md): every game shows, with no greying.
+    {"ps4",                  Support::Playable, "shadps4",         nullptr},
     // PlayStation Vita in Vita3K, played as a PlayStation TV (docs/PROJECT.md,
     // open question 49): every game shows, with no greying.
     {"psvita",               Support::Playable, "vita3k",          nullptr},

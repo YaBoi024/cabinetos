@@ -108,6 +108,11 @@ rpcs3                  RPCS3/rpcs3                         1707d7fc883ef48ff21bd
 xenia-edge             has207/xenia-edge                   4ad875acb557910b42d39749787bc55a4b75d6e7  LICENSE
 xenia-edge-kinect      MMagTech/xenia-edge                 99988cedca9f7b882a972521a5e97435c6b36127  LICENSE
 vita3k                 Vita3K/Vita3K                       649d7d69b2da2eb55f17233376f861a3a32cf12a  COPYING.txt
+# shadPS4 (#710), and the AAC decoder compiled into it, whose terms ask for
+# their text with every copy. Its source is Android's (platform/external/aac at
+# ee76460e), whose NOTICE is this one, word for word.
+shadps4                shadps4-emu/shadPS4                 f8a5e8651821263bf756f85884c9579da77d5692  LICENSE
+shadps4-fdk-aac        mstorsjo/fdk-aac                    v2.0.3                                    NOTICE
 # Linux Loader has no licence file; its terms are its README's licence section,
 # Creative Commons Attribution-NonCommercial-ShareAlike 4.0, in aderumier's
 # fork as in the official project it comes from (build_files/install-linuxloader.sh).

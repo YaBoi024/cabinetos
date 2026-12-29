@@ -4,10 +4,11 @@
 // lists. Only RomM's documented layout counts: the game's folder with
 // `update/` and `dlc/` inside, which RomM files as category "update" and
 // "dlc" whatever the files are named (MMagTech 2026-11-24). Only the systems
-// whose emulator takes them: Switch, PS3 and Xbox 360. If they are on the
+// whose emulator takes them: Switch, PS3, Xbox 360 and PS4. If they are on the
 // server, the console uses them, always the newest (MMagTech 2026-12-04).
 // What each emulator needs done with them is in its own file
-// (standalone_eden.cpp, standalone_rpcs3.cpp, standalone_xenia.cpp).
+// (standalone_eden.cpp, standalone_rpcs3.cpp, standalone_xenia.cpp,
+// standalone_shadps4.cpp).
 
 #include <string>
 #include <vector>
@@ -17,7 +18,7 @@
 namespace updates {
 
 // Whether the console fetches updates and DLC for games of this platform
-// (RomM's slug: "switch", "ps3", "xbox360").
+// (RomM's slug: "switch", "ps3", "xbox360", "ps4").
 bool handles(const std::string& platformSlug);
 
 // The game's update and DLC files among everything RomM lists for it, or

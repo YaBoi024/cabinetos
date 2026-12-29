@@ -253,6 +253,15 @@ jobs:
     if: ${{ !cancelled() && !failure() && needs.promote.outputs.promoted != 'true' && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/build-cemu.yml
 
+  # PLAYSTATION 4, shadPS4 built from source at a pin (build-shadps4.yml), with
+  # the same refusal: ci/stage-image-payload.sh will not build an image without
+  # it.
+  playstation4:
+    name: PlayStation 4
+    needs: [lint, promote]
+    if: ${{ !cancelled() && !failure() && needs.promote.outputs.promoted != 'true' && github.event_name != 'pull_request' }}
+    uses: ./.github/workflows/build-shadps4.yml
+
   # SEGA MODEL 2, sm2-emu built from source at a pin (build-sm2emu.yml), with
   # its catalogue, and the same refusal: ci/stage-image-payload.sh will not
   # build an image without it.
@@ -313,7 +322,7 @@ jobs:
 
   build_push:
     name: Build and push image
-    needs: [lint, promote, frontend, cores, playstation2, wiiu, model2, model3, chihiro, windowsarcade, sunshine, mame]
+    needs: [lint, promote, frontend, cores, playstation2, wiiu, playstation4, model2, model3, chihiro, windowsarcade, sunshine, mame]
     if: ${{ !cancelled() && !failure() && needs.promote.outputs.promoted != 'true' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
 
@@ -333,15 +342,15 @@ jobs:
           remove-codeql: true
 
       # The frontend and the Wii bridge, the cores, PlayStation 2, MAME 0.289,
-      # Wii U, Model 2, Model 3, Chihiro, Windows Arcade and Sunshine, from
+      # Wii U, PlayStation 4, Model 2, Model 3, Chihiro, Windows Arcade and Sunshine, from
       # the jobs above. Merged into one directory, which works because each
       # artifact was staged into the payload's own folders (bin/, cores/,
-      # system/, mame/, cemu/, sm2emu/, supermodel/, xemu-chihiro/,
+      # system/, mame/, cemu/, shadps4/, sm2emu/, supermodel/, xemu-chihiro/,
       # windowsarcadeloader/, sunshine/) and no two of them hold a file of the
       # same name: bin/ comes from the frontend, cores/ has one .so per core
       # plus the PS2 emulator and its libraries, system/ has PPSSPP's,
       # Dolphin's and PCSX2's files under different directories, mame/,
-      # cemu/, sm2emu/, supermodel/, xemu-chihiro/, windowsarcadeloader/ and
+      # cemu/, shadps4/, sm2emu/, supermodel/, xemu-chihiro/, windowsarcadeloader/ and
       # sunshine/ one emulator each.
       - name: Fetch the frontend and the cores
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131  # v7.0.0

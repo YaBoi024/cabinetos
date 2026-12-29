@@ -67,6 +67,7 @@ TESTS=(
     --program-gun-test
     --program-settings-test
     --pinball-memory-test
+    --ps4-test
     --gun-camera-test
     --mame-home-test
     --ps2-widescreen-test
