@@ -10,7 +10,7 @@
 // person's folder for this game, so two people and two games never share one.
 // What travels is player 1's `savedata/`, `<title ID>/<save>/...` with no user
 // number, which drops into any shadPS4 user's `savedata`: the shape Sigil gives
-// every emulator with users (its docs/save-units.md, "Profiles"), PS3 and Vita
+// every emulator with users ("Profiles" on its save units page), PS3 and Vita
 // among them. The trophies stay on the console, and so does a save a game makes
 // for player 2, 3 or 4's own seat.
 //
