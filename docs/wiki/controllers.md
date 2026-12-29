@@ -87,7 +87,7 @@ does it: Game Boy Advance cartridges with a tilt or gyro sensor, 3DS games
 that use the 3DS's gyro, such as aiming by moving it, and PS Vita games that
 use the Vita's. Tilt or turn the controller as the game asks.
 
-In PlayStation 3 and Switch games every player's controller moves as that
+In PlayStation 3, PlayStation 4 and Switch games every player's controller moves as that
 console's controller did: tilt or turn it where a game asks you to move the
 controller, such as steering, balancing or aiming. Each player's own
 controller moves only their part of the game.
@@ -96,8 +96,8 @@ In Wii U games player 1's controller is the GamePad, so tilting it is tilting
 the GamePad: aiming, looking around or steering where a game asks. The other
 players hold Pro Controllers, which had no motion on a Wii U.
 
-In [LinkUp](linkup.md) your friend's controller moves their part of a Switch or
-PlayStation 3 game the same way, when both consoles have the newest update.
+In [LinkUp](linkup.md) your friend's controller moves their part of a Switch,
+PlayStation 3 or PlayStation 4 game the same way, when both consoles have the newest update.
 In Wii U and PS Vita games your friend is player 2, so their controller does
 not tilt the game.
 

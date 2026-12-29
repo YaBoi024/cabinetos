@@ -4,6 +4,13 @@ Every update that reached consoles, newest first. To update: Settings,
 **System**, **System update**. An update you skipped is included in the next
 one you install, so you only ever install the newest.
 
+## Next
+
+- **New:** PlayStation 4 games. Many do not start yet, or stop part way. A game is a
+  `.zar`, converted on a computer before it goes in RomM, its updates and DLC
+  play too, and the PS4's own system files go in RomM first
+  ([PlayStation 4](systems.md#playstation-4), #710).
+
 ## 2026.12.28 {#v2026-12-28}
 
 - **New:** Xbox 360 games that need a Kinect, played with a real one. This is

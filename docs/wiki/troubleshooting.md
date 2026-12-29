@@ -126,7 +126,7 @@ The report says which machine it is, every version, the settings and the
 console's logs, lists the games that share a name with their file names
 and your firmware files by name and size, and says for each game you
 played which save the console is on and what it still has to send to your
-server, and for each Switch, PlayStation 3 or Xbox 360 game played, which
+server, and for each Switch, PlayStation 3, PlayStation 4 or Xbox 360 game played, which
 of its updates and DLC its last Play used.
 Your server's address, names, Wi-Fi networks, network addresses, serial
 numbers and passwords are replaced before it is written, so it is safe to

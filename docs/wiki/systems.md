@@ -1,7 +1,7 @@
 # Systems, formats and BIOS
 
-CabinetOS plays **38 systems**, from the Atari 2600 to the Xbox 360, Switch,
-PS3, Wii U and PS Vita. Everything comes from your RomM server: games, BIOS, firmware
+CabinetOS plays **39 systems**, from the Atari 2600 to the PlayStation 4, Switch,
+Xbox 360, Wii U and PS Vita. Everything comes from your RomM server: games, BIOS, firmware
 and keys. CabinetOS ships none of them.
 
 Find your system in the list. Below it:
@@ -12,7 +12,7 @@ Find your system in the list. Below it:
 - [What works where](#what-works-where): save states, screen looks and achievements.
 - Good to know: [Nintendo 3DS](#nintendo-3ds), [Nintendo DS](#nintendo-ds),
   [Philips CD-i](#philips-cd-i), [PlayStation 3](#playstation-3),
-  [PlayStation Vita](#playstation-vita), [Wii and Wii U](#wii-and-wii-u)
+  [PlayStation 4](#playstation-4), [PlayStation Vita](#playstation-vita), [Wii and Wii U](#wii-and-wii-u)
 
 ## Every system
 
@@ -41,6 +41,7 @@ Find your system in the list. Below it:
 | PlayStation | `psx` | PCSX ReARMed | chd, cue, bin, pbp, m3u, img, iso | Optional: `scph5501.bin` (or `scph5500`, `scph5502`, `scph1001`, `scph7001`, `scph101`). Without one it uses its own. |
 | PlayStation 2 | `ps2` | PCSX2 | chd, iso | **Required:** a PS2 BIOS dump, for example `SCPH-70012.bin` (any name). With several, each game uses the one for its region, else a USA one |
 | PlayStation 3 | `ps3` | RPCS3 | decrypted iso, or pkg | **Required:** `PS3UPDAT.PUP` (installed once). See [PlayStation 3](#playstation-3) |
+| PlayStation 4 | `ps4` | shadPS4 | zar | **Required:** the PS4's own system files, from your own console: its system modules (`.sprx`) and fonts. See [PlayStation 4](#playstation-4) |
 | PlayStation Vita | `psvita` | Vita3K | zip or vpk, with its licence inside (NoNpDrm) | **Required:** both of Sony's files: the system software (`PSVUPDAT.PUP`) and the font package (Sony names it `PSP2UPDAT.PUP`), any names. See [PlayStation Vita](#playstation-vita) |
 | PSP | `psp` | PPSSPP | iso, cso, chd, pbp. [Converted by RomM](romm.md#games-romm-converts): zso | None |
 | Saturn | `saturn` | Beetle Saturn | chd, cue, ccd, toc, m3u | **Required:** `sega_101.bin` (Japan) or `mpr-17933.bin` (US and Europe) (512 KB, any name) |
@@ -126,7 +127,7 @@ Saves sync for every system. See [Saves, states and sync](saves.md).
 
 ## Programs of their own
 
-**Switch, PS3, Xbox, Xbox 360, Wii U, PS Vita, Model 2, Model 3, Chihiro,
+**Switch, PS3, PS4, Xbox, Xbox 360, Wii U, PS Vita, Model 2, Model 3, Chihiro,
 Linux Arcade, Windows Arcade and pinball** run in emulators that are whole
 programs of their own, not built into the console. Every other system plays
 in the console's built-in emulators. In these games:
@@ -184,6 +185,28 @@ in the console's built-in emulators. In these games:
 - **Updates and DLC** in the game's `update` and `dlc` folders install when you
   press Play, each DLC with its `.rap` licence beside it: see
   [Game updates and DLC](game-updates-and-dlc.md).
+
+## PlayStation 4
+
+- **Many PS4 games do not start yet**, or stop part way. The
+  [shadPS4 team's list](https://shadps4.net/compatibility/) says how far each
+  game gets.
+- **Games are `.zar` files**, one for each game. A `.pkg` does not play:
+  convert it on a computer first, with
+  [shadps4_pkg_to_zar](https://github.com/aderumier/shadps4_pkg_to_zar), then
+  put the `.zar` in RomM and scan.
+- **Updates and DLC** are `.zar` files too, in the game's `update` and `dlc`
+  folders: see [Game updates and DLC](game-updates-and-dlc.md). A game
+  converted together with its update is one `.zar`, and plays as it is. The
+  converter leaves a DLC as a folder: pack that folder into a `.zar` with
+  [ZArchive's own tool](https://github.com/Exzap/ZArchive/releases).
+- **The system files** go in RomM as PlayStation 4 firmware, each file on its
+  own, not in a zip.
+- **Controllers:** every player gets a PS4 controller, with its motion sensors
+  if theirs has them. **Select** (or Back) presses the touch pad.
+- **The picture** is 1080p, the PS4's own.
+- **No save states**, fast forward or rewind. Saves sync with your server.
+  Trophies are not shown, and games get no internet.
 
 ## PlayStation Vita
 

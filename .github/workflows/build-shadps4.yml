@@ -4,7 +4,7 @@
 # whole emulator's build, run as a program of its own
 # (frontend/src/standalone.cpp), not a libretro core.
 #
-# WHY FROM SOURCE AND NOT ITS RELEASE: one fix of ours, decided with MMagTech
+# WHY FROM SOURCE AND NOT ITS RELEASE: two fixes of ours, decided with MMagTech
 # 2026-12-28 (issue #710). The pin, the fix and the reasons are in
 # cores/build-shadps4.sh.
 #

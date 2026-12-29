@@ -3,16 +3,16 @@
 # Builds shadPS4, the PlayStation 4 emulator, for Linux x86-64 at an exact
 # commit: one program, ready to go into the image at /usr/lib/cabinetos/shadps4.
 #
-# WHY FROM SOURCE: shadPS4 publishes a Linux build, but CabinetOS carries one
-# fix it does not have yet (below, "the patch"). Decided with MMagTech
-# 2026-12-28, issue #710. When shadPS4 ships the fix, its own build can be
-# pinned instead.
+# WHY FROM SOURCE: shadPS4 publishes a Linux build, but CabinetOS carries two
+# fixes it does not have yet (below, "the patches"). Decided with MMagTech
+# 2026-12-28, issue #710. When shadPS4 ships both, its own build can be pinned
+# instead.
 #
 # HOW: SHADPS4'S OWN RECIPE at the pin (.github/workflows/build.yml): Clang,
 # LTO, and every library it carries as a submodule of that commit. lld links
 # it where upstream uses mold.
 #
-# WHAT IT ASSERTS: the source is at the pinned commit; the patch applies
+# WHAT IT ASSERTS: the source is at the pinned commit; the patches apply
 # exactly; every library the program still asks the system for is in Fedora
 # 45, what the image is built from. WHAT IT CANNOT: that a game runs. That is
 # seen on the A9 for every move of the pin.
@@ -59,7 +59,7 @@ git -C "$SRC" submodule sync --quiet --recursive
 git -C "$SRC" submodule update --init --recursive --force --quiet --jobs 8
 echo "shadPS4 @ $COMMIT"
 
-# --- the patch ---------------------------------------------------------------
+# --- the patches -------------------------------------------------------------
 #
 # A VIDEO PLAYER THAT WAITS FOR ITSELF. AvPlayerState::Start tells the game
 # that playback has started while it still holds the player's lock. A game that
@@ -67,7 +67,7 @@ echo "shadPS4 @ $COMMIT"
 # holds: Resogun crashed at its title video (A9, 2026-12-28). The lock is let
 # go first; nothing after it in Start needs it.
 #
-# Must match exactly once, or the build stops: a patch that matches nothing is
+# Each must match exactly once, or the build stops: a patch that matches nothing is
 # a green build without the fix.
 python3 - "$SRC/src/core/libraries/avplayer/avplayer_state.cpp" <<'PATCH'
 import sys
@@ -90,6 +90,38 @@ if start < 0 or end < 0 or text.count(old) != 1 or not start < text.find(old) < 
 open(path, "w", encoding="utf-8").write(text.replace(old, new))
 PATCH
 echo "patched: a game may ask the video player something as playback starts"
+
+# A WAIT THAT DOES NOT COUNT A PAUSE. A game waits for its picture with a time
+# limit, and a pause longer than what is left of it used it up: Resogun took
+# the late picture for a fault and closed itself at every Resume (A9,
+# 2026-12-28), shadPS4's own pause no different. The time is counted in pieces
+# of 10 ms, each at most its own length, so a pause costs one piece.
+python3 - "$SRC/src/core/libraries/kernel/equeue.cpp" <<'PATCH'
+import sys
+
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = """            m_cond.wait_for(lock, std::chrono::microseconds(micros), [&] {
+                count = GetTriggeredEvents(ev, num);
+                return m_closing || count > 0;
+            });
+"""
+new = """            // Counted in slices, each at most its own length, so that time spent
+            // paused does not use up the timeout.
+            std::chrono::microseconds left{micros};
+            while (!m_closing && (count = GetTriggeredEvents(ev, num)) == 0 && left.count() > 0) {
+                const auto slice = std::min<std::chrono::microseconds>(left, std::chrono::milliseconds(10));
+                const auto start = std::chrono::steady_clock::now();
+                m_cond.wait_for(lock, slice);
+                left -= std::min(slice, std::chrono::duration_cast<std::chrono::microseconds>(
+                                            std::chrono::steady_clock::now() - start));
+            }
+"""
+if text.count(old) != 1:
+    raise SystemExit("the shadPS4 patch did not apply to equeue.cpp; upstream's shape changed")
+open(path, "w", encoding="utf-8").write(text.replace(old, new))
+PATCH
+echo "patched: a pause does not use up a game's wait"
 
 run_in_builder() {
     podman run --rm -v "$SRC":/src:Z -w /src \

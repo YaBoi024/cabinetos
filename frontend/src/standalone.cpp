@@ -167,7 +167,7 @@ const Emulator kEmulators[] = {
      // onlyPlayerOneTilts: the Vita is one handheld, held by player 1.
      "zip|vpk", "firmware", true, false, false, false, false, true, true, false, true, true, false, false, false, false, false, false, Guns::None, false},
 
-    // PLAYSTATION 4. shadPS4, built from source at a pin with one fix of ours
+    // PLAYSTATION 4. shadPS4, built from source at a pin with two fixes of ours
     // (cores/build-shadps4.sh), in the image at /usr/lib/cabinetos/shadps4. A
     // game is a `.zar`, read as it is. Its log is under its home
     // (XDG_DATA_HOME/shadPS4). It plays the one game and quits with it, so no
@@ -926,6 +926,7 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
     logRead_ = 0;
     saveDir_ = saveDir;
     keptMs_ = 0;
+    closeShadps4();
 
     // A FLATPAK'S SANDBOX SEES THREE THINGS OF OURS: the emulator's own home,
     // this person's save folder for this game, and the folder the game is in,
@@ -992,6 +993,8 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
             vita3kArgs(full, e, dir, romPath);
         } else if (std::strcmp(e.core, "shadps4") == 0) {
             shadps4Args(full, e, dir);
+            shadps4_.assign(full.begin(), std::find(full.begin(), full.end(), binaryOf(e)) + 1);
+            shadps4Out_ = out;
         } else if (std::strcmp(e.core, "sm2emu") == 0) {
             sm2emuArgs(full, dir, saveDir, romPath);
         } else if (std::strcmp(e.core, "supermodel") == 0) {
@@ -1007,7 +1010,7 @@ bool Run::start(const Emulator& e, const std::string& romPath, const std::string
         } else {
             rpcs3Args(full, e, romPath, guns);   // the one program in the image left
         }
-        root_ = proc::spawn(full, out);
+        root_ = shadps4_.empty() ? proc::spawn(full, out) : spawnShadps4(full, out, &control_);
         if (root_ <= 0) {
             *err = "could not start " + binaryOf(e);
             root_ = -1;
@@ -1066,7 +1069,9 @@ void Run::freeze() {
     if (!active() || frozen_ || stopping()) return;
     if (program_ <= 0) program_ = findProgram();
     if (program_ <= 0) return;
-    if (emu_->ownPidSpace) {
+    if (shadps4GameRuns() && tellShadps4("PAUSE\n")) {
+        shadps4Paused_ = true;
+    } else if (emu_->ownPidSpace) {
         // EVERY PROCESS OF ITS SANDBOX (`ownPidSpace`): the game, Wine's
         // server and services, the launcher. The same ones are carried on
         // by thaw, whatever has started since.
@@ -1086,7 +1091,10 @@ void Run::freeze() {
 
 void Run::thaw() {
     if (!frozen_) return;
-    if (emu_->ownPidSpace) {
+    if (shadps4Paused_) {
+        tellShadps4("RESUME\n");
+        shadps4Paused_ = false;
+    } else if (emu_->ownPidSpace) {
         for (const int pid : frozenPids_) ::kill(pid, SIGCONT);
         frozenPids_.clear();
     } else if (emu_->gameIsChild) {
@@ -1211,6 +1219,7 @@ bool Run::poll() {
         gTitles.close();
         if (qmpFd_ >= 0) ::close(qmpFd_);
         qmpFd_ = -1;
+        closeShadps4();
         return false;
     }
 
@@ -1220,6 +1229,10 @@ bool Run::poll() {
     if (std::strcmp(emu_->core, "shadps4") == 0 && !frozen_ && now - keptMs_ >= 5000) {
         keptMs_ = now;
         detail::shadps4KeepSaves(saveDir_);
+    }
+    if (control_ >= 0 && !frozen_ && !stopping() && now - nextCheckMs_ >= 250) {
+        nextCheckMs_ = now;
+        if (startShadps4Next()) return true;
     }
     if (program_ <= 0 && now - startMs_ > 200) {
         program_ = findProgram();

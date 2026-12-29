@@ -1,13 +1,14 @@
 # Game updates and DLC
 
-Switch, PlayStation 3 and Xbox 360 games play with their updates and DLC,
+Switch, PlayStation 3, PlayStation 4 and Xbox 360 games play with their updates and DLC,
 straight from your RomM server. Other systems play the game alone.
 
 ## What to expect
 
 Updates and DLC are an advanced feature. They work best if you already
 know how updates and DLC behave in the emulators themselves: Eden for
-Switch, RPCS3 for PlayStation 3 and Xenia for Xbox 360. CabinetOS hands
+Switch, RPCS3 for PlayStation 3, shadPS4 for PlayStation 4 and Xenia for
+Xbox 360. CabinetOS hands
 each emulator the files RomM holds, and the emulator does the rest, so a
 game whose update or DLC does not work in its emulator will not work here
 either.
@@ -63,6 +64,10 @@ roms/ps3/Rock Band 3/
   (`UP8802-BLUS30463_00-RBSONGPACK000001.rap`); a renamed one leaves the
   DLC locked. A disc game keeps its `.iso`; its updates and DLC install
   beside it.
+
+- **PlayStation 4:** each update and each DLC is a `.zar` of its own, in
+  `update` and `dlc`. A `.pkg` in either is left out. A game converted
+  together with its update needs no `update` folder.
 
 ## Saves
 

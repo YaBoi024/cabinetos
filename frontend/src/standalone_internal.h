@@ -163,6 +163,11 @@ void shadps4MendSaves(const std::string& saveDir);
 // Run::start's arguments for shadPS4, as for xeniaArgs: the environment
 // entries before the program, then the game, by its link in `play/`.
 void shadps4Args(std::vector<std::string>& full, const Emulator& e, const std::string& dir);
+// proc::spawn with shadPS4's stdin held in `control`, and told to begin.
+int spawnShadps4(const std::vector<std::string>& full, const std::string& out, int* control);
+// The arguments shadPS4 asks to be started again with, in what it printed;
+// empty while it asks for nothing, or has not said them all.
+std::vector<std::string> shadps4NextArgs(const std::string& printed);
 
 // Sega Model 2 (standalone_sm2emu.cpp). With `guns`, its two guns are the
 // virtual ones (vgun.h).

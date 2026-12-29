@@ -192,6 +192,16 @@ int ps4Test() {
     check(text(data + "/users.json").find("\"Benedict \\\"B\\\" the\"") != std::string::npos,
           "a name goes in at the sixteen bytes a PS4's has, its quotes kept");
 
+    std::printf("a game that starts another of its programs\n");
+    using Args = std::vector<std::string>;
+    check(shadps4NextArgs("[Loader] <Info> a line\n;#IPC_ENABLED\n;#IPC_END\n").empty(),
+          "one that asks for nothing is left alone");
+    check(shadps4NextArgs("a line\n;RESTART\n;4\n;--game\na line\n;/a b/game.zar/two.elf\n"
+                          ";--wait-for-pid\n;77\n") == Args{"--game", "/a b/game.zar/two.elf"},
+          "it is started with what shadPS4 says, but for the wait on the one that is gone");
+    check(shadps4NextArgs(";RESTART\n;4\n;--game\n;/a b/game.zar/two.elf\n").empty(),
+          "and not before shadPS4 has said it all");
+
     std::printf("what of it is a save\n");
     auto saved = [](const char* p) { return catalog::inDirectorySave("shadps4", "ps4", "", p); };
     check(saved("1000/savedata/CUSA00001/SLOT0/data.bin") &&

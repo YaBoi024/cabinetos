@@ -94,23 +94,26 @@ FROM ghcr.io/ublue-os/bazzite:45.20261125@sha256:b0c3d9928a0214c65283747ab9d92f8
 #                                an image: its AppImage's size, 80 MB on
 #                                disk.
 #    7. Cemu              35 MB  built at a pin by build-cemu.yml.
-#    8. sm2-emu            2 MB  built at a pin by build-sm2emu.yml, with
+#    8. shadPS4          38 MB  built at a pin by build-shadps4.yml. Not yet
+#                                in an image: 82 MB on disk, 38 MB gzipped,
+#                                as built on the A9 on 2026-12-28.
+#    9. sm2-emu            2 MB  built at a pin by build-sm2emu.yml, with
 #                                its catalogue (Model 2). Not yet in an
 #                                image: 6.2 MB on disk, 2.3 MB gzipped, as
 #                                built on the A9 on 2026-10-29.
-#    9. Supermodel         2 MB  built at a pin by build-supermodel.yml, with
+#   10. Supermodel         2 MB  built at a pin by build-supermodel.yml, with
 #                                SDL2_net and its catalogue (Model 3). Not
 #                                yet in an image: 4.3 MB on disk, 1.6 MB
 #                                gzipped, as built on the A9 on 2026-10-29.
-#   10. xemu-chihiro      10 MB  built at a pin by build-xemu-chihiro.yml,
+#   11. xemu-chihiro      10 MB  built at a pin by build-xemu-chihiro.yml,
 #                                with its catalogue (Chihiro). Not yet in an
 #                                image: 25.8 MB on disk stripped, as built
 #                                on the A9 on 2026-11-25.
-#   11. Linux Loader     22 MB  pinned, with its catalogue (Lindbergh).
+#   12. Linux Loader     22 MB  pinned, with its catalogue (Lindbergh).
 #                                Not yet in an image: 57 MB on disk, 21.5
 #                                MB gzipped, as unpacked on the test VM on
 #                                2026-11-26.
-#   12. Windows Arcade  ~600 MB  windowsarcadeloader built at a pin by
+#   13. Windows Arcade  ~600 MB  windowsarcadeloader built at a pin by
 #                                build-windowsarcadeloader.yml, with its
 #                                catalogue and files list, and GE-Proton11-17,
 #                                pinned. Not yet in an image:
@@ -118,17 +121,17 @@ FROM ghcr.io/ublue-os/bazzite:45.20261125@sha256:b0c3d9928a0214c65283747ab9d92f8
 #                                its release 599 MB gzipped; the loader's
 #                                dist/ was 76 MB on disk, both on the A9 in
 #                                the trial of 2026-11-26.
-#   13. xemu's drive       1 MB  pinned.
-#   14. the core files    16 MB  PPSSPP's, Dolphin's and PCSX2's resources.
-#   15. the frontend       4 MB  the frontend, the Wii bridge, the
+#   14. xemu's drive       1 MB  pinned.
+#   15. the core files    16 MB  PPSSPP's, Dolphin's and PCSX2's resources.
+#   16. the frontend       4 MB  the frontend, the Wii bridge, the
 #                                controller lists and the shaders. Moves
 #                                with nearly every change.
-#   16. the boot splash  254 MB  the initramfs. Moves with the OS layer.
-#   17. the version       1 kB  every image.
-#   18. the lint               (nothing in it)
+#   17. the boot splash  254 MB  the initramfs. Moves with the OS layer.
+#   18. the version       1 kB  every image.
+#   19. the lint               (nothing in it)
 #
 # A console downloads only the layers whose bytes changed, so a frontend change
-# ships layer 15, PROVIDED the other layers rebuild to identical bytes. CI
+# ships layer 16, PROVIDED the other layers rebuild to identical bytes. CI
 # builds from nothing every time, so that rests on `podman build --timestamp`
 # in the Justfile, on build.sh stamping the packages it installs with a fixed
 # time (#511), and on there being NO RECHUNK, which throws this order away

@@ -21,6 +21,7 @@
 #include "fileio.h"
 #include "gpu.h"
 #include "lightgun_games.h"
+#include "proc.h"
 #include "storage.h"
 #include "updates.h"
 #include "vpad.h"
@@ -28,11 +29,14 @@
 #include "zarchive.h"
 
 #include <fcntl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <vector>
@@ -461,12 +465,113 @@ void shadps4Args(std::vector<std::string>& full, const Emulator& e, const std::s
     full.insert(full.end() - 1, "SDL_GAMECONTROLLERCONFIG=" + db);
     full.insert(full.end() - 1, "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=" + cab::vpad::sdlIds());
     full.insert(full.end() - 1, "SDL_VIDEO_DRIVER=x11");
+    // Told to pause over its stdin (Run::tellShadps4).
+    full.insert(full.end() - 1, "SHADPS4_ENABLE_IPC=true");
     full.insert(full.end(), {"-g", playDir(e) + "/game.zar", "-f", "true"});
+}
+
+int spawnShadps4(const std::vector<std::string>& full, const std::string& out, int* control) {
+    // A socket and not a pipe: a write to a shadPS4 that has gone is an error
+    // here, and never a signal (MSG_NOSIGNAL).
+    int ends[2];
+    if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends) != 0) return -1;
+    const int pid = proc::spawn(full, out, ends[1]);
+    ::close(ends[1]);
+    // It waits for these two words, five seconds for the first.
+    const char go[] = "RUN\nSTART\n";
+    if (pid <= 0 || ::send(ends[0], go, sizeof go - 1, MSG_NOSIGNAL) < 0) {
+        ::close(ends[0]);
+        return pid;
+    }
+    *control = ends[0];
+    return pid;
+}
+
+std::vector<std::string> shadps4NextArgs(const std::string& printed) {
+    // `;RESTART`, how many, and each on a line of its own after a `;`
+    // (IPC::SendRestart), with whatever else was printed meanwhile between.
+    const std::string mark = ";RESTART\n";
+    const size_t at = printed.rfind(mark);
+    if (at == std::string::npos) return {};
+    std::vector<std::string> given;
+    size_t from = at + mark.size();
+    for (size_t nl; (nl = printed.find('\n', from)) != std::string::npos; from = nl + 1)
+        if (printed[from] == ';') given.push_back(printed.substr(from + 1, nl - from - 1));
+    const size_t many = given.empty() ? 0 : std::strtoul(given[0].c_str(), nullptr, 10);
+    if (many == 0 || given.size() < many + 1) return {};
+    std::vector<std::string> next;
+    for (size_t i = 1; i <= many; ++i) {
+        // The one before is gone by the time this one starts.
+        if (given[i] == "--wait-for-pid") ++i;
+        else next.push_back(given[i]);
+    }
+    return next;
 }
 
 }  // namespace cab::standalone::detail
 
 namespace cab::standalone {
+
+bool Run::tellShadps4(const char* words) {
+    return control_ >= 0 && ::send(control_, words, std::strlen(words), MSG_NOSIGNAL) ==
+                                static_cast<ssize_t>(std::strlen(words));
+}
+
+// Its log names the thread each line is from, and the game's first line comes
+// after its thread is one that a pause stops. A pause before that would stop
+// nothing, and the Resume after it would stop the game for good.
+bool Run::shadps4GameRuns() {
+    if (control_ >= 0 && !shadps4Runs_)
+        shadps4Runs_ = detail::readFile(logPath_).find("(Game:Main)") != std::string::npos;
+    return shadps4Runs_;
+}
+
+// shadPS4 has let the game go and waits to be closed (Emulator::Relaunch).
+bool Run::startShadps4Next() {
+    // The last words before it waits, so the end of the file has them.
+    std::string end;
+    if (FILE* f = std::fopen(shadps4Out_.c_str(), "r")) {
+        std::fseek(f, 0, SEEK_END);
+        std::fseek(f, std::max(0L, std::ftell(f) - 65536L), SEEK_SET);
+        end.resize(65536);
+        end.resize(std::fread(end.data(), 1, end.size(), f));
+        std::fclose(f);
+    }
+    const std::vector<std::string> next = detail::shadps4NextArgs(end);
+    if (next.empty()) return false;
+    std::fprintf(stderr, "[standalone] the game starts another of its programs\n");
+    kill9();
+    ::waitpid(root_, nullptr, 0);
+    const std::vector<std::string> base = shadps4_;
+    const std::string out = shadps4Out_;
+    closeShadps4();
+    ::unlink(out.c_str());
+    ::unlink(logPath_.c_str());
+    logRead_ = 0;
+    program_ = -1;
+    std::vector<std::string> full = base;
+    full.insert(full.end(), {"-f", "true"});
+    full.insert(full.end(), next.begin(), next.end());
+    root_ = detail::spawnShadps4(full, out, &control_);
+    if (root_ <= 0) {
+        root_ = -1;
+        ended_ = End::Crashed;
+        return true;
+    }
+    shadps4_ = base;
+    shadps4Out_ = out;
+    return true;
+}
+
+void Run::closeShadps4() {
+    if (control_ >= 0) ::close(control_);
+    control_ = -1;
+    shadps4_.clear();
+    shadps4Out_.clear();
+    shadps4Runs_ = false;
+    shadps4Paused_ = false;
+    nextCheckMs_ = 0;
+}
 
 // What of a person's `home/` is a save, by its path in it: each of the four
 // people's `savedata/`, without the mark of a save that is open and shadPS4's

@@ -79,7 +79,7 @@ you Online while any of your consoles does.
   with **Resume** and **Leave**, and you see *Alex paused*. **A** on either console resumes both.
 - **Your friend sees only the game.** When you open a menu, or anything else is on your screen, no picture or sound
   is sent, and they see *Waiting for Alex*.
-- **Your friend's controller tilts too,** in Switch and PlayStation 3 games made for it, as on their own console.
+- **Your friend's controller tilts too,** in Switch, PlayStation 3 and PlayStation 4 games made for it, as on their own console.
   In Wii U and PS Vita games only player one's controller tilts, and that is yours ([Motion](controllers.md#motion)).
 - **Saves, states and achievements are yours.** Nothing from the game is kept on your friend's console.
 - **If the connection drops,** the game pauses on both with *Reconnecting to Alex*. After a minute, *Alex left*, and
