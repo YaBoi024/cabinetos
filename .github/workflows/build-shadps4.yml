@@ -4,11 +4,11 @@
 # whole emulator's build, run as a program of its own
 # (frontend/src/standalone.cpp), not a libretro core.
 #
-# WHY FROM SOURCE AND NOT ITS RELEASE: two fixes of ours, decided with MMagTech
-# 2026-12-28 (issue #710). The pin, the fix and the reasons are in
+# WHY FROM SOURCE AND NOT ITS RELEASE: three fixes of ours, decided with MMagTech
+# 2026-12-28 (issue #710). The pin, the fixes and the reasons are in
 # cores/build-shadps4.sh.
 #
-# What it asserts: the source is at the pinned commit, the fix applied exactly,
+# What it asserts: the source is at the pinned commit, the fixes applied exactly,
 # and every library the program still asks the system for is in Fedora 45, the
 # image's base. What it cannot: that a game runs. That is judged on the A9.
 
