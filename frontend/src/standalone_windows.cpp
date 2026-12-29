@@ -16,6 +16,25 @@
 
 #include <dirent.h>
 #include <sys/stat.h>
+
+// FORK (iOS): Apple's xattr prototypes carry a trailing flags argument that
+// Linux's do not (removexattr: 2 params on Linux, 3 on Apple; setxattr and
+// lremovexattr likewise). The calls in this file are written for Linux's
+// arity. sys/xattr.h cannot carry the declarations on Apple either — it
+// declares the same names as function-like macros there, which collides with
+// any prototype. So: declare Linux's shapes first; the system header then
+// sees the names already declared as functions and leaves them alone, and
+// the calls below compile with their Linux argument counts. Flags stay 0 —
+// this overlay work never runs on a phone; it only has to compile.
+#if defined(__APPLE__)
+#include <sys/types.h>
+extern "C" {
+int removexattr(const char *path, const char *name);
+int setxattr(const char *path, const char *name, const void *value,
+             size_t size, int flags);
+int lremovexattr(const char *path, const char *name);
+}
+#endif
 #include <sys/xattr.h>
 #include <unistd.h>
 
