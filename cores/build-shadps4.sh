@@ -3,10 +3,10 @@
 # Builds shadPS4, the PlayStation 4 emulator, for Linux x86-64 at an exact
 # commit: one program, ready to go into the image at /usr/lib/cabinetos/shadps4.
 #
-# WHY FROM SOURCE: shadPS4 publishes a Linux build, but CabinetOS carries two
+# WHY FROM SOURCE: shadPS4 publishes a Linux build, but CabinetOS carries three
 # fixes it does not have yet (below, "the patches"). Decided with MMagTech
-# 2026-12-28, issue #710. When shadPS4 ships both, its own build can be pinned
-# instead.
+# 2026-12-28, issue #710. When shadPS4 ships all three, its own build can be
+# pinned instead.
 #
 # HOW: SHADPS4'S OWN RECIPE at the pin (.github/workflows/build.yml): Clang,
 # LTO, and every library it carries as a submodule of that commit. lld links
@@ -122,6 +122,49 @@ if text.count(old) != 1:
 open(path, "w", encoding="utf-8").write(text.replace(old, new))
 PATCH
 echo "patched: a pause does not use up a game's wait"
+
+# A LIGHTING TABLE THE GAME READS ITSELF. An Unreal Engine game draws its sky
+# light into a picture 9 dots wide and 1 high, then reads it from its own
+# memory. shadPS4 never puts it there, so the level is lit with whatever that
+# memory held before: Matterfall washed out in white and red, or tinted, on
+# some starts and not others (A9, 2026-12-28). Its own
+# readback_linear_images_enabled stops at 8 wide. The cause was found by
+# bahamutfan64 (https://github.com/bahamutfan64/shadPS4/issues/5), and this is
+# their fix (c9166ac2), cut to what the pin still needs. Matterfall draws it 3
+# to 7 times on the way into a level and never in play. Goes when shadPS4 reads
+# such pictures back itself (its #5834).
+python3 - "$SRC/src/video_core/texture_cache/texture_cache.cpp" <<'PATCH'
+import sys
+
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+for old, new in (
+    ("""#include "video_core/amdgpu/liverpool.h"
+""", """#include "video_core/amdgpu/liverpool.h"
+#include "video_core/amdgpu/tiling.h"
+"""),
+    ("""ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& desc) {
+""", """// A small table drawn into a macro-tiled target, which the game reads from its own memory.
+static bool IsSmallTable(const ImageInfo& info) {
+    return info.props.is_tiled && AmdGpu::IsMacroTiled(info.array_mode) && info.size.width > 8 &&
+           info.size.width <= 64 && info.size.height <= 8 && info.size.depth == 1 &&
+           info.resources.layers == 1 && info.resources.levels == 1 && info.num_samples == 1 &&
+           !info.props.is_block && !info.props.is_depth && info.guest_address != 0;
+}
+
+ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& desc) {
+"""),
+    ("""    if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8)) {
+""", """    if (IsSmallTable(image.info) ||
+        (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8))) {
+"""),
+):
+    if text.count(old) != 1:
+        raise SystemExit("the shadPS4 patch did not apply to texture_cache.cpp; upstream's shape changed")
+    text = text.replace(old, new)
+open(path, "w", encoding="utf-8").write(text)
+PATCH
+echo "patched: a small table the game draws reaches the game's own memory"
 
 run_in_builder() {
     podman run --rm -v "$SRC":/src:Z -w /src \
