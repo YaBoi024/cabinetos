@@ -29,6 +29,17 @@
 #include <string>
 #include <vector>
 
+// FORK (iOS): Apple's xattr API takes a flags argument that Linux's does not
+// (sys/xattr.h: removexattr(path, name) on Linux, removexattr(path, name, int)
+// on Apple; likewise setxattr gains a trailing flags argument). The calls in
+// this file are written for Linux's arity; pass 0 flags on Apple. This file's
+// overlay work never runs on a phone, but it must compile.
+#if defined(__APPLE__)
+#define removexattr(p, n) ::removexattr((p), (n), 0)
+#define setxattr(p, n, v, l) ::setxattr((p), (n), (v), (l), 0)
+#define lremovexattr(p, n) ::lremovexattr((p), (n), 0)
+#endif
+
 namespace cab::standalone {
 namespace detail {
 
