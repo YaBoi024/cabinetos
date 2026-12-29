@@ -74,6 +74,12 @@ static bool shownHere(const romm::Game& g) {
     return s == catalog::Support::Playable || catalog::shownGreyed(s);
 }
 
+// Whether a game plays here whatever is plugged in or turned on, a stream or
+// not: the ones that keep Recent full as the others go (#896).
+static bool playsAlways(const romm::Game& g) {
+    return catalog::playable(g) && !catalog::needsAccessory(g);
+}
+
 // Adds a game to the store if it is not already there, and answers where it is.
 // A game already there is asked again whether it is greyed.
 //
@@ -598,9 +604,28 @@ bool showPlayable(Library& lib) {
         // back in its place with no read of RomM.
         return catalog::playable(g) && !hiddenHere(lib, g);
     };
+    // Once sixteen that always play are passed the row is full whatever goes,
+    // and nothing after them can come onto it.
     lib.shelf.clear();
-    for (const int i : lib.recentAll)
-        if (lib.shelf.size() < kRecentGames && plays(i)) lib.shelf.push_back(i);
+    lib.recentNext.clear();
+    std::vector<int> others;
+    size_t always = 0;
+    for (const int i : lib.recentAll) {
+        if (always >= kRecentGames) break;
+        const bool now = plays(i);
+        const romm::Game* g =
+            i >= 0 && static_cast<size_t>(i) < lib.games.size() ? &lib.games[static_cast<size_t>(i)]
+                                                                : nullptr;
+        const bool any = now && (!g || playsAlways(*g));
+        always += any;
+        if (now && lib.shelf.size() < kRecentGames) lib.shelf.push_back(i);
+        else if (any) lib.recentNext.push_back(i);
+        else if (now || (g && !hiddenHere(lib, *g) &&
+                         catalog::coverageFor(*g).support == catalog::Support::NeedsController))
+            others.push_back(i);
+    }
+    for (const int i : others)
+        if (lib.recentNext.size() < kRecentNext) lib.recentNext.push_back(i);
     lib.favorites.clear();
     for (const int i : lib.favoritesAll)
         if (lib.favorites.size() < kFavoriteGames && plays(i)) lib.favorites.push_back(i);
@@ -719,6 +744,46 @@ static void addRecent(std::vector<romm::Game>* recent, std::vector<romm::Game> m
     });
 }
 
+// WHAT WAS PLAYED LAST, AS FAR BACK AS KEEPS HOME'S ROW FULL (#896): asked for
+// sixteen at a time until sixteen are in hand that play whatever is plugged in.
+// A game that needs a Wii Remote, a light gun or a Kinect goes off the row as
+// it does, or as a stream starts, and an older one takes its place at once,
+// with nothing read. Somebody whose last sixteen all play is asked for once.
+//
+// A HIDDEN SYSTEM'S GAMES TAKE NO PLACE ON RECENT (#886): with any in the first
+// answer, the rest are the last played on the systems still shown, from the
+// newest. The hidden ones are kept, so they are there when they come back.
+//
+// False when RomM did not answer at all. An answer after the first that does
+// not come leaves what did, with `err` saying why.
+static bool readRecent(romm::Client& client, const std::vector<romm::Platform>& platforms,
+                       const hiddensystems::List& hidden, const std::function<bool()>& over,
+                       std::vector<romm::Game>* recent, int* asked, std::string* err) {
+    constexpr int kAtATime = static_cast<int>(kRecentGames);
+    err->clear();
+    *asked = 1;
+    if (!client.fetchRecent(kAtATime, recent, err)) return false;
+    auto hides = [&](const romm::Game& g) { return hiddensystems::hides(hidden, g.platformSlug); };
+    auto enough = [&] {
+        return std::count_if(recent->begin(), recent->end(), [&](const romm::Game& g) {
+                   return !hides(g) && playsAlways(g);
+               }) >= kAtATime;
+    };
+    const std::string among = hiddensystems::ask(platforms, hidden, "");
+    // By what was asked for, never by how many games came of it.
+    int offset = std::any_of(recent->begin(), recent->end(), hides) ? 0 : kAtATime;
+    bool more = recent->size() >= kRecentGames;
+    while (more && !enough() && *asked < kRecentAsks && !over()) {
+        std::vector<romm::Game> older;
+        ++*asked;
+        if (!client.fetchRecent(kAtATime, &older, err, among, offset)) break;
+        more = older.size() >= kRecentGames;
+        offset += kAtATime;
+        addRecent(recent, std::move(older));
+    }
+    return true;
+}
+
 LibraryAsk askAgain(const Library& lib, const storage::User& who) {
     LibraryAsk ask;
     ask.who = who;
@@ -753,11 +818,13 @@ LibraryAsk askAgain(const Library& lib, const storage::User& who) {
 //
 // AGAIN (#730) IT IS FIVE CALLS: the platforms, the two lists of collections,
 // the last sixteen played, and the favourites RomM changed since the last time
-// it was asked, which is usually none. Which games are favourites is on the
-// person's own Favorites collection, so their entries (23 KB each) are not
-// asked for again. What more it asks for is what it has none of: a new
-// favourite's entry, a count of a platform that hides some of its games when
-// RomM's moved, and a game played here that RomM's history does not have.
+// it was asked, which is usually none. Up to five more for what was played
+// before those, when some of them do not always play (readRecent). Which games
+// are favourites is on the person's own Favorites collection, so their entries
+// (23 KB each) are not asked for again. What more it asks for is what it has
+// none of: a new favourite's entry, a count of a platform that hides some of
+// its games when RomM's moved, and a game played here that RomM's history does
+// not have.
 LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask, const std::atomic<bool>* stop) {
     LibraryRead r;
     r.whole = ask.whole;
@@ -838,25 +905,15 @@ LibraryRead readLibrary(romm::Client& client, const LibraryAsk& ask, const std::
     // in the log said which.
     if (over()) return r;
     const Uint64 tRecent = SDL_GetTicks();
-    r.gotRecent = forGuest || client.fetchRecent(static_cast<int>(kRecentGames), &r.recent, &err);
+    int asked = 0;
+    r.gotRecent =
+        forGuest || readRecent(client, r.platforms, ask.hidden, over, &r.recent, &asked, &err);
     if (ask.whole && !forGuest)
-        std::fprintf(stderr, "[library] play history in %llu ms\n",
-                     static_cast<unsigned long long>(SDL_GetTicks() - tRecent));
+        std::fprintf(stderr, "[library] play history in %llu ms, %zu game(s), asked %d time(s)\n",
+                     static_cast<unsigned long long>(SDL_GetTicks() - tRecent), r.recent.size(),
+                     asked);
     if (!r.gotRecent) failed("play history");
-    // A HIDDEN SYSTEM'S GAMES TAKE NO PLACE ON RECENT (#886): with any among a
-    // full answer, the last played on the systems still shown are asked for
-    // too. Both are kept, so the hidden ones are there when they come back.
-    if (r.recent.size() >= kRecentGames &&
-        std::any_of(r.recent.begin(), r.recent.end(), [&](const romm::Game& g) {
-            return hiddensystems::hides(ask.hidden, g.platformSlug);
-        })) {
-        if (over()) return r;
-        std::vector<romm::Game> more;
-        if (client.fetchRecent(static_cast<int>(kRecentGames), &more, &err,
-                               hiddensystems::ask(r.platforms, ask.hidden, "")))
-            addRecent(&r.recent, std::move(more));
-        else failed("play history of the systems shown");
-    }
+    else if (!err.empty()) failed("older play history");
     for (const romm::Game& g : r.recent) newer(g.updatedAt);
 
     // ALL OF THE FAVOURITES ARE ASKED FOR, up to 200, not the shelf's 40

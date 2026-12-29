@@ -11,9 +11,11 @@ at its list again.
 
 ![Home](../media/home.webp)
 
-- **Recent**: the last 16 games you played. The first one says **Resume**:
-  pressing it starts the game straight away, from its newest save state where
-  the system has them.
+- **Recent**: the last 16 games you played that can be played right now. The
+  first one says **Resume**: pressing it starts the game straight away, from
+  its newest save state where the system has them. A game that needs a Wii
+  Remote, a light gun or a Kinect is left out while there is none, and during
+  Remote Play; an older game takes its place until it can be played again.
 - **Favorites**: the games you gave a heart. It only appears once there is one.
 - The focused game's cover fills the background.
 - A small cyan tab in a cover's top-right corner means the game is downloaded.

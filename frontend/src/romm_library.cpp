@@ -624,9 +624,10 @@ bool Client::fetchFavorites(int limit, std::vector<Game>* out, std::string* err,
 }
 
 bool Client::fetchRecent(int limit, std::vector<Game>* out, std::string* err,
-                         const std::string& among) {
-    return fetchFiltered("&order_by=last_played&order_dir=desc&last_played=true" + among,
-                         limit, out, err);
+                         const std::string& among, int offset) {
+    std::string filter = "&order_by=last_played&order_dir=desc&last_played=true" + among;
+    if (offset > 0) filter += "&offset=" + std::to_string(offset);
+    return fetchFiltered(filter, limit, out, err);
 }
 
 bool Client::fetchFiltered(const std::string& filter, int limit, std::vector<Game>* out,

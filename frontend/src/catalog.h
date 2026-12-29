@@ -184,6 +184,11 @@ inline bool playable(const romm::Game& g) {
     return coverageFor(g).support == Support::Playable;
 }
 
+// Whether a game was made for something that is plugged in or turned on, and
+// goes again: a light gun, a Wii Remote or a Kinect. What the game is, so the
+// answer is the same with one here or not, and while a stream plays.
+bool needsAccessory(const romm::Game& g);
+
 // Whether coverageFor(Game) answers this platform's games one by one, so that
 // some can be greyed while the platform plays: the arcade folders, Dreamcast
 // (its zips), Wii, Wii U and the systems with a format RomM converts

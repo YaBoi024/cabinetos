@@ -29,8 +29,15 @@ struct PlayedHere {
     bool sent = false;
 };
 
-// As many as Home's Recent row holds, and as RomM is asked for.
+// As many as Home's Recent row holds, and as RomM is asked for at a time; and
+// how many times at most in one read, so somebody who plays only Kinect games
+// does not have their whole history read at every start (#896).
 constexpr size_t kRecentGames = 16;
+constexpr int kRecentAsks = 6;
+
+// Twice the row, for the covers' memory: each is about 2 MB of the 192 all of
+// the pictures have (App::imageBudget).
+constexpr size_t kRecentNext = 2 * kRecentGames;
 
 struct Library {
     std::vector<design::Card> cards;
@@ -56,6 +63,11 @@ struct Library {
     // so is a game of a system the person has hidden (`hidden`).
     std::vector<int> recentAll;
     std::vector<int> favoritesAll;
+    // THE GAMES THAT MAY COME ONTO RECENT NEXT (#896, showPlayable), as a Wii
+    // Remote, a light gun, a Kinect or a stream comes or goes: Home has their
+    // covers loaded ahead, so none comes onto the row blank. The ones that
+    // play whatever is plugged in first; kRecentNext of them at most.
+    std::vector<int> recentNext;
 
     // What the Library screen shows. EVERY platform the server holds, including
     // the ones this console cannot play — those carry their reason instead of a

@@ -80,6 +80,16 @@ Place homePlace(Place at, const std::vector<int>& recentWas, const std::vector<i
     return to;
 }
 
+std::vector<const romm::Game*> recentRow(const std::vector<romm::Game>& recent,
+                                         const hiddensystems::List& hidden) {
+    std::vector<const romm::Game*> row;
+    for (const romm::Game& g : recent) {
+        if (row.size() >= kRecentGames) break;
+        if (catalog::playable(g) && !hiddensystems::hides(hidden, g.platformSlug)) row.push_back(&g);
+    }
+    return row;
+}
+
 }  // namespace libraryrefresh
 
 // ---- The App's side ------------------------------------------------------
@@ -207,15 +217,19 @@ bool App::libraryMayChange() {
 
 // Whether the covers of the games a read brings are here, or will not come:
 // asked for before the row makes room, so none of them shows its colour there.
+// Of the games played, only the ones the row will show: the older ones behind
+// them (readRecent) hold nothing back, and Home loads theirs once they are in
+// (Library::recentNext).
 bool App::newCoversIn(const LibraryRead& read) {
     bool in = true;
-    for (const auto* list : {&read.recent, &read.games})
-        for (const romm::Game& g : *list) {
-            if (g.coverPath.empty() || lib.byRomId.count(g.id)) continue;
-            // The cover the row will draw (covertiles.h), not the small one.
-            const ui::Image& img = images.get(covertiles::tileFor(g.coverPath, g.coverLargePath));
-            in = in && (img.ready || img.failed);
-        }
+    auto want = [&](const romm::Game& g) {
+        if (g.coverPath.empty() || lib.byRomId.count(g.id)) return;
+        // The cover the row will draw (covertiles.h), not the small one.
+        const ui::Image& img = images.get(covertiles::tileFor(g.coverPath, g.coverLargePath));
+        in = in && (img.ready || img.failed);
+    };
+    for (const romm::Game* g : libraryrefresh::recentRow(read.recent, lib.hidden)) want(*g);
+    for (const romm::Game& g : read.games) want(g);
     return in;
 }
 
