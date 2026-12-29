@@ -4,6 +4,8 @@
 #include "dancemat.h"
 #include "fightstick.h"
 #include "guitar.h"
+#include "lightgun.h"
+#include "wiiremote.h"
 
 #include <algorithm>
 #include <atomic>
@@ -480,6 +482,9 @@ void unseatFriend() {
 
 bool setAside(SDL_JoystickID id) {
     if (id == gFriend.load()) return true;
+    // A Wii Remote's and a light gun's presses come under ids of their own,
+    // never in gIsRemote, and both are always the room's.
+    if (wiiremote::isRemote(id) || lightgun::isGun(id)) return gStreaming;
     std::lock_guard<std::mutex> lk(gIsRemoteLock);
     auto it = gIsRemote.find(id);
     return it != gIsRemote.end() && it->second != gStreaming;
@@ -863,6 +868,29 @@ int test() {
               "a room's pad: an Xbox pad, no HID device");
         check(!streamPad("8BitDo Lite 2", "e4:17:d8:00:00:01"),
               "a room's pad: an 8BitDo pad over Bluetooth");
+    }
+    {
+        // The room's Wii Remotes and light guns during a stream (#897), by
+        // the ids their presses carry, and HOME held, which is no press.
+        constexpr SDL_JoystickID kWiiRemote = 0x57494900;
+        const SDL_JoystickID gun1 = lightgun::padId(0), gun2 = lightgun::padId(1);
+        auto heard = [&] { return !setAside(kWiiRemote) && !setAside(gun1) && !setAside(gun2); };
+        auto homeHeld = [] {
+            wiiremote::pretendHomeHold();
+            return wiiremote::takeHomeHold();
+        };
+        const bool before = heard(), homeBefore = homeHeld();
+        setStreaming(true);
+        const bool aside = setAside(kWiiRemote) && setAside(gun1) && setAside(gun2);
+        const bool homeDuring = homeHeld();
+        setStreaming(false);
+        const bool homeKept = wiiremote::takeHomeHold();
+        check(wiiremote::isRemote(kWiiRemote) && before && heard(),
+              "with no stream, a Wii Remote's and both light guns' presses are heard, before one and after");
+        check(aside, "while a device streams, a Wii Remote's and both light guns' presses are set aside");
+        check(homeBefore && homeHeld(), "with no stream, HOME held on a Wii Remote opens the pause menu");
+        check(!homeDuring && !homeKept,
+              "while a device streams it does nothing, and is not kept for when the stream ends");
     }
 
     std::printf("\n%s\n", failures ? "FAILED" : "all passed");

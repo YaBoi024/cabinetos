@@ -682,9 +682,10 @@ Network, since 2026-11-15.
   changes.
 - **The handover** (MMagTech, 2026-10-07). A device connecting takes the
   players, its controllers 1, 2... in the order they came; the console's own
-  are set aside, menus included. When it leaves, or drops, the console's
-  have their numbers back. **A running game pauses at each handover**, and
-  whoever takes over presses Resume. Every system.
+  are set aside, menus included. Wii Remotes and light guns too: neither
+  presses the menus nor opens the pause menu (#897). When it leaves, or drops,
+  the console's have their numbers back. **A running game pauses at each
+  handover**, and whoever takes over presses Resume. Every system.
 - **Wii Remote games during a stream**: greyed, "Needs a Wii Remote" (the
   paired Remote is by the TV, the person streaming is not); one already
   running stays paused, its menu without Resume, until the stream ends.

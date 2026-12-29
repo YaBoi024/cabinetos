@@ -106,8 +106,11 @@ bool boardsHeld();
 // runs. In a Wii game a press of HOME is the game's own HOME menu, as on a
 // Wii. In any other game the Remote plays nothing, and the hold is its way to
 // the pause menu and out: a Remote that started a game with no pad on was
-// stuck in it (a Discord report, 2026-10-23).
+// stuck in it (a Discord report, 2026-10-23). A hold while a device streams is
+// dropped: the Remotes are set aside (players.h, setStreaming).
 bool takeHomeHold();
+// A hold as the reader tells it, with no Remote, for --players-test.
+void pretendHomeHold();
 
 // True for a press made by a Wii Remote: its buttons reach the menus as
 // presses from a pad id no real pad has (start). A Remote starts only Wii

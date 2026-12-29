@@ -1,5 +1,6 @@
 #include "wiiremote.h"
 
+#include "players.h"
 #include "prefs.h"
 #include "proc.h"
 #include "storage.h"
@@ -547,7 +548,9 @@ void setInGame(bool inGame) {
 
 bool gameRunning() { return gGame; }
 
-bool takeHomeHold() { return gHomeHold.exchange(false); }
+bool takeHomeHold() { return gHomeHold.exchange(false) && !players::streaming(); }
+
+void pretendHomeHold() { gHomeHold = true; }
 
 bool isRemote(uint32_t padId) { return padId == kRemoteId; }
 

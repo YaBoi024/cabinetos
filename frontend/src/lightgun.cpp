@@ -845,9 +845,9 @@ void setInGame(bool inGame) {
     renumber();
 }
 
-bool takePauseHold() { return gPauseHold.exchange(false); }
+bool takePauseHold() { return gPauseHold.exchange(false) && !players::streaming(); }
 
-bool takePressInGame() { return gPressInGame.exchange(false); }
+bool takePressInGame() { return gPressInGame.exchange(false) && !players::streaming(); }
 
 bool isGun(uint32_t padId) { return gunOf(padId) >= 0; }
 
@@ -889,7 +889,7 @@ Sight sight(int n, int64_t fromMs) {
 
 bool takeCalibrateHold(int* n) {
     const int g = gCalibrateHold.exchange(-1);
-    if (g < 0) return false;
+    if (g < 0 || players::streaming()) return false;
     *n = g;
     return true;
 }
@@ -2147,6 +2147,26 @@ int test() {
               "a light-gun game plays while a gun is in, on an emulator handed one, and not "
               "while someone streams (Remote Play), as a Wii Remote game: the guns are by the "
               "TV");
+    }
+    {
+        // What the guns do in a game that is no press in the menus: all of it
+        // dropped while someone streams, and not kept for after (#897).
+        auto hold = [] {
+            gPauseHold = true;
+            gPressInGame = true;
+            gCalibrateHold = 0;
+        };
+        int n = -1;
+        hold();
+        const bool home = takePauseHold() && takePressInGame() && takeCalibrateHold(&n) && n == 0;
+        players::setStreaming(true);
+        hold();
+        const bool pause = takePauseHold(), press = takePressInGame(), aim = takeCalibrateHold(&n);
+        players::setStreaming(false);
+        const bool kept = takePauseHold() || takePressInGame() || takeCalibrateHold(&n);
+        check(home, "with no stream, a gun's pause hold, its press in a game and its calibration hold count");
+        check(!pause && !press && !aim && !kept,
+              "while someone streams none of the three does, and none is kept for after");
     }
     check(isGun(kGunId) && isGun(kGunId + 1) && !isGun(kGunId + 2) && !isGun(1) &&
               !isGun(0x57494900) && gunOf(kGunId) == 0 && gunOf(kGunId + 1) == 1 &&

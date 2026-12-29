@@ -178,6 +178,8 @@ void setInMenus(bool inMenus);
 void setInGame(bool inGame);
 
 // True once per hold: the rear right button held a second while a game runs.
+// While a device streams the guns are set aside (players.h, setStreaming):
+// this, takePressInGame and takeCalibrateHold drop what the guns did.
 bool takePauseHold();
 
 // True when a gun button went down in a game since the last call: a press,
