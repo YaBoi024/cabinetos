@@ -8,8 +8,11 @@
 // its shader caches, none of which is progress. The people's folders, with
 // their saves and trophies, are `<saveDir>/home` (its `home_dir`), this
 // person's folder for this game, so two people and two games never share one.
-// What travels is `<user>/savedata/` in shadPS4's own layout, which drops into
-// any shadPS4's `home`; the trophies stay on the console.
+// What travels is player 1's `savedata/`, `<title ID>/<save>/...` with no user
+// number, which drops into any shadPS4 user's `savedata`: the shape Sigil gives
+// every emulator with users (its docs/save-units.md, "Profiles"), PS3 and Vita
+// among them. The trophies stay on the console, and so does a save a game makes
+// for player 2, 3 or 4's own seat.
 //
 // NOTHING IS UNPACKED OR COPIED. A game is a `.zar` (docs/decisions/
 // 2026-12-28-ps4-games-are-zar-only.md), which shadPS4 reads as it is, and its
@@ -373,7 +376,9 @@ void shadps4MendSaves(const std::string& saveDir) {
     }
 }
 
-std::string shadps4SaveRoot(const std::string& saveDir) { return homeDir(saveDir); }
+std::string shadps4SaveRoot(const std::string& saveDir) {
+    return homeDir(saveDir) + "/" + kPs4Users[0] + "/savedata";
+}
 
 bool prepareShadps4(const Emulator& e, const std::string& entryPath, const std::string& romPath,
                     const std::string& saveDir, const std::string& player, std::string* err) {
@@ -560,15 +565,17 @@ void Run::closeShadps4() {
     nextCheckMs_ = 0;
 }
 
-// What of a person's `home/` is a save, by its path in it: each of the four
-// people's `savedata/`, without the mark of a save that is open and shadPS4's
-// backups half made. Not the trophies, nor a person's button settings.
+// What under the save root is a save, by its path in it: the files of a game's
+// folder, named by its title ID, without the mark of a save that is open and
+// shadPS4's backups half made.
 bool shadps4SaveFile(const std::string& relPath) {
-    bool theirs = false;
-    for (const char* user : detail::kPs4Users)
-        theirs = theirs || relPath.rfind(std::string(user) + "/savedata/", 0) == 0;
+    // Four letters, five digits: CUSA00005.
+    bool title = relPath.size() > 10 && relPath[9] == '/';
+    for (size_t i = 0; title && i < 9; ++i)
+        title = i < 4 ? relPath[i] >= 'A' && relPath[i] <= 'Z'
+                      : relPath[i] >= '0' && relPath[i] <= '9';
     const std::string mark = std::string("/") + detail::kOpenMark;
-    return theirs && relPath.find("/sce_bu_tmp_") == std::string::npos &&
+    return title && relPath.find("/sce_bu_tmp_") == std::string::npos &&
            relPath.find("/sce_bu_old_") == std::string::npos &&
            !(relPath.size() > mark.size() &&
              relPath.compare(relPath.size() - mark.size(), mark.size(), mark) == 0);

@@ -208,14 +208,14 @@ int ps4Test() {
 
     std::printf("what of it is a save\n");
     auto saved = [](const char* p) { return catalog::inDirectorySave("shadps4", "ps4", "", p); };
-    check(saved("1000/savedata/CUSA00001/SLOT0/data.bin") &&
-              saved("1003/savedata/CUSA00001/SLOT0/sce_sys/param.sfo"),
-          "every person's save files");
-    check(!saved("1000/trophy/CUSA00001/trop.xml") && !saved("1000/inputs/default.ini") &&
-              !saved("1004/savedata/CUSA00001/SLOT0/data.bin"),
-          "not trophies, button settings or a fifth person's");
-    check(!saved("1000/savedata/CUSA00001/SLOT0/sce_sys/corrupted") &&
-              !saved("1000/savedata/CUSA00001/sce_bu_tmp_SLOT0/data.bin"),
+    check(saveRoot(e, ann) == ann + "/home/1000/savedata" &&
+              saved("CUSA00001/SLOT0/data.bin") && saved("CUSA00001/SLOT0/sce_sys/param.sfo"),
+          "the files in the game's folder, with no user number in their names");
+    check(!saved("1000/savedata/CUSA00001/SLOT0/data.bin") && !saved("CUSA00001") &&
+              !saved("cusa00001/SLOT0/data.bin") && !saved("notes.txt"),
+          "and nothing that is in no game's folder");
+    check(!saved("CUSA00001/SLOT0/sce_sys/corrupted") &&
+              !saved("CUSA00001/sce_bu_tmp_SLOT0/data.bin"),
           "nor the mark of one left open, or a backup half made");
 
     std::printf("a save cut off as it was written\n");

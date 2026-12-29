@@ -788,7 +788,7 @@ std::string saveRoot(const Emulator& e, const std::string& saveDir) {
     if (std::strcmp(e.core, "eden") == 0) return edenSaveRoot(e, saveDir);
     // Vita: the person's `savedata/`, linked in as Vita3K's ux0/user/00/savedata.
     if (std::strcmp(e.core, "vita3k") == 0) return vita3kSaveRoot(saveDir);
-    // PS4: the four people's folders, whose `savedata/` is what travels.
+    // PS4: player 1's `savedata/`, one folder a game.
     if (std::strcmp(e.core, "shadps4") == 0) return shadps4SaveRoot(saveDir);
     // Model 2: the board's NVRAM and EEPROM, as sm2-emu names them.
     if (std::strcmp(e.core, "sm2emu") == 0) return sm2emuNvram(saveDir);

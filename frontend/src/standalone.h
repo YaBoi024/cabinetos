@@ -428,8 +428,8 @@ std::string saveRoot(const Emulator& e, const std::string& saveDir);
 bool windowsSaveFile(const std::string& relPath);
 
 // Whether a file under shadPS4's save root, by its path from it, is part of a
-// save: the four people's `savedata/`, and not their trophies, nor the mark a
-// save carries while a game has it open (standalone_shadps4.cpp).
+// save: in a game's folder, and not the mark a save carries while a game has it
+// open (standalone_shadps4.cpp).
 bool shadps4SaveFile(const std::string& relPath);
 
 // SAVES A GAME WAS CUT OFF WRITING, put right before they are sent, after a

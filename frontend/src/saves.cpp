@@ -282,7 +282,7 @@ bool folderFits(const OwnForm& own, const std::vector<cab::ZipFile>& files, std:
                 (!startsWith(p.substr(9), "user/") && !startsWith(p.substr(9), "meta/")))
                 return no(p + " is not in a Wii U title's save");
         } else if (core == "shadps4") {
-            // `<user>/savedata/<title>/<save>/...`.
+            // `<title>/<save>/...`, as PS3's and Vita's.
             if (!catalog::inDirectorySave("shadps4", own.platform, "", p))
                 return no(p + " is not in a PS4 save");
         } else if (top.empty()) {

@@ -299,10 +299,10 @@ const char* saveTag(const char* core) {
         // load. No Cabinet app plays the Vita either (docs/PROJECT.md, open
         // question 49).
         {"vita3k", "vita3k"},
-        // PlayStation 4, in shadPS4: a zip of the person's `home/` for the
-        // game, `<user>/savedata/` alone (inDirectorySave), which drops into
-        // any shadPS4's `home`. No Cabinet app plays PS4, and Sigil has no
-        // row for it. The emulator's own name.
+        // PlayStation 4, in shadPS4: a zip of the person's `home/1000/savedata/`
+        // for the game, its folder by title ID, which drops into any shadPS4
+        // user's. No Cabinet app plays PS4, and Sigil has no row for it yet:
+        // the shape is the one it gives PS3 and Vita. The emulator's own name.
         {"shadps4", "shadps4"},
         // Sega Model 2, in sm2-emu: a zip of the person's `nvram/` for the
         // game, the board's `<set>.nv` and `<set>.eeprom` as sm2-emu names
@@ -586,8 +586,8 @@ bool inDirectorySave(const char* core, const std::string& platformSlug,
     // (standalone_windows.cpp).
     if (core && manifestName(core) == "windowsarcadeloader")
         return cab::standalone::windowsSaveFile(relPath);
-    // PS4: each person's saves, not their trophies nor the mark of one left
-    // open (standalone_shadps4.cpp).
+    // PS4: a game's saves, not the mark of one left open
+    // (standalone_shadps4.cpp).
     if (core && manifestName(core) == "shadps4") return cab::standalone::shadps4SaveFile(relPath);
     // Pinball: PinMAME's machine memory and settings, and the script's high
     // scores, and nothing else the table's folder holds (standalone_vpx.cpp).
